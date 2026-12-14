@@ -105,9 +105,9 @@ same last five nights the decoy pulled in 90% of them. Every night's numbers: do
 
 **Speed.** 200 zombies in the town with 50 machines, four game hours, headless (`tools/stress.sh --horde-brains`,
 same PC, same hour): ordinary zombies **7.1 ms** a tick on average (worst 25.8 ms), with brains **9.5 ms** (worst
-27.5 ms). About a third more on the average tick, almost nothing on the worst; the sim has 50 ms a tick. (The PC
-ran slower today than in October's report, which measured 3.8 ms for the ordinary run, so compare the two lines
-with each other.)
+27.5 ms). About a third more on the average tick, almost nothing on the worst; the sim has 50 ms a tick. (October's
+report measured 3.8 ms for the ordinary run; much has landed since and main wasn't re-measured today, so compare
+the two lines with each other. With the setting off, zombies run the same code as main, plus a few checks.)
 
 ## How it works (for the next session)
 

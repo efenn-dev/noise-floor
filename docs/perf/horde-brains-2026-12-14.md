@@ -84,5 +84,6 @@ The town, 50 machines, 200 shamblers, 4 game hours from 19:00, headless, one aft
 | town + 200 zombies | 7.07 | 25.80 | 6,849 |
 | town + 200 zombies with brains | 9.49 | 27.52 | 10,298 |
 
-The sim can spend 50 ms a tick. The PC ran slower today than for docs/perf/stress-2026-10-13-m15.md (3.78 ms for
-the ordinary run then), so compare these two lines with each other.
+The sim can spend 50 ms a tick. October's report (docs/perf/stress-2026-10-13-m15.md) measured 3.78 ms for the
+ordinary run; much has landed since and main wasn't re-measured today, so compare these two lines with each other.
+With the setting off, zombies run main's code plus a few checks a zombie (`thinker` in src/sim/horde.gd).
