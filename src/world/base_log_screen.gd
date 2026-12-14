@@ -4,7 +4,9 @@ extends CanvasLayer
 ## what your turrets, traps, sensors and walls went through while you were away. The sim keeps it
 ## (BaseLog); this only shows it. F6: at the top, what your machines made today and yesterday next to what you eat
 ## and drink in a day (SimWorld.supplies_lines); F6 part 2: on the right, every machine you built and what it's doing,
-## stuck ones first (SimWorld.machine_lines).
+## stuck ones first (SimWorld.machine_lines). Horde brains (an experiment, OFF by default): under the machines, what
+## the horde has learned (HordeMind.readout: the mind reader's numbers against night 1, and what changed at the last
+## dawn), while the experiment is on.
 
 const GOLD := Color(0.95, 0.8, 0.55)
 
@@ -14,6 +16,9 @@ var _list: Label
 var _radio: Label
 var _made: Label  # F6
 var _machines: Label  # F6 part 2: every machine and what it's doing, stuck ones first
+var _horde_title: Label  # horde brains
+var _horde: Label
+var _horde_seen := -1
 
 
 func setup(p_sim: SimWorld) -> void:
@@ -60,8 +65,25 @@ func refresh() -> void:
 	_made.text = "\n".join(sim.supplies_lines())  # F6
 	var machines := sim.machine_lines()
 	_machines.text = "\n".join(machines) if not machines.is_empty() else "You haven't built any machines yet."
+	_horde_title.visible = sim.horde_mind.enabled
+	_horde.visible = sim.horde_mind.enabled
+	if sim.horde_mind.enabled and sim.horde_mind.nights != _horde_seen:  # it only changes at dawn
+		_horde_seen = sim.horde_mind.nights
+		_horde.text = horde_text(sim.horde_mind)
 	_radio.text = ("You carry a radio: events more than %d m away show on your screen as they happen." % int(sim.data.defense["radio"]["far"])) \
 			if sim.carries_radio() else "No radio in your pockets: far events only show up here (there's one in the starting crate)."
+
+
+## Horde brains: the readout, then what changed at the last dawn.
+static func horde_text(mind: HordeMind) -> String:
+	var out := mind.readout()
+	if mind.nights == 0:
+		out.append("It hasn't been through a night yet: it learns at each dawn.")
+	elif not mind.lines.is_empty():
+		out.append("Last dawn:")
+		for line: String in mind.lines:
+			out.append("  " + line)
+	return "\n".join(out)
 
 
 func _build() -> void:
@@ -122,6 +144,18 @@ func _build() -> void:
 	_machines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_machines.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	mscroll.add_child(_machines)
+	_horde_title = Label.new()  # horde brains
+	_horde_title.text = "What the horde learned (experiment)"
+	_horde_title.add_theme_font_size_override("font_size", 20)
+	_horde_title.add_theme_color_override("font_color", GOLD)
+	right.add_child(_horde_title)
+	_horde = Label.new()
+	_horde.name = "HordeMind"
+	_horde.add_theme_font_size_override("font_size", 16)
+	_horde.add_theme_color_override("font_color", Color(0.95, 0.72, 0.65))
+	_horde.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_horde.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right.add_child(_horde)
 	_list = Label.new()
 	_list.add_theme_font_size_override("font_size", 18)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL

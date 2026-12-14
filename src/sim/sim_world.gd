@@ -104,6 +104,10 @@ var _combat_at: float:  # P12: clock_hours of your last swing, shot or hit taken
 var build: BuildGrid
 var factory: Factory
 var horde: Horde
+## Horde brains (an experiment, OFF by default; docs/HORDE_BRAINS.md): the horde's tiny brains and what it learned.
+## Always made (a save's brains are kept while the experiment is off), used only once enable_horde_brains(true).
+var horde_mind: HordeMind
+var _mind_dark := false  # horde brains: whether the last tick was night (to spot the dawn)
 var noise: NoiseField
 var power: PowerGrid
 ## M16: stoves, heaters and the warmth rate (data/seasons.json)
@@ -205,6 +209,8 @@ func _init(start_hour: float = 8.0, p_data: GameData = null, p_seed: int = 1,
 		clock.set_calendar(data.seasons)  # M16: four seasons; sunrise and sunset follow them
 	defense = Defense.new(data, build, factory)
 	horde = Horde.new(data, seed_value, difficulty)
+	horde_mind = HordeMind.new(data, seed_value)
+	horde.mind = horde_mind
 	noise = NoiseField.new(data, build)
 	director = Director.new(data, seed_value, difficulty)
 	loot = Loot.new(data, seed_value, difficulty)
@@ -247,6 +253,29 @@ func _init(start_hour: float = 8.0, p_data: GameData = null, p_seed: int = 1,
 	build.piece_removed.connect(func(_k: String, _p: Dictionary) -> void: _heard_cache.clear())
 	build.piece_changed.connect(func(_k: String) -> void: _heard_cache.clear())
 	build.piece_built.connect(_on_piece_built)
+
+
+## Horde brains (an experiment, OFF by default): switches the zombies' tiny brains and the horde's learning on or off
+## (Settings "Zombies that learn", --horde-brains). Off, every zombie walks, listens and fights exactly as before.
+func enable_horde_brains(on: bool) -> void:
+	horde_mind.enabled = on
+	noise.track_life = on
+	if on:
+		horde_mind.ensure_pool()
+		horde_mind.wake(horde)
+	else:
+		horde_mind.calm(horde)
+		noise.life.clear()
+
+
+## Horde brains: dawn. The horde learns from the night (HordeMind.end_night) and the base log says what changed; a
+## message says so too when it changed any brains.
+func _horde_dawn() -> void:
+	var said := horde_mind.end_night(horde)
+	for line: String in said:
+		base_log.add("The horde: " + line, player_pos, false)
+	if int(horde_mind.last.get("replaced", 0)) > 0 and not said.is_empty():
+		add_message("The horde learned in the night (L: base log). " + said[0], 10.0)
 
 
 ## Co-op A: a player joins the game: their own stats, pockets, gear (the starting pipe), guns, hotbar and skills,
@@ -394,6 +423,10 @@ func step() -> void:
 		var midnight := clock.day == _day + 1 and clock.time_of_day < 1.0  # R1b: the clock wrapped; a day set by hand (a test, --day) lands no truck
 		_day = clock.day
 		_new_day(midnight)
+	if night != _mind_dark:  # horde brains: the horde learns at dawn
+		_mind_dark = night
+		if not night and horde_mind.enabled:
+			_horde_dawn()
 	if not wave.is_empty():
 		stats.note_wave(wave["kind"], wave["edge"])
 		var what: String = {"wanderers": "Something is stirring", "group": "Moaning", "horde": "A horde is coming"}[wave["kind"]]

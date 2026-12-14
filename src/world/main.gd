@@ -199,6 +199,7 @@ var _heat_label: Label
 var _step_timer := 0.0
 var menus: Menus
 var _loaded := false  # this scene was rebuilt from a save
+var _horde_flag := false  # horde brains (an experiment): --horde-brains, --horde-learned or --horde-mind turned it on
 var _autosave := 0.0
 
 const CAR_TYPES := ["sedan", "pickup", "van", "sedan"]  # town cars in order; car_0 (a sedan near the start) always drives
@@ -221,6 +222,7 @@ func _ready() -> void:
 	if args.has("blood"):
 		Settings.blood = str(args["blood"]) != "off"  # V32: this run only, not saved
 	ZombieHitboxes.show = args.has("hitboxes")  # V33
+	_horde_flag = args.has("horde-brains") or args.has("horde-learned") or args.has("horde-mind")  # this run only
 	ZombieBody.puppet_all = NetSession.is_joiner()  # Co-op B: a joiner's zombies follow the host's refreshes
 	var save := {}
 	if GameSession.pending_load != "":
@@ -367,6 +369,9 @@ func _ready() -> void:
 	objectives_panel.refresh()
 	_build_menus(args)
 	_apply_settings()
+	if args.has("horde-learned") and not NetSession.is_joiner():  # horde brains: N practice nights first (demo, shots)
+		var learned := HordeArena.learn_nights(sim.horde_mind, maxi(1, int(str(args["horde-learned"]))), sim.seed_value)
+		print("Horde brains: %d practice nights in the arena: %s" % [learned.size(), " ".join(sim.horde_mind.lines)])
 	if args.has("heat"):
 		sim.director.heat = args["heat"].to_float()
 	if args.has("hurt"):
@@ -522,6 +527,8 @@ func _ready() -> void:
 	if args.has("base-log"):
 		_fill_demo_log()
 		base_log_screen.open()  # M15: --base-log, for screenshots
+	if args.has("horde-mind"):
+		base_log_screen.open()  # horde brains: --horde-mind shows what the horde learned (with --horde-learned=N)
 	if args.has("map"):
 		map_screen.open()  # W3e: --map, for screenshots
 	if args.has("tower"):
@@ -1216,6 +1223,8 @@ func _resume() -> void:
 func _apply_settings() -> void:
 	player.mouse_sensitivity = Player.MOUSE_SENSITIVITY * Settings.mouse_sensitivity
 	sim.clock.seconds_per_day = Settings.day_minutes * 60.0
+	if not NetSession.is_joiner():  # horde brains run on the host only (a joiner's sim is paused)
+		sim.enable_horde_brains(Settings.horde_brains or _horde_flag)
 	Settings.apply_engine()
 	Atmosphere.apply_quality(_env, _sun, Settings.graphics)
 

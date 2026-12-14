@@ -75,6 +75,37 @@ var _scream_cd := 0.0
 var guard_area := Rect2()
 var guard_spot := Vector3.ZERO
 
+## Horde brains (an experiment, OFF by default; HordeMind, TinyBrain). `mind` is its tiny brain's wires (empty: an
+## ordinary zombie, exactly as before) and `mind_index` which of the horde's brains it was born with (-1: none, or one
+## the horde has since replaced, so it no longer counts for it). HordeMind writes what the brain last decided:
+## `pace` (its chase and investigate speed is multiplied by it), `flank` (metres it swings to one side of a survivor
+## it's chasing: FLANK_NEAR, FLANK_FULL), `groaning` (seconds left of a groan for the others: it stands still).
+## `glow` 0..1 is how many nights its brain's line has been learning: its body's eyes glow that much.
+const FLANK_NEAR := 4.0  # within this of the one it's chasing it goes straight at them
+const FLANK_FULL := 10.0  # the full swing from FLANK_NEAR + this out
+var mind := PackedFloat32Array()
+var mind_index := -1
+var pace := 1.0
+var flank := 0.0
+var groaning := 0.0
+var groan_cd := 0.0
+var glow := 0.0
+var called_by := 0  # the zombie whose groan it answered last (0: none): its hits on you count for that one too
+var sees_now := false  # Horde writes these for a zombie with a brain: did it see a survivor at its last think,
+var seen_dist := INF   # and how far away
+## Tonight's score (HordeMind.score; reset at dawn): the closest it got to a survivor, seconds it tried to walk but
+## didn't move, damage to survivors, to your pieces, by zombies that answered its groans, groans, and hurrying
+## (seconds at 0.1 over normal pace).
+var best_dist := INF
+var stuck_time := 0.0
+var hit_damage := 0.0
+var break_damage := 0.0
+var assist_damage := 0.0
+var groans := 0
+var hurry_time := 0.0
+var tested := false  # it heard something or saw someone tonight (only those zombies say anything about a brain)
+var last_pos := Vector3.INF
+
 ## Senses, written by the world body (or a test) before each think.
 var pos: Vector3
 var facing := Vector3.FORWARD
@@ -125,15 +156,15 @@ func eye_height() -> float:
 
 ## How fast the body should walk right now (m/s). 0 = stand still.
 func move_speed() -> float:
-	if screaming > 0.0 or pinned > 0.0 or stunned > 0.0:
+	if screaming > 0.0 or pinned > 0.0 or stunned > 0.0 or groaning > 0.0:
 		return 0.0
 	match state:
 		State.WANDER:
 			return _night_speed(float(stats["wander_speed"])) * slow * _limping()
 		State.CHASE:
-			return _night_speed(float(stats["chase_speed"])) * slow * _limping()
+			return _night_speed(float(stats["chase_speed"])) * slow * _limping() * pace  # horde brains: 1 without
 		State.INVESTIGATE:
-			return _night_speed(float(stats["investigate_speed"])) * slow * _limping()
+			return _night_speed(float(stats["investigate_speed"])) * slow * _limping() * pace
 	return 0.0
 
 
@@ -254,6 +285,9 @@ func think(dt: float, player_pos: Vector3, sees: bool, player_dead: bool, pieces
 	screaming = maxf(0.0, screaming - dt)
 	pinned = maxf(0.0, pinned - dt)
 	limp = maxf(0.0, limp - dt)
+	if groan_cd > 0.0:  # horde brains (0 without)
+		groaning = maxf(0.0, groaning - dt)
+		groan_cd = maxf(0.0, groan_cd - dt)
 	if stunned > 0.0:
 		stunned = maxf(0.0, stunned - dt)
 		return events  # M15: shocked by a fence: it does nothing at all for a moment
@@ -317,7 +351,7 @@ func think(dt: float, player_pos: Vector3, sees: bool, player_dead: bool, pieces
 			elif _flat_dist(pos, target_pos) < ARRIVE * 2.0 or _timer <= 0.0:
 				_go_idle(true)
 		State.CHASE:
-			target_pos = last_seen
+			target_pos = last_seen if flank == 0.0 else flanked(last_seen)  # horde brains: flank is 0 without
 			if player_dead:
 				_go_idle(true)
 			elif _broken_window(pieces, blocked_by):
@@ -366,6 +400,36 @@ func think(dt: float, player_pos: Vector3, sees: bool, player_dead: bool, pieces
 				blocked_by = ""
 				target_pos = last_seen if state == State.CHASE else sound_pos
 	return events
+
+
+## Horde brains: where a chaser heads instead of straight at `at`: `flank` metres to one side of its own line to
+## `at` (left for plus), less as it closes in and none inside FLANK_NEAR, so it still arrives.
+func flanked(at: Vector3) -> Vector3:
+	var d := Vector3(at.x - pos.x, 0.0, at.z - pos.z)
+	var dist := d.length()
+	if dist <= FLANK_NEAR:
+		return at
+	var side := Vector3(d.z, 0.0, -d.x) / dist
+	return at + side * flank * clampf((dist - FLANK_NEAR) / FLANK_FULL, 0.0, 1.0)
+
+
+## Horde brains: starts a groan (HordeMind makes the sound): it stands still for `seconds`, then can't for `cooldown`.
+func start_groan(seconds: float, cooldown: float) -> void:
+	groaning = seconds
+	groan_cd = maxf(cooldown, seconds)
+	groans += 1
+
+
+## Horde brains: clears tonight's score (HordeMind at dawn, and when it gets a brain).
+func reset_score() -> void:
+	best_dist = INF
+	stuck_time = 0.0
+	hit_damage = 0.0
+	break_damage = 0.0
+	assist_damage = 0.0
+	groans = 0
+	hurry_time = 0.0
+	tested = false
 
 
 ## Q4: is this zombie a guardian (it has a home area it never leaves)?

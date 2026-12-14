@@ -27,6 +27,15 @@ var _pending: Array = []
 ## data/seasons.json "hearing_night"), 0 otherwise. Set by SimWorld every tick. level() adds it, and every
 ## listener (zombies, the Director's heat, noise sensors, the overlay's rings) goes through level().
 var carry_bonus := 0.0
+## Horde brains (an experiment, OFF by default; HordeMind): while `track_life` is on, every one-off sound people make
+## (not zombies, machines or traps: data/horde_brains.json life "not") is remembered for life "seconds" in `life`
+## ({pos, t}), so a zombie's brain can tell a busy place from a machine nobody is near (life_level). Off, nothing is
+## kept and nothing else changes.
+var track_life := false
+var life: Array = []
+var _life_clock := 0.0
+const LIFE_MERGE := 3.0  # metres: a sound this close to the last one remembered, within LIFE_MERGE_S, adds nothing
+const LIFE_MERGE_S := 1.0
 
 
 func _init(p_data: GameData, p_build: BuildGrid) -> void:
@@ -72,8 +81,75 @@ func refresh(factory: Factory, dt: float, power: PowerGrid = null, vehicles: Veh
 		if s["age"] < DRAW_TIME:
 			kept.append(s)
 	recent = kept
+	if track_life:
+		_remember_life(dt)
 	recent.append_array(_pending)
 	_pending.clear()
+
+
+## Horde brains: notes this tick's new one-offs that people made, and forgets those older than life "seconds".
+func _remember_life(dt: float) -> void:
+	_life_clock += dt
+	var cfg: Dictionary = data.horde.get("life", {})
+	var keep := float(cfg.get("seconds", 30.0))
+	while not life.is_empty() and _life_clock - float(life[0]["t"]) > keep:
+		life.pop_front()
+	var lifeless: Array = cfg.get("not", [])
+	for s: Dictionary in _pending:
+		if s["kind"] in lifeless:
+			continue
+		if not life.is_empty():
+			var last: Dictionary = life.back()
+			if _life_clock - float(last["t"]) < LIFE_MERGE_S and _flat(last["pos"], s["pos"]) < LIFE_MERGE:
+				continue  # footsteps every few tenths of a second: one is enough
+		life.append({"pos": s["pos"], "t": _life_clock})
+
+
+## Horde brains: how busy with people the place round `at` has been lately, 0..1: the people's sounds remembered
+## within life "radius" metres, over life "full".
+func life_level(at: Vector3) -> float:
+	if life.is_empty():
+		return 0.0
+	var cfg: Dictionary = data.horde.get("life", {})
+	var r := float(cfg.get("radius", 15.0))
+	var r2 := r * r
+	var n := 0
+	for e: Dictionary in life:
+		var p: Vector3 = e["pos"]
+		if (p.x - at.x) * (p.x - at.x) + (p.z - at.z) * (p.z - at.z) <= r2:
+			n += 1
+	return minf(1.0, n / maxf(1.0, float(cfg.get("full", 3))))
+
+
+## Horde brains: like loudest_heard, but the `count` loudest sounds a listener at `at` hears over `threshold`, loudest
+## first (each a copy with "heard"), leaving out the sound whose key is `skip` (a zombie doesn't answer its own groan).
+func heard_list(at: Vector3, threshold: float, count: int = 2, skip: String = "") -> Array:
+	var out: Array = []
+	for s: Dictionary in continuous + recent:
+		if s.has("age") and s["age"] >= HEAR_WINDOW:
+			continue
+		if skip != "" and s["key"] == skip:
+			continue
+		var d := Vector2(s["pos"].x - at.x, s["pos"].z - at.z).length()
+		var open := level(s["loudness"], d, 0)
+		if open < threshold or (out.size() >= count and open <= float(out.back()["heard"])):
+			continue
+		var heard := open - 10.0 * walls_between(s["pos"], at)
+		if heard < threshold or (out.size() >= count and heard <= float(out.back()["heard"])):
+			continue
+		var e := s.duplicate()
+		e["heard"] = heard
+		var i := out.size()
+		while i > 0 and float(out[i - 1]["heard"]) < heard:
+			i -= 1
+		out.insert(i, e)
+		if out.size() > count:
+			out.pop_back()
+	return out
+
+
+static func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
 ## `quiet` is machine_quiet() when the caller already has it (refresh), so it's worked out once a tick.

@@ -412,6 +412,14 @@ func _build_settings(box: VBoxContainer) -> void:
 	_objectives_check.add_theme_font_size_override("font_size", 22)
 	_objectives_check.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(_objectives_check)
+	var brains := CheckBox.new()  # horde brains (an experiment, OFF by default; docs/HORDE_BRAINS.md)
+	brains.text = "Zombies that learn (experiment)"
+	brains.name = "HordeBrainsCheck"
+	brains.tooltip_text = "Zombies get tiny brains, and the horde learns from each night. Off by default."
+	brains.button_pressed = Settings.horde_brains
+	brains.add_theme_font_size_override("font_size", 22)
+	brains.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(brains)
 	var refresh := func() -> void:
 		sens_label.text = "Mouse sensitivity: %.1fx" % Settings.mouse_sensitivity
 		vol_label.text = "Volume: %d%%" % roundi(Settings.volume * 100.0)
@@ -443,6 +451,9 @@ func _build_settings(box: VBoxContainer) -> void:
 		settings_changed.emit())
 	full.toggled.connect(func(on: bool) -> void:
 		Settings.fullscreen = on
+		settings_changed.emit())
+	brains.toggled.connect(func(on: bool) -> void:
+		Settings.horde_brains = on
 		settings_changed.emit())
 	box.add_child(_spacer())
 	var back := Button.new()

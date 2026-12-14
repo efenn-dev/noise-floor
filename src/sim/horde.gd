@@ -24,6 +24,10 @@ var zombies: Dictionary = {}  # id -> ZombieBrain
 var _next_id := 1
 var _ticks := 0
 var lazy_skips := 0  # W3e: thinks skipped for far zombies (tests, the stress report)
+## Horde brains (an experiment, OFF by default; HordeMind): when set and enabled, every zombie but a guardian gets a
+## tiny brain that decides what it listens to, its pace, its flank and its groans, and the horde learns at dawn.
+## null or disabled: every zombie exactly as before.
+var mind: HordeMind
 
 
 func _init(p_data: GameData, p_seed: int = 1, p_difficulty: Difficulty = null) -> void:
@@ -84,15 +88,24 @@ func tick(dt: float, ctx: Dictionary) -> Array:
 	_ticks += 1
 	var listen_every := maxi(1, roundi(NoiseField.HEAR_WINDOW / dt))
 	var noise: NoiseField = ctx.get("noise")
+	var minds := mind != null and mind.enabled
+	if minds:
+		mind.begin_tick(self, _ticks)
 	var ids := zombies.keys()
 	ids.sort()
 	for id: int in ids:
 		var z: ZombieBrain = zombies[id]
 		z.night = bool(ctx["night"])
+		var thinker := minds and not z.is_dead() and not z.is_guardian()
+		if thinker and z.mind.is_empty():
+			mind.assign(z)
 		if noise != null and not z.is_dead() and (_ticks + id) % listen_every == 0:
-			var heard := noise.loudest_heard(z.pos, z.hearing(ctx["night"]))
-			if not heard.is_empty():  # Q4: a sound from something it may not break is walked to, not wrecked
-				z.hear(heard["pos"], heard["key"] if breakable(ctx["pieces"], heard["key"]) else "")
+			if thinker:
+				mind.listen(z, noise, ctx, self)  # horde brains: its brain picks what's worth walking to
+			else:
+				var heard := noise.loudest_heard(z.pos, z.hearing(ctx["night"]))
+				if not heard.is_empty():  # Q4: a sound from something it may not break is walked to, not wrecked
+					z.hear(heard["pos"], heard["key"] if breakable(ctx["pieces"], heard["key"]) else "")
 		var who := nearest_player(z.pos, ctx)  # co-op A: the nearest living player, or the one player
 		var player_pos: Vector3 = who["pos"]
 		var far := Vector2(z.pos.x - player_pos.x, z.pos.z - player_pos.z).length() > FAR_THINK
@@ -104,14 +117,22 @@ func tick(dt: float, ctx: Dictionary) -> Array:
 		var eye := z.pos + Vector3.UP * z.eye_height()
 		var sees := not z.is_dead() and ZombieBrain.can_see(eye, z.facing, player_pos, z.los_clear,
 				ctx["night"], who["lit"], z.stats)
+		if thinker:
+			z.sees_now = sees
+			z.seen_dist = Vector2(z.pos.x - player_pos.x, z.pos.z - player_pos.z).length() if sees else INF
 		if _spared_for(z, ctx["pieces"], z.blocked_by) \
 				or (z.state == ZombieBrain.State.BREAK and _spared_for(z, ctx["pieces"], z.break_key)):
 			z.leave_furniture()  # M16, Q4: zombies only break what's on BREAKABLE_KINDS
-		for e: Dictionary in z.think(step, player_pos, sees, who["dead"], ctx["pieces"]):
+		var did := z.think(step, player_pos, sees, who["dead"], ctx["pieces"])
+		for e: Dictionary in did:
 			e["zombie"] = id
 			e["player"] = who["index"]  # co-op A: whom it went for
 			events.append(e)
+		if thinker:
+			mind.note_tick(z, who, step, did, self)  # horde brains: tonight's score
 		if z.is_dead() and z.dead_time >= (ZombieBrain.SEARCHED_CORPSE_TIME if z.searched else ZombieBrain.CORPSE_TIME):
+			if mind != null and not z.mind.is_empty():
+				mind.bank(z)
 			zombies.erase(id)
 	return events
 
