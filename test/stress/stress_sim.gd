@@ -7,6 +7,8 @@ extends SceneTree
 ## of the main per-tick costs on the end state. Three runs: town + 200, no town + 200, town + 20.
 ## Note: zombies don't move in a sim-only run (their world bodies move them), so navmesh, physics and
 ## drawing are NOT in these numbers; this is the rules tick alone.
+## Horde brains (an experiment; docs/HORDE_BRAINS.md): tools/stress.sh --horde-brains runs town + 200 twice instead,
+## ordinary zombies and then zombies with brains (SimWorld.enable_horde_brains), to compare the two.
 
 const TICK := SimWorld.TICK
 const START_HOUR := 19.0  # so a shrunk run still crosses sunset (night hearing, night waves)
@@ -23,8 +25,11 @@ var _shrunk := false
 func _initialize() -> void:
 	var rows := []
 	rows.append(_run("town + 200 zombies", true, 200))
-	rows.append(_run("empty map + 200 zombies", false, 200))
-	rows.append(_run("town + 20 zombies", true, 20))
+	if "--horde-brains" in OS.get_cmdline_user_args():
+		rows.append(_run("town + 200 zombies with brains", true, 200, true))
+	else:
+		rows.append(_run("empty map + 200 zombies", false, 200))
+		rows.append(_run("town + 20 zombies", true, 20))
 	print("\n=== Noise Floor stress report ===")
 	print("ticks per run: %d (%s game time from %02d:00, TICK = 1/%d s)%s" % [_ticks_total,
 			"%.0f h" % (_ticks_total * TICK / 60.0) if _shrunk else "one day", int(START_HOUR), SimWorld.TICK_RATE,
@@ -38,10 +43,11 @@ func _initialize() -> void:
 	quit(0)
 
 
-func _run(name: String, with_town: bool, zombie_count: int) -> Dictionary:
+func _run(name: String, with_town: bool, zombie_count: int, brains: bool = false) -> Dictionary:
 	var mem0 := OS.get_static_memory_usage() / 1048576.0
 	var sim := SimWorld.new(START_HOUR)
 	sim.power.free = true
+	sim.enable_horde_brains(brains)
 	var pieces := 0
 	if with_town:
 		pieces = sim.place_town(TownPlan.generate(sim.seed_value))

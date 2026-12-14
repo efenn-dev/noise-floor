@@ -1,0 +1,13 @@
+{
+	"_about": "Horde brains (an experiment, OFF by default; docs/HORDE_BRAINS.md, HordeMind, TinyBrain). pool_size: how many brains the horde has (each zombie is born with a copy of one, in turn). pace: the range a brain can set a zombie's chase and investigate speed in (times its usual). flank_max: metres a chaser can swing to one side of you. groan: a brain's call to the others (loudness in dB, seconds it stands still, cooldown seconds). learn: at each dawn at most replace_per_night of the worst brains (the cap on how fast the horde learns) become copies of better ones with each wire changed by chance rate, by a bell curve size wide; nothing is learned unless min_scored brains had zombies with something to decide. score: what a zombie's night is worth: close (1 at a survivor, 0 at close_range metres or more), hit per point of damage to survivors, structure per point to your pieces, assist per point done by zombies that answered its groans, less stuck per second walking into something without moving, groan per groan and tire per second at 0.1 over normal pace. life: a people's sound (not the kinds in 'not') is remembered for seconds; a place is as busy (0..1) as the remembered sounds within radius metres over full. glow_nights: a zombie's eyes glow fully once its brain's line has learned this many nights.",
+	"pool_size": 16,
+	"pace": [0.85, 1.2],
+	"flank_max": 6.0,
+	"groan": {"loudness": 52, "seconds": 0.8, "cooldown": 12.0},
+	"learn": {"replace_per_night": 4, "min_scored": 6, "rate": 0.15, "size": 0.4},
+	"score": {"close": 1.0, "close_range": 30.0, "hit": 0.1, "structure": 0.005, "assist": 0.05, "stuck": 0.01,
+		"groan": 0.05, "tire": 0.002},
+	"life": {"radius": 15.0, "full": 3, "seconds": 30.0,
+		"not": ["zombie_bash", "wreck", "scream", "groan", "glass_break", "noisemaker", "bell", "turret"]},
+	"glow_nights": 6
+}

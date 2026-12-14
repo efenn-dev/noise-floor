@@ -160,6 +160,8 @@ static func to_dict(sim: SimWorld) -> Dictionary:
 			if z.is_guardian():  # Q4: a guardian's home area and spot
 				var g := z.guard_area
 				zd["guard"] = {"area": [g.position.x, g.position.y, g.size.x, g.size.y], "spot": _v3(z.guard_spot)}
+			if z.mind_index >= 0:  # horde brains: which of the horde's brains it carries
+				zd["mind"] = z.mind_index
 			zombies.append(zd)
 	var searched := []
 	var loot_contents := {}
@@ -236,7 +238,14 @@ static func to_dict(sim: SimWorld) -> Dictionary:
 		"bags": bags,
 		"next_bag": sim._next_bag,
 		"rng_state": str(sim._rng.state),
-	}
+	}.merged(_horde_mind_dict(sim))
+
+
+## Horde brains (an experiment): the horde's brains and what it learned, once it has any. An added key like F3's
+## "routers", not a new VERSION: the experiment runs from its own worktree but shares the main game's saves, and the
+## main game refuses a save from a newer VERSION (it simply ignores this key).
+static func _horde_mind_dict(sim: SimWorld) -> Dictionary:
+	return {"horde_mind": sim.horde_mind.to_dict()} if not sim.horde_mind.pool.is_empty() else {}
 
 
 ## Co-op A: one player's share of the save (the same keys slot 0 has at the top level).
@@ -430,8 +439,12 @@ static func apply(sim: SimWorld, d: Dictionary) -> String:
 	sim.rescue_day = int(rescue.get("day", -1))
 	sim.broadcast_hours = float(rescue.get("hours", 0.0))  # F4
 	sim.rescue_due = float(rescue.get("due", -1.0))
+	if d.get("horde_mind") is Dictionary:  # horde brains: before the zombies, who get their brains back from it
+		sim.horde_mind.load_dict(d["horde_mind"])
 	for zd: Dictionary in d["zombies"]:
 		var z := sim.horde.restore(int(zd["id"]), zd["type"], _to_v3(zd["pos"]))
+		if zd.has("mind") and int(zd["mind"]) >= 0 and int(zd["mind"]) < sim.horde_mind.pool.size():
+			sim.horde_mind.give(z, int(zd["mind"]))
 		z.home = _to_v3(zd["home"])
 		z.hp = float(zd["hp"])
 		z.facing = _to_v3(zd["facing"])

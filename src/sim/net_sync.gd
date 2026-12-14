@@ -56,7 +56,10 @@ func refresh(dt: float) -> Dictionary:
 				"bleeding": p.bleeding, "dead": p.dead, "asleep": p.asleep, "warmth": p.warmth})
 	for id: int in sim.horde.zombies:
 		var z: ZombieBrain = sim.horde.zombies[id]
-		d["zombies"].append([id, z.type, z.pos, z.facing, z.state, z.hp, z.screaming, z.dead_time, z.searched])
+		var ze := [id, z.type, z.pos, z.facing, z.state, z.hp, z.screaming, z.dead_time, z.searched]
+		if not z.mind.is_empty():
+			ze.append_array([z.groaning, z.glow])  # horde brains: the groan and the eye glow the joiner's body shows
+		d["zombies"].append(ze)
 	for cell: Vector2i in sim.factory.belts:
 		d["belts"].append([cell, sim.factory.belts[cell].items.duplicate(true)])
 	for cell: Vector2i in sim.factory.machines:
@@ -140,6 +143,9 @@ static func apply_refresh(p_sim: SimWorld, d: Dictionary, local: int) -> void:
 			z.screaming = float(e[6])
 			z.dead_time = float(e[7])
 			z.searched = bool(e[8])
+			if e.size() > 10:  # horde brains (on the host)
+				z.groaning = float(e[9])
+				z.glow = float(e[10])
 		for id: int in p_sim.horde.zombies.keys():
 			if not seen.has(id):
 				p_sim.horde.zombies.erase(id)

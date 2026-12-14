@@ -39,6 +39,8 @@ var milestones: Dictionary = {}  # F2: the Hub's tiers and milestones, and the r
 var learning: Dictionary = {}    # P10: pieces you learn by building ("after"): data/learning.json
 var hit_zones: Dictionary = {}   # V33: damage per hit zone (torso, arm, leg), the leg line and the limp: data/hit_zones.json
 var supplies: Dictionary = {}    # R1b: supply trucks, forage piles and the named guardians' posts: data/supplies.json
+var horde: Dictionary = {}       # horde brains (an experiment, OFF by default): data/horde_brains.json
+var horde_start: Dictionary = {} # horde brains: the pre-trained starting brains (tools/horde_train.sh): data/horde_start.json
 var load_errors: PackedStringArray = []
 
 
@@ -72,6 +74,11 @@ static func load_default() -> GameData:
 	data.hit_zones.erase("_about")
 	data.supplies = _read_json(DIR + "supplies.json", data)
 	data.supplies.erase("_about")
+	data.horde = _read_json(DIR + "horde_brains.json", data)
+	data.horde.erase("_about")
+	if FileAccess.file_exists(DIR + "horde_start.json"):  # made by tools/horde_train.sh; random brains without it
+		data.horde_start = _read_json(DIR + "horde_start.json", data)
+		data.horde_start.erase("_about")
 	return data
 
 
@@ -333,6 +340,8 @@ func validate() -> PackedStringArray:
 	_check_difficulty(errors, difficulty)
 	if not supplies.is_empty():
 		_check_supplies(errors, self)  # R1b
+	if not horde.is_empty():
+		_check_horde(errors, self)  # horde brains
 	return errors
 
 
@@ -642,6 +651,47 @@ static func _read_json(path: String, data: GameData) -> Dictionary:
 		data.load_errors.append("%s is not a JSON object" % path)
 		return {}
 	return parsed
+
+
+## Horde brains (data/horde_brains.json, data/horde_start.json): a pool of at least 2, a pace range round 1, a flank, a
+## groan, learning numbers that make sense, every score weight a number, life numbers, and pre-trained brains (if any)
+## of TinyBrain.SIZE numbers each.
+static func _check_horde(errors: PackedStringArray, d: GameData) -> void:
+	var h := d.horde
+	var size := int(h.get("pool_size", 0))
+	if size < 2:
+		errors.append("horde_brains needs a pool_size of 2 or more")
+	var pace: Variant = h.get("pace", [])
+	if not pace is Array or (pace as Array).size() != 2 or float(pace[0]) <= 0.0 or float(pace[0]) > 1.0 \
+			or float(pace[1]) < 1.0:
+		errors.append("horde_brains pace needs [low, high] with 0 < low <= 1 <= high")
+	if float(h.get("flank_max", -1.0)) < 0.0:
+		errors.append("horde_brains needs a flank_max of 0 or more")
+	var g: Dictionary = h.get("groan", {})
+	for k: String in ["loudness", "seconds", "cooldown"]:
+		if float(g.get(k, 0.0)) <= 0.0:
+			errors.append("horde_brains groan needs a positive %s" % k)
+	var learn: Dictionary = h.get("learn", {})
+	var replace := int(learn.get("replace_per_night", -1))
+	if replace < 0 or replace * 2 > size:
+		errors.append("horde_brains learn replace_per_night must be 0 to half the pool")
+	if int(learn.get("min_scored", 0)) < 2 or float(learn.get("rate", 0.0)) <= 0.0 or float(learn.get("rate", 0.0)) > 1.0 \
+			or float(learn.get("size", 0.0)) <= 0.0 or float(learn.get("shrink", 1.0)) <= 0.0 \
+			or float(learn.get("shrink", 1.0)) > 1.0:
+		errors.append("horde_brains learn needs min_scored of 2 or more, a rate in (0, 1], a positive size and a "
+				+ "shrink (if any) in (0, 1]")
+	var score: Dictionary = h.get("score", {})
+	for k: String in ["close", "close_range", "hit", "structure", "assist", "stuck", "groan", "tire"]:
+		if not (score.get(k) is float or score.get(k) is int) or float(score[k]) < 0.0:
+			errors.append("horde_brains score needs a number of 0 or more for '%s'" % k)
+	var life: Dictionary = h.get("life", {})
+	if float(life.get("radius", 0.0)) <= 0.0 or float(life.get("full", 0.0)) <= 0.0 or float(life.get("seconds", 0.0)) <= 0.0 \
+			or not life.get("not") is Array:
+		errors.append("horde_brains life needs a positive radius, full and seconds, and a 'not' list")
+	for brain: Variant in d.horde_start.get("pool", []):
+		if not brain is Array or (brain as Array).size() != TinyBrain.SIZE:
+			errors.append("horde_start pool brains need %d numbers each" % TinyBrain.SIZE)
+			break
 
 
 ## M17a: data/projects.json. Every project has a name, a deliver_range and work_radius, at least one phase

@@ -124,6 +124,15 @@ var _flinch := 0.0  # seconds left of the hit reaction
 var _voice: AudioStreamPlayer3D
 var _next_moan := 3.0
 var _was_attacking := false
+var _was_groaning := false  # horde brains: its groan for the others (brain.groaning)
+var _base_pitch := 1.0
+## Horde brains: the eye surfaces ([mesh, surface, source material]) and the glow they show (brain.glow, in GLOW_STEPS).
+var _eyes: Array = []
+var _shown_glow := 0.0
+var _glow_check := 0
+const GLOW_STEPS := 4.0
+const GLOW_COLOR := Color(1.0, 0.22, 0.08)
+static var _glow_cache: Dictionary = {}
 var _said_death := false
 var _climb_body: PhysicsBody3D
 
@@ -144,6 +153,7 @@ func setup(p_brain: ZombieBrain, p_player: Node3D) -> void:
 	_frame = brain.id  # stagger sight checks across zombies
 	_last_hp = brain.hp
 	_voice.pitch_scale = (0.85 + 0.06 * (brain.id % 5)) * float(brain.stats.get("voice_pitch", 1.0))
+	_base_pitch = _voice.pitch_scale
 	_voice.max_distance = float(brain.stats.get("voice_distance", _voice.max_distance))
 	_voice.volume_db = float(brain.stats.get("voice_volume_db", _voice.volume_db))
 	_next_moan = 1.5 + brain.id % 9
@@ -156,11 +166,15 @@ func setup(p_brain: ZombieBrain, p_player: Node3D) -> void:
 	_model.scale = Vector3.ONE * MODEL_SCALE * scale_variation * float(brain.stats.get("model_scale", look.get("scale", 1.0)))
 	var shirt_look := shirt_look_for(brain.id)
 	var shirts: Array = look.get("shirts", LOOK_DATA["shirt_tints"])
+	_eyes.clear()
+	_shown_glow = 0.0
 	for mesh: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 		for i in mesh.mesh.get_surface_count():
 			var source := mesh.mesh.surface_get_material(i) as StandardMaterial3D
 			if source == null:
 				continue
+			if source.resource_name == "Eyes":
+				_eyes.append([mesh, i, source])
 			var tint := source.albedo_color
 			var texture := ""
 			if source.resource_name == "Shirt":
@@ -180,6 +194,32 @@ func setup(p_brain: ZombieBrain, p_player: Node3D) -> void:
 			elif tint != source.albedo_color:
 				mesh.set_surface_override_material(i, _plain_material_for_look(source, tint))
 	_build_hitboxes()  # V33: after the body and its size are final
+	_show_glow()
+
+
+## Horde brains: its eyes glow red as brightly as its brain's line has learned (brain.glow, 0..1, in GLOW_STEPS); an
+## ordinary zombie's eyes stay as the model made them.
+func _show_glow() -> void:
+	var want := roundf(brain.glow * GLOW_STEPS) / GLOW_STEPS
+	if want == _shown_glow:
+		return
+	_shown_glow = want
+	for e: Array in _eyes:
+		var mesh: MeshInstance3D = e[0]
+		mesh.set_surface_override_material(e[1], _glow_material(e[2], want) if want > 0.0 else null)
+
+
+static func _glow_material(source: StandardMaterial3D, glow: float) -> StandardMaterial3D:
+	var key := "%s|%.2f" % [source.resource_path if source.resource_path != "" else str(source.get_instance_id()), glow]
+	if not _glow_cache.has(key):
+		var mat := source.duplicate() as StandardMaterial3D
+		mat.resource_name = source.resource_name
+		mat.albedo_color = source.albedo_color.lerp(GLOW_COLOR, glow)
+		mat.emission_enabled = true
+		mat.emission = GLOW_COLOR
+		mat.emission_energy_multiplier = 0.6 + 3.4 * glow
+		_glow_cache[key] = mat
+	return _glow_cache[key]
 
 
 ## The same id always receives the same cloth and faded colour, before and after saving. The two picks use
@@ -723,6 +763,18 @@ func _speak(delta: float) -> void:
 	if attacking and not _was_attacking:
 		_say("grunt", GRUNTS)
 	_was_attacking = attacking
+	var groaning := brain.groaning > 0.0  # horde brains: a long, low groan for the others
+	if groaning and not _was_groaning:
+		_voice.stop()
+		_voice.pitch_scale = _base_pitch * 0.78
+		_say("moan", MOANS)
+		_next_moan = randf_range(4.0, 8.0)
+	elif not groaning and _was_groaning:
+		_voice.pitch_scale = _base_pitch
+	_was_groaning = groaning
+	_glow_check += 1
+	if _glow_check % 30 == 0:
+		_show_glow()
 	_next_moan -= delta
 	if _next_moan <= 0.0:
 		_say("moan", MOANS)
