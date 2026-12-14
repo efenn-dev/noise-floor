@@ -2,7 +2,7 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
-## 2026-12-14 — Experiment: horde brains (branch exp/horde-brains; off by default, not a milestone)
+## 2026-12-14 — Experiment: horde brains (PR #116; off by default, not a milestone)
 
 Emmitt saw tiny-minds (creatures with tiny evolving brains) and asked whether something like it could go into Noise Floor. A prototype on its own branch, behind a setting that is off: zombies with tiny brains that choose which sound is worth walking to, how fast, how wide to swing round you and when to groan for the others, and a horde that learns between nights. The plain-words write-up with the numbers is docs/HORDE_BRAINS.md.
 
@@ -13,15 +13,15 @@ Emmitt saw tiny-minds (creatures with tiny evolving brains) and asked whether so
 - The tells: eyes glow brighter the more a zombie's brain has changed (`ZombieBody._show_glow`), groans (a deep moan, standing still), "What the horde learned (experiment)" on the base log screen, and a base-log line each dawn.
 - Settings "Zombies that learn (experiment)", flags `--horde-brains`, `--horde-learned=N`, `--horde-mind`. Brains run on the host only; `NetSync` carries groans and glow to a joiner. Saved under "horde_mind" (no VERSION bump, see the write-up); fixture `save_v27.json`.
 
-**Try it on the PC:** `C:\projects\noise-floor-horde-brains\play.bat --horde-brains`, or `... play.bat --horde-learned=10 --horde-mind` for a horde that has practised 10 nights, with the readout open.
+**Try it on the PC:** tick Settings → "Zombies that learn (experiment)", or `play.bat --horde-brains` for one run; `play.bat --horde-learned=10 --horde-mind` for a horde that has practised 10 nights, with the readout open.
 
 **Numbers (practice arena, 20 nights, seed 1):** zombies fooled by the decoy 52% (nights 1-5) to 13% (nights 16-20), against 72% to 90% for ordinary zombies on the same nights; zombies reaching the survivor 41% to 74% (ordinary: 14% to 2%). 200 zombies with brains: 9.5 ms a tick against 7.1 ms without (same PC, same hour).
 
-**Tests:** the full suite green (23,969 checks, on the run before the last fix: eyes stop glowing when the experiment is switched off; after it, `tools/test.sh "horde|save|net_sync|supplies|zombie"` 1,572 green). New `test_horde_brains.gd` (198 checks: the brain against its plain loops, children and saves of brains, people's sounds remembered, a brain passing up a decoy, groans answered and credited, flanking, the score, the dawn and its cap, a quiet night, the mind reader's words, off changes nothing, the dawn's base-log line, the horde through a save, a version-27 save from before, the co-op refresh, the arena run twice the same). Every night's numbers: docs/perf/horde-brains-2026-12-14.md.
+**Tests:** the full suite green on the final version (23,971 checks). New `test_horde_brains.gd` (198 checks: the brain against its plain loops, children and saves of brains, people's sounds remembered, a brain passing up a decoy, groans answered and credited, flanking, the score, the dawn and its cap, a quiet night, the mind reader's words, off changes nothing, the dawn's base-log line, the horde through a save, a version-27 save from before, the co-op refresh, the arena run twice the same). Every night's numbers: docs/perf/horde-brains-2026-12-14.md.
 
 **Known gaps:** measured in the practice arena only, not yet in a real night in the town; walking speed never evolved; the glow is small; `--horde-learned` practises before the window draws.
 
-**Next:** a play session with it on. Merging is Emmitt's call.
+**Next:** a play session with it on. Merged on Emmitt's yes the same day; the family copy gets it at its next publish.
 
 ## 2026-10-20 — Co-op B: The kid can walk into Dad's world
 

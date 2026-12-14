@@ -1,7 +1,7 @@
 # Horde brains (an experiment, off by default)
 
-Branch `exp/horde-brains` (worktree `C:/projects/noise-floor-horde-brains`). Not a milestone, and not merged: the
-normal game is unchanged unless you switch it on.
+Merged into main from PR #116 (branch `exp/horde-brains`). Not a milestone: the normal game is unchanged unless you
+switch it on.
 
 ## What it is
 
@@ -48,25 +48,26 @@ from a place with people, the groans, the flanking: it learns those in your game
 
 ## How to try it
 
-From the experiment's folder (its `play.bat` skips the update because it's not on main, and plays this branch):
+Tick **Settings → "Zombies that learn (experiment)"** (it takes effect at once), or switch it on for one run from
+a terminal:
 
 ```
-C:\projects\noise-floor-horde-brains\play.bat --horde-brains
+C:\projects\noise-floor\play.bat --horde-brains
 ```
 
-or tick **Settings → "Zombies that learn (experiment)"** in that copy. To see a horde that has already learned for
-10 practice nights, with the readout open (the window takes about 15 seconds to appear while it practises):
+To see a horde that has already learned for 10 practice nights, with the readout open (the window takes about 15
+seconds to appear while it practises):
 
 ```
-C:\projects\noise-floor-horde-brains\play.bat --horde-learned=10 --horde-mind
+C:\projects\noise-floor\play.bat --horde-learned=10 --horde-mind
 ```
 
-Co-op: the brains run on the host's PC only. Your son's PC (joining) sees the groans and the glowing eyes. Both PCs
-must run this branch to see them.
+Co-op: the brains run on the host's PC only. Your son's PC (joining) sees the groans and the glowing eyes if it has
+this version too (the family copy gets it when it is next published).
 
-Saves: the horde's brains go in your save (an extra part the normal game doesn't read). A save played here and then
-loaded in the normal game works, but if the normal game saves it again, the horde forgets what it learned and starts
-over from night 1's brains next time you play it here.
+Saves: the horde's brains go in your save (an extra part that copies of the game from before this version don't
+read). An older copy, like the family copy before its next update, can still load such a save, but if it saves it
+again, the horde forgets what it learned and starts over from night 1's brains.
 
 ## What the horde learned: the numbers
 
@@ -125,8 +126,8 @@ the two lines with each other. With the setting off, zombies run the same code a
 - `data/horde_start.json`: the starting horde, from `tools/horde_train.sh` (re-run it after changing the senses or
   the arena; it's deterministic).
 - Saves: `SaveGame` writes "horde_mind" and each zombie's "mind" only when there are brains. No save VERSION
-  bump on purpose: this worktree shares the main game's saves, the main game refuses a newer VERSION, and it
-  already ignores these two keys. `test/fixtures/save_v27.json` (a save without brains) must keep loading.
+  bump on purpose: copies from before this version refuse a newer VERSION, and they already ignore these two keys,
+  so saves still go both ways. `test/fixtures/save_v27.json` (a save without brains) must keep loading.
 - Co-op: `NetSync` adds each brain zombie's groaning and glow to the refresh; the joiner's sim never runs brains.
 - Settings: `Settings.horde_brains` ("Zombies that learn (experiment)"); flags `--horde-brains`,
   `--horde-learned=N`, `--horde-mind`.
