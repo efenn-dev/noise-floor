@@ -141,8 +141,8 @@ const PISTOL_RELOAD_KEYS := [
 	[1.0, Vector3.ZERO, Vector3.ZERO, Vector3(-0.03, -0.04, 0.065), Vector3(-15, -30, 0), "Grip", "in_gun"],
 ]
 const RIFLE_RELOAD_KEYS := [
-	[0.0, Vector3.ZERO, Vector3.ZERO, Vector3(-0.02, -0.035, -0.17), Vector3(90, 0, 0), "Grip", "in_gun"],
-	[0.12, Vector3(0.03, 0.06, 0.02), Vector3(-4, 4, 10), Vector3(-0.02, -0.035, -0.17), Vector3(90, 0, 0), "Open", "in_gun"],
+	[0.0, Vector3.ZERO, Vector3.ZERO, Vector3(-0.02, -0.013, -0.17), Vector3(90, 0, 0), "Grip", "in_gun"],
+	[0.12, Vector3(0.03, 0.06, 0.02), Vector3(-4, 4, 10), Vector3(-0.02, -0.013, -0.17), Vector3(90, 0, 0), "Open", "in_gun"],
 	[0.24, Vector3(0.04, 0.075, 0.03), Vector3(-5, 5, 12), Vector3(-0.15, -0.48, -0.05), Vector3(30, 5, -15), "Open", "in_gun"],
 	[0.34, Vector3(0.04, 0.075, 0.03), Vector3(-5, 5, 12), Vector3(-0.14, -0.38, -0.05), Vector3(15, 10, -8), "Pinch", "in_gun"],
 	[0.42, Vector3(0.04, 0.075, 0.03), Vector3(-5, 5, 12), Vector3(-0.04, 0.015, 0.02), Vector3(18, -8, -20), "Pinch", "in_gun"],
@@ -153,23 +153,23 @@ const RIFLE_RELOAD_KEYS := [
 	[0.65, Vector3(0.04, 0.09, 0.03), Vector3(-7, 5, 12), Vector3(-0.03, 0.035, 0.015), Vector3(18, -8, -20), "Pinch", "in_gun"],
 	[0.72, Vector3(0.04, 0.065, 0.09), Vector3(-5, 5, 12), Vector3(0.035, 0.02, 0.11), Vector3(35, -15, -25), "Pinch", "in_gun"],
 	[0.80, Vector3(0.04, 0.065, -0.03), Vector3(-5, 5, 12), Vector3(0.035, 0.02, 0.11), Vector3(35, -15, -25), "Pinch", "in_gun"],
-	[0.90, Vector3(0.02, 0.03, 0.0), Vector3(-2, 2, 5), Vector3(-0.02, -0.035, -0.17), Vector3(90, 0, 0), "Grip", "in_gun"],
-	[1.0, Vector3.ZERO, Vector3.ZERO, Vector3(-0.02, -0.035, -0.17), Vector3(90, 0, 0), "Grip", "in_gun"],
+	[0.90, Vector3(0.02, 0.03, 0.0), Vector3(-2, 2, 5), Vector3(-0.02, -0.013, -0.17), Vector3(90, 0, 0), "Grip", "in_gun"],
+	[1.0, Vector3.ZERO, Vector3.ZERO, Vector3(-0.02, -0.013, -0.17), Vector3(90, 0, 0), "Grip", "in_gun"],
 ]
 ## One shell step. Gunplay repeats this short sequence until full and a trigger pull can interrupt between steps.
 const SHOTGUN_RELOAD_KEYS := [
-	[0.0, Vector3.ZERO, Vector3.ZERO, Vector3(0.0, -0.015, -0.23), Vector3(90, 0, 0), "Grip", "in_gun"],
+	[0.0, Vector3.ZERO, Vector3.ZERO, Vector3(0.0, -0.036, -0.23), Vector3(90, 0, 0), "Grip", "in_gun"],
 	[0.25, Vector3(0.03, 0.05, 0.03), Vector3(-5, 5, 10), Vector3(-0.15, -0.30, -0.04), Vector3(15, 0, -20), "Pinch", "in_gun"],
 	[0.62, Vector3(0.03, 0.07, 0.03), Vector3(-7, 5, 11), Vector3(-0.02, -0.055, 0.10), Vector3(25, -15, -20), "Pinch", "in_gun"],
-	[0.82, Vector3(0.02, 0.035, 0.01), Vector3(-3, 2, 5), Vector3(0.0, -0.015, -0.23), Vector3(90, 0, 0), "Grip", "in_gun"],
-	[1.0, Vector3.ZERO, Vector3.ZERO, Vector3(0.0, -0.015, -0.23), Vector3(90, 0, 0), "Grip", "in_gun"],
+	[0.82, Vector3(0.02, 0.035, 0.01), Vector3(-3, 2, 5), Vector3(0.0, -0.036, -0.23), Vector3(90, 0, 0), "Grip", "in_gun"],
+	[1.0, Vector3.ZERO, Vector3.ZERO, Vector3(0.0, -0.036, -0.23), Vector3(90, 0, 0), "Grip", "in_gun"],
 ]
 const CROSSBOW_RELOAD_KEYS := [
-	[0.0, Vector3.ZERO, Vector3.ZERO, Vector3(0.0, 0.0, -0.18), Vector3(90, 0, 0), "Grip", "in_gun"],
+	[0.0, Vector3.ZERO, Vector3.ZERO, Vector3(0.0, -0.044, -0.18), Vector3(90, 0, 0), "Grip", "in_gun"],
 	[0.18, Vector3(0.02, -0.09, 0.07), Vector3(-18, 5, 8), Vector3(-0.12, -0.24, 0.15), Vector3(20, 0, -20), "Grip", "in_gun"],
 	[0.62, Vector3(0.02, -0.15, 0.09), Vector3(-25, 4, 8), Vector3(-0.02, -0.02, 0.22), Vector3(80, 0, 0), "Pinch", "in_gun"],
 	[0.84, Vector3(0.02, 0.03, 0.02), Vector3(-5, 2, 4), Vector3(0.0, 0.03, -0.34), Vector3(25, 0, -10), "Pinch", "in_gun"],
-	[1.0, Vector3.ZERO, Vector3.ZERO, Vector3(0.0, 0.0, -0.18), Vector3(90, 0, 0), "Grip", "in_gun"],
+	[1.0, Vector3.ZERO, Vector3.ZERO, Vector3(0.0, -0.044, -0.18), Vector3(90, 0, 0), "Grip", "in_gun"],
 ]
 
 var sim: SimWorld
@@ -406,7 +406,7 @@ static func pump_pose(progress: float) -> Dictionary:
 	else:
 		travel = (1.0 - smoothstep(0.0, 1.0, (p - 0.42) / 0.48)) * 0.105
 	return {"gun_offset": Vector3(0.0, 0.0, travel * 0.18),
-			"hand_position": Vector3(0.0, -0.015, -0.23 + travel)}
+			"hand_position": Vector3(0.0, -0.036, -0.23 + travel)}
 
 
 static func passed_pump_sounds(previous_progress: float, current_progress: float) -> Array[String]:

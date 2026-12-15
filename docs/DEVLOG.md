@@ -2,6 +2,43 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-15 — The hands, part 2: the long guns are held from the outside
+
+Zoomed pictures of the fixed hands (the entry below) showed the trigger hand's fingertips coming out through the wood of the rifle's and the shotgun's stocks, worst while reloading. Emmitt: "Fix it first". The Grip pose fits a 34 mm handle and a stock is about twice as wide, so the fingers closed straight through it: up to 17 mm deep in the rifle, 26 mm in the shotgun and the crossbow. The left hands were off too: 19 mm inside the shotgun's pump, 30 mm inside the crossbow's fore-end and 2 cm below the rifle's.
+
+**Built:**
+- `Hands.STOCKS` (new, the trigger hand) and `Hands.CRADLES` (the left hand) say how each long gun is held: which way the palm faces, which way the hand runs, which way the forearm runs from the wrist, and the fingers' pose. The palm lies against the right side of the stock, the fingers go under it and the thumb over the top (along the body on the crossbow, whose grip is under it).
+- Five finger poses of their own (`RifleStock`, `ShotgunStock`, `CrossbowStock`, `RifleForeEnd`, `ForeEnd`), each finger closed until it touches that gun.
+- `Hands.bend_wrist`: the forearm swings about the wrist and the hand stays. Along a straight stock the trigger hand's wrist bends 50 degrees for the arm to reach the elbow. The left wrist bends too, so that elbow hangs under the gun; the straight left arm used to cross the view as a big tube. The bend goes as the hand leaves the gun to reload.
+- The left hand's places in the reload moves and the pump stroke (`Shooter`) moved with it.
+- Trap: a bone pose set before the skeleton is in the scene tree is never drawn, so `bend_wrist` sets it again once it is.
+
+**Try it on the PC:** start `play.bat`, pick your game and take out the rifle, the shotgun or the crossbow: carry it, aim, reload, and press V to look it over.
+
+**Tests:** `test_both_hands_hold_a_long_gun_from_outside`: on each long gun both gloves, skinned as the game skins them, have no point more than 3 mm inside the gun, and the palm and the three gripping fingertips are within 6 mm of it (the old holds fail it 15 times, with up to 2,071 points inside). The full suite: 24,053 checks pass. Pictures zoomed in on: all three guns at the hip, aiming, at several moments of the reload and being looked over; the rifle at night.
+
+**Known gaps:** the pistol's hold is as it was: nothing comes out through it, but while aiming there is a hollow between both hands and the grip. At the start of a shotgun reload a thin sliver of road shows between the thumb and the stock.
+
+**Next:** Emmitt plays with it and says how the hands feel.
+
+## 2026-12-14 — The hands: the bought glove was on back to front
+
+Emmitt: the hands "still look a little janky even though we bought the pack". The pack was fine; the arm build had laid the bought glove with its back against every handle and its palm facing away (checked three ways: the way the pack's own fingers curl, the order of the knuckles, and the glove's texture, whose padded leather palm faced out). So every grip bent the fingers backwards round the handle: the boxy grip, the fist of looped fingers with a hole through it, and the palm showing when you look down at your own hand. The fingers were also baked into the grip in the model and then bent a second time by the game, which thinned the knuckles.
+
+**Built:**
+- `tools/art/fp_arm_fps06.py`: the hand is turned half a turn so the palm faces the handle (index knuckle at the top), moved 2 cm forward so the handle lies across the palm below the knuckles, and slid until the palm rests 2 mm off the 34 mm handle. The rest pose is now the pack's own relaxed hand. `grip_search` finds the grip on the exported glove itself: every finger segment lies on the handle and no part of the glove goes inside it (both arms 18.4 mm from the handle's centre, nothing inside). It prints the bends for `Hands.POSE_BENDS["Grip"]`. The build also clears an animation the importer left active, which overrode the pose in the preview pictures.
+- The jacket sleeve twists back between the wrist and the elbow (`untwist_sleeve`). Turned over with the hand, its upper part rose into the view under a palm-up rifle or shotgun as a huge tube with its open end showing. A real elbow stays put when the palm turns over, so past the elbow the sleeve keeps the pack's shape and runs off the bottom of the screen as before.
+- `Hands`: the grip is a pose like the others, applied as soon as an arm is prepared. `WRAPS`: in Grip the four fingers close round the handle's axis, not their own curl axis, which ran a little across the handle. `HINGED`: the thumb's outer two joints bend about their own hinge; before, the whole thumb turned about an axis set mostly by its spread, so a fist pointed it forward like a finger gun. Bends are measured about each joint's own axis (`bend_about`), so every pose gets exactly the bends it asks for.
+- New Grip and Fist numbers. Open, Flat, Pinch and HoldMag keep theirs and look right on the turned hand (`tools/art/hand_poses.gd`).
+
+**Try it on the PC:** start `play.bat`, pick your game, and switch between your fists, a melee weapon and your guns.
+
+**Tests:** `test_hand_poses.gd`: the palm faces the handle (both arms); the closed grip, skinned the way the game skins it, has every finger segment on the handle and no vertex inside it; every pose reaches its bends to within 1 degree; with every gun at the hip, no part of either sleeve in view comes nearer the eye than 17 cm (turned with the hand, the rifle's came to 12 cm). `tools/test.sh "hand|art|textured|melee|shooter"`: 948 checks pass; the full suite: 24,011 checks pass.
+
+**Known gaps:** Flat keeps the pack's spread fingers (the game bends fingers but doesn't close the spread). From the palm side the fist still shows small gaps between the curled fingers, and the thumb tip pokes a little past the fist; the player sees the back of the hand.
+
+**Next:** the rifle's and the shotgun's stocks (the entry above).
+
 ## 2026-12-14 — Experiment: horde brains (PR #116; off by default, not a milestone)
 
 Emmitt saw tiny-minds (creatures with tiny evolving brains) and asked whether something like it could go into Noise Floor. A prototype on its own branch, behind a setting that is off: zombies with tiny brains that choose which sound is worth walking to, how fast, how wide to swing round you and when to groan for the others, and a horde that learns between nights. The plain-words write-up with the numbers is docs/HORDE_BRAINS.md.
