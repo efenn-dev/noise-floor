@@ -4,6 +4,7 @@ extends "res://test/base_test.gd"
 ## sleeve that carries the arm on to the shoulder, and a free hand's forearm turning toward its shoulder.
 
 const ARM := "res://assets/models/fp_arm_right.glb"
+const HANDLE_MM := 17.0  # the radius of the 34 mm handle every grip is built round
 
 
 ## The arm in the scene tree: a Skeleton3D only recomputes its global bone poses there (and asking for one
@@ -14,8 +15,11 @@ func _skeleton() -> Skeleton3D:
 	return root.get_node(Hands.SKELETON_PATH) as Skeleton3D
 
 
-## Puts `anim`'s one key on `sk` and returns each finger bone's bend (degrees from its parent).
-func _bends_after(sk: Skeleton3D, anim: Animation) -> Dictionary:
+## Puts `anim`'s one key on `sk` and returns each finger bone's bend (degrees from its parent). A finger in `axes`
+## (its three joints' rest axes: Hands.finger_rest's "joint_axes", or its grip axis for Hands.WRAPS poses) is
+## measured the way poses are asked for: each joint about its axis as the joints before it have turned it
+## (Hands.bend_about); any other, as the plain angle between the bones.
+func _bends_after(sk: Skeleton3D, anim: Animation, axes := {}) -> Dictionary:
 	for t in anim.get_track_count():
 		var bone := sk.find_bone(String(anim.track_get_path(t).get_concatenated_subnames()))
 		sk.set_bone_pose_rotation(bone, anim.rotation_track_interpolate(t, 0.0))
@@ -24,12 +28,20 @@ func _bends_after(sk: Skeleton3D, anim: Animation) -> Dictionary:
 	var out := {}
 	for finger: String in Hands.FINGERS:
 		var bones: Array = Hands.FINGERS[finger]
-		var prev := sk.get_bone_global_pose(sk.get_bone_parent(sk.find_bone(bones[0]))).basis.y.normalized()
+		var parent := sk.get_bone_parent(sk.find_bone(bones[0]))
+		var prev := sk.get_bone_global_pose(parent).basis.y.normalized()
 		var bends: Array[float] = []
-		for b: String in bones:
-			var dir := sk.get_bone_global_pose(sk.find_bone(b)).basis.y.normalized()
-			bends.append(rad_to_deg(prev.angle_to(dir)))
+		for j in bones.size():
+			var bone := sk.find_bone(bones[j])
+			var dir := sk.get_bone_global_pose(bone).basis.y.normalized()
+			if axes.has(finger):
+				var turned := sk.get_bone_global_pose(parent).basis.orthonormalized() \
+						* sk.get_bone_global_rest(parent).basis.orthonormalized().inverse()
+				bends.append(Hands.bend_about(prev, dir, (turned * (axes[finger][j] as Vector3)).normalized()))
+			else:
+				bends.append(rad_to_deg(prev.angle_to(dir)))
 			prev = dir
+			parent = bone
 		out[finger] = bends
 	return out
 
@@ -50,22 +62,153 @@ func test_the_bends_you_ask_for_are_the_bends_you_get() -> void:
 		return
 	var sk := _skeleton()
 	var lib := Hands.build_pose_library(sk)
-	var rest := {}
+	var measured := {}
 	for finger: String in Hands.FINGERS:
-		rest[finger] = Hands.finger_rest(sk, Hands.FINGERS[finger])["bends"]
+		measured[finger] = Hands.finger_rest(sk, Hands.FINGERS[finger])
 	await _bends_after(sk, lib.get_animation("Grip"))  # warm-up: right after the rest reads above, the first pose set lands one pose late
-	for pose: String in ["Fist", "Flat", "Open", "Pinch", "HoldMag"]:
-		var got: Dictionary = await _bends_after(sk, lib.get_animation(pose))
+	for pose: String in ["Grip", "Fist", "Flat", "Open", "Pinch", "HoldMag"]:
+		var axes := {}
+		var modelled := {}
+		for finger: String in Hands.FINGERS:
+			var round_handle: bool = Hands.WRAPS.has(pose) and finger != "Thumb"
+			var wrap: Vector3 = measured[finger]["wrap_axis"]
+			axes[finger] = [wrap, wrap, wrap] if round_handle else measured[finger]["joint_axes"]
+			modelled[finger] = measured[finger]["wrap_bends" if round_handle else "bends"]
+		var got: Dictionary = await _bends_after(sk, lib.get_animation(pose), axes)
 		var spec: Dictionary = Hands.POSE_BENDS[pose]
 		for finger: String in Hands.FINGERS:
 			var want: Array = spec.get(finger, spec.get("*", []) if finger != "Thumb" else [])
 			for j in 3:
-				var expected: float = float(want[j]) if not want.is_empty() else float(rest[finger][j])
-				near(float(got[finger][j]), expected, "%s %s joint %d bent %.0f deg" % [pose, finger, j + 1, expected], 6.0)
-	# the grip is the rest pose, untouched
-	var grip: Dictionary = await _bends_after(sk, lib.get_animation("Grip"))
-	near(float(grip["Index"][0]), float(rest["Index"][0]), "Grip leaves the index knuckle as modelled", 0.5)
+				var expected: float = float(want[j]) if not want.is_empty() else float(modelled[finger][j])
+				near(float(got[finger][j]), expected, "%s %s joint %d bent %.0f deg" % [pose, finger, j + 1, expected], 1.0)
 	sk.get_parent().get_parent().queue_free()
+
+
+## 2026-12-14 (Emmitt: the hands "still look a little janky even though we bought the pack"): the glove's palm faces
+## the handle. Until then the arm build laid the bought hand with its back on the handle (its palm faced away, +X on
+## the right arm), so every grip bent the fingers backwards round it. A right hand's palm faces (index knuckle -
+## little-finger knuckle) x (knuckles - wrist), a left hand's the other way; on each arm it must point at the grip's
+## axis (the right palm -X and the mirrored left +X, as Hands.cradle_basis assumes), with the index knuckle at the
+## top of the handle (+Y).
+func test_the_palm_faces_the_handle() -> void:
+	for side: String in ["right", "left"]:
+		var path := "res://assets/models/fp_arm_%s.glb" % side
+		if not ResourceLoader.exists(path):
+			continue
+		var root := (load(path) as PackedScene).instantiate() as Node3D
+		tree.root.add_child(root)
+		var sk := root.get_node(Hands.SKELETON_PATH) as Skeleton3D
+		var heads := {}
+		for b: String in ["Hand", "Index1", "Middle1", "Ring1", "Pinky1"]:
+			heads[b] = sk.get_bone_global_rest(sk.find_bone(b)).origin
+		var knuckles: Vector3 = (heads["Index1"] + heads["Middle1"] + heads["Ring1"] + heads["Pinky1"]) / 4.0
+		var across: Vector3 = heads["Index1"] - heads["Pinky1"]
+		var palm := across.cross(knuckles - heads["Hand"]).normalized() * (1.0 if side == "right" else -1.0)
+		var toward := Vector3.LEFT if side == "right" else Vector3.RIGHT
+		check(palm.dot(toward) > 0.8, "%s arm: the palm faces the handle (%s)" % [side, palm])
+		check(across.y > 0.04, "%s arm: the index knuckle is at the top of the handle" % side)
+		root.queue_free()
+
+
+## The rest pose is the pack's own relaxed hand and Grip is a pose like the others. Closed, the glove (skinned as
+## the game skins it) wraps the 34 mm handle (the model's grip axis, +Y through its origin): no part of it inside,
+## and every segment of every finger resting on it, not hooked round it from a distance.
+func test_the_grip_closes_round_the_handle() -> void:
+	if not ResourceLoader.exists(ARM):
+		return
+	var sk := _skeleton()
+	var lib := Hands.build_pose_library(sk)
+	await _bends_after(sk, lib.get_animation("Open"))  # warm-up, as above
+	await _bends_after(sk, lib.get_animation("Grip"))
+	var nearest := {}
+	var inside := 0
+	for vertex: Array in _skinned(sk.get_parent().get_parent() as Node3D, sk):
+		var p: Vector3 = vertex[0]
+		if absf(p.y) > 0.06:
+			continue
+		var r := Vector2(p.x, p.z).length() * 1000.0
+		if r < HANDLE_MM:
+			inside += 1
+		nearest[vertex[1]] = minf(float(nearest.get(vertex[1], INF)), r)
+	eq(inside, 0, "Grip: no part of the glove goes inside the handle")
+	for finger: String in ["Index", "Middle", "Ring", "Pinky"]:
+		for b: String in Hands.FINGERS[finger]:
+			check(float(nearest.get(b, INF)) < HANDLE_MM + 4.0,
+					"Grip: the %s rests on the handle (%.1f mm from its axis)" % [b, float(nearest.get(b, INF))])
+	sk.get_parent().get_parent().queue_free()
+
+
+## The vertices of one material (the glove by default) as the game skins them in `sk`'s current pose (skeleton
+## space: bone pose * bind pose), each with the name of the bone that leads it: [[point, bone name], ...].
+func _skinned(root: Node3D, sk: Skeleton3D, material := "FP Glove") -> Array:
+	var out := []
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if mi.skin == null:
+			continue
+		var moved: Array[Transform3D] = []
+		var names: Array[String] = []
+		for b in mi.skin.get_bind_count():
+			var bone := mi.skin.get_bind_bone(b)
+			if bone < 0:
+				bone = sk.find_bone(mi.skin.get_bind_name(b))
+			moved.append(sk.get_bone_global_pose(bone) * mi.skin.get_bind_pose(b))
+			names.append(sk.get_bone_name(bone))
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i)
+			if mat == null or mat.resource_name != material:
+				continue
+			var arrays := mi.mesh.surface_get_arrays(i)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			var per := bones.size() / verts.size()
+			for v in verts.size():
+				var p := Vector3.ZERO
+				var top := 0
+				for k in per:
+					var w := weights[v * per + k]
+					if w > 0.0:
+						p += (moved[bones[v * per + k]] * verts[v]) * w
+					if w > weights[v * per + top]:
+						top = k
+				out.append([p, names[bones[v * per + top]]])
+	return out
+
+
+## The palm rests on the handle (tools/art/fp_arm_fps06.py slides the arm until it does): the glove's palm, where
+## the hand bone leads, comes to within a few millimetres of the 34 mm handle, never inside it. Before, it sat
+## 35 mm off and the fingers hooked round the handle from there (a boxy fist).
+func test_the_palm_rests_on_the_handle() -> void:
+	if not ResourceLoader.exists(ARM):
+		return
+	var root := (load(ARM) as PackedScene).instantiate() as Node3D
+	var sk := root.get_node(Hands.SKELETON_PATH) as Skeleton3D
+	var nearest := INF
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i)
+			if mat == null or mat.resource_name != "FP Glove":
+				continue
+			var arrays := mi.mesh.surface_get_arrays(i)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			var per := bones.size() / verts.size()
+			for v in verts.size():
+				var top := 0
+				for k in per:
+					if weights[v * per + k] > weights[v * per + top]:
+						top = k
+				var bind := bones[v * per + top]
+				var bone := mi.skin.get_bind_bone(bind) if mi.skin else -1
+				if bone < 0 and mi.skin:
+					bone = sk.find_bone(mi.skin.get_bind_name(bind))
+				var p: Vector3 = mi.transform * verts[v]
+				if bone == sk.find_bone("Hand") and absf(p.y) < 0.06:
+					nearest = minf(nearest, Vector2(p.x, p.z).length() * 1000.0)
+	check(nearest > HANDLE_MM and nearest < HANDLE_MM + 5.0,
+			"the palm rests on the handle (%.1f mm from its axis; the handle is %.0f mm round)" % [nearest, HANDLE_MM])
+	root.free()
 
 
 func test_a_fist_is_closed_and_flat_is_straight() -> void:
@@ -167,3 +310,44 @@ func test_long_guns_rest_in_a_palm_up_cradle() -> void:
 	Hands.attach(pistol, "pistol", Hands.GUNS)
 	check(not (pistol.get_node("Hand_L") as Node3D).has_meta("cradle"), "a pistol's left hand still wraps the grip")
 	pistol.free()
+
+
+## 2026-12-14: turning the hand over (palm to the handle) turned the jacket's sleeve with it, so under a cradled
+## long gun its upper sleeve rose into the view's lower left as a huge tube, its open end showing. A real elbow stays
+## put when the palm turns over: the sleeve twists back along the forearm (fp_arm_fps06.py untwist_sleeve). Every
+## gun at the hip, both arms: no part of the sleeve in view (75 degree view, 16:9) is nearer the eye than 17 cm
+## (turned with the hand, the rifle's came to 12 cm and the shotgun's to 15; the old arms' and these stay past 18).
+func test_at_the_hip_the_sleeves_stay_clear_of_the_eye() -> void:
+	if not ResourceLoader.exists(ARM):
+		return
+	var tan_v := tan(deg_to_rad(75.0) * 0.5)
+	var tan_h := tan_v * 16.0 / 9.0
+	for gun: String in Shooter.HOLD:
+		var holder := Node3D.new()
+		holder.position = Shooter.HOLD[gun]
+		Hands.attach(holder, gun, Hands.GUNS)
+		Hands.reaim(holder, Basis())
+		for hand_name: String in ["Hand_R", "Hand_L"]:
+			var hand := holder.get_node_or_null(hand_name) as Node3D
+			if hand == null:
+				continue
+			var sk := hand.get_node(Hands.SKELETON_PATH) as Skeleton3D
+			var to_cam := _up_to_camera(sk)
+			var nearest := INF
+			for vertex: Array in _skinned(hand, sk, "FP Sleeve"):
+				var p := to_cam * (vertex[0] as Vector3)
+				if p.z < -0.05 and absf(p.y) < -p.z * tan_v and absf(p.x) < -p.z * tan_h:
+					nearest = minf(nearest, -p.z)
+			check(nearest > 0.17, "%s %s: the sleeve in view stays clear of the eye (nearest %.2f m)"
+					% [gun, "right" if hand_name == "Hand_R" else "left", nearest])
+		holder.free()
+
+
+## The transform from `node`'s space to the space its top ancestor stands in (a gun holder's: camera space).
+func _up_to_camera(node: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var n: Node = node
+	while n is Node3D:
+		t = (n as Node3D).transform * t
+		n = n.get_parent()
+	return t
