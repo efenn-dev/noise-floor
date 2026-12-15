@@ -294,10 +294,11 @@ func test_long_guns_rest_in_a_palm_up_cradle() -> void:
 		var cradle: Dictionary = Hands.CRADLES[gun]
 		check((left.basis * Vector3.RIGHT).normalized().dot(Vector3.UP) > 0.85, "%s: the left palm faces up" % gun)
 		var palm := (cradle["palm"] as Vector3).normalized()
-		var fore := ((cradle["forearm"] as Vector3) - palm * (cradle["forearm"] as Vector3).dot(palm)).normalized()
-		var forearm := (left.basis * Hands.FOREARM).normalized()
-		check(forearm.dot(fore) > 0.99 and forearm.z > 0.3 and forearm.x < -0.3,
-				"%s: the forearm runs back and off to the left, toward the left shoulder" % gun)
+		var along := ((cradle["wrist"] as Vector3) - palm * (cradle["wrist"] as Vector3).dot(palm)).normalized()
+		check((left.basis * Hands.FOREARM).normalized().dot(along) > 0.99, "%s: the hand runs back and off to the left" % gun)
+		var forearm := _forearm(left)
+		check(forearm.dot((cradle["forearm"] as Vector3).normalized()) > 0.99 and forearm.x < -0.3 and forearm.y < -0.2 and forearm.z > 0.3,
+				"%s: from a bent wrist the forearm runs back, left and down to the elbow (%s)" % [gun, forearm])
 		var cradled := left.basis
 		Hands.set_target(left, grip + Vector3(0, 0, 0.1), Vector3.ZERO)
 		Hands.reaim(holder, Basis())
@@ -305,11 +306,98 @@ func test_long_guns_rest_in_a_palm_up_cradle() -> void:
 		Hands.set_target(left, grip + Vector3(0, -0.12, 0.05), Vector3(1.2, 0, 0))
 		Hands.reaim(holder, Basis())
 		check(not left.basis.is_equal_approx(cradled), "%s: off the barrel's line it lets go of the cradle" % gun)
+		check(_forearm(left).dot((left.basis * Hands.FOREARM).normalized()) > 0.99, "%s: and its wrist is straight again" % gun)
 		holder.free()
 	var pistol := Node3D.new()
 	Hands.attach(pistol, "pistol", Hands.GUNS)
 	check(not (pistol.get_node("Hand_L") as Node3D).has_meta("cradle"), "a pistol's left hand still wraps the grip")
 	pistol.free()
+
+
+## 2026-12-15 (Emmitt: "Fix it first", of the fingertips that came out through the rifle's and the shotgun's stocks):
+## hands hold a long gun from the outside. The grip that fits a 34 mm handle closed straight through a stock twice as
+## wide, and two of the left hands sat up to 30 mm deep in the fore-end. Every long gun at rest, both gloves skinned
+## as the game skins them: no point more than 3 mm inside the gun, the palm on it and the gripping fingertips at it.
+func test_both_hands_hold_a_long_gun_from_outside() -> void:
+	if not ResourceLoader.exists(ARM):
+		return
+	for gun: String in ["hunting_rifle", "shotgun", "crossbow"]:
+		var holder := (load(Shooter.MODELS[gun]) as PackedScene).instantiate() as Node3D
+		var solids := _solids(holder)
+		check(_into(solids, Hands.GUNS[gun]["right"][0] + Vector3(0, 0, 0.12)) > 0.0, "%s: the probe finds the middle of the stock inside" % gun)
+		check(_into(solids, Vector3(0, 0.3, 0)) < 0.0, "%s: and the air above it outside" % gun)
+		Hands.attach(holder, gun, Hands.GUNS)
+		tree.root.add_child(holder)
+		for hand_name: String in ["Hand_R", "Hand_L"]:
+			var hand := holder.get_node(hand_name) as Node3D
+			var sk := hand.get_node(Hands.SKELETON_PATH) as Skeleton3D
+			var player := hand.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			Hands.reaim(holder, Basis())
+			await _bends_after(sk, player.get_animation(String(hand.get_meta("cradle_pose", "Grip"))))
+			var deep := 0
+			var deepest := 0.0
+			var nearest := {}
+			for vertex: Array in _skinned(hand, sk):
+				var into := _into(solids, hand.transform * (vertex[0] as Vector3)) * 1000.0
+				deepest = maxf(deepest, into)
+				deep += 1 if into > 3.0 else 0
+				nearest[vertex[1]] = minf(float(nearest.get(vertex[1], INF)), absf(into))
+			var who := "%s %s" % [gun, "right" if hand_name == "Hand_R" else "left"]
+			check(deep == 0, "%s: no part of the glove goes into the gun (%d points do, the deepest %.1f mm)" % [who, deep, deepest])
+			for bone: String in ["Hand", "Middle3", "Ring3", "Pinky3"]:
+				check(float(nearest.get(bone, INF)) < 6.0, "%s: its %s rests on the gun (%.1f mm off)"
+						% [who, "palm" if bone == "Hand" else bone, float(nearest.get(bone, INF))])
+		holder.queue_free()
+
+
+## A gun model's surfaces (wood, metal, rubber), each as [the mesh to cast rays at, its faces], in `gun`'s own space.
+func _solids(gun: Node3D) -> Array:
+	var out := []
+	for mi: MeshInstance3D in gun.find_children("*", "MeshInstance3D", true, false) + ([gun] if gun is MeshInstance3D else []):
+		var to_gun := gun.transform.affine_inverse() * _up_to_camera(mi)
+		for i in mi.mesh.get_surface_count():
+			var arrays := mi.mesh.surface_get_arrays(i)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var faces := PackedVector3Array()
+			for v: int in arrays[Mesh.ARRAY_INDEX]:
+				faces.append(to_gun * verts[v])
+			var solid := TriangleMesh.new()
+			solid.create_from_faces(faces)
+			out.append([solid, faces])
+	return out
+
+
+## How far (m) `p` is inside one of `solids`, along the nearest axis; negative: how far outside them all. On the way out
+## of a closed part a ray leaves one face more than it enters, or one less (the rifle's wood is wound inside out).
+func _into(solids: Array, p: Vector3) -> float:
+	var inside := 0.0
+	var outside := INF
+	for solid: Array in solids:
+		var mesh: TriangleMesh = solid[0]
+		var faces: PackedVector3Array = solid[1]
+		var left := 0
+		var hit := mesh.intersect_ray(p, Vector3.RIGHT)
+		while not hit.is_empty():
+			var f := int(hit["face_index"]) * 3
+			left += 1 if Plane(faces[f], faces[f + 1], faces[f + 2]).normal.x > 0.0 else -1
+			hit = mesh.intersect_ray(hit["position"] + Vector3.RIGHT * 0.00001, Vector3.RIGHT)
+		var nearest := INF
+		for dir: Vector3 in [Vector3.UP, Vector3.DOWN, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+			hit = mesh.intersect_ray(p, dir)
+			if not hit.is_empty():
+				nearest = minf(nearest, p.distance_to(hit["position"]))
+		if left != 0:
+			inside = maxf(inside, nearest)
+		outside = minf(outside, nearest)
+	return inside if inside > 0.0 else -outside
+
+
+## Which way a hand's forearm runs from its wrist, in the gun's space.
+func _forearm(hand: Node3D) -> Vector3:
+	var sk := hand.get_node(Hands.SKELETON_PATH) as Skeleton3D
+	var arm := sk.get_bone_pose(sk.find_bone("Forearm"))  # a root bone: its pose is in the skeleton's space
+	var wrist := arm * sk.get_bone_pose(sk.find_bone("Hand")).origin
+	return (hand.basis * (arm.origin - wrist)).normalized()
 
 
 ## 2026-12-14: turning the hand over (palm to the handle) turned the jacket's sleeve with it, so under a cradled
@@ -326,7 +414,10 @@ func test_at_the_hip_the_sleeves_stay_clear_of_the_eye() -> void:
 		var holder := Node3D.new()
 		holder.position = Shooter.HOLD[gun]
 		Hands.attach(holder, gun, Hands.GUNS)
+		tree.root.add_child(holder)  # in the tree, so the bent wrists count (see _skeleton)
 		Hands.reaim(holder, Basis())
+		await tree.process_frame
+		await tree.process_frame
 		for hand_name: String in ["Hand_R", "Hand_L"]:
 			var hand := holder.get_node_or_null(hand_name) as Node3D
 			if hand == null:
@@ -340,7 +431,7 @@ func test_at_the_hip_the_sleeves_stay_clear_of_the_eye() -> void:
 					nearest = minf(nearest, -p.z)
 			check(nearest > 0.17, "%s %s: the sleeve in view stays clear of the eye (nearest %.2f m)"
 					% [gun, "right" if hand_name == "Hand_R" else "left", nearest])
-		holder.free()
+		holder.queue_free()
 
 
 ## The transform from `node`'s space to the space its top ancestor stands in (a gun holder's: camera space).

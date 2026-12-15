@@ -38,26 +38,44 @@ const MELEE := {
 const GUNS := {
 	"pistol": {"right": [Vector3(0, -0.024, 0.071), Vector3(-15, 0, 0)],
 			"left": [Vector3(-0.03, -0.04, 0.065), Vector3(-15, -30, 0)]},
-	"hunting_rifle": {"right": [Vector3(-0.02, -0.03, 0.18), Vector3(-15, 0, 0)],
-			"left": [Vector3(-0.02, -0.035, -0.17), Vector3(90, 0, 0)]},
-	# V30: measured after kit.finish() centred and exported the authored GLBs. The right hand is on the
-	# trigger grip; the left hand is centred on the pump / crossbow foregrip.
-	"shotgun": {"right": [Vector3(0.0, -0.025, 0.28), Vector3(-15, 0, 0)],
-			"left": [Vector3(0.0, -0.015, -0.23), Vector3(90, 0, 0)]},
-	"crossbow": {"right": [Vector3(0.0, -0.020, 0.18), Vector3(-15, 0, 0)],
-			"left": [Vector3(0.0, 0.0, -0.18), Vector3(90, 0, 0)]},
+	# A long gun's hands rest on its outside (STOCKS, CRADLES), so these are where each palm touches the wood, not a
+	# point inside it. A left hand's place is also in Shooter's reload keys and pump_pose.
+	"hunting_rifle": {"right": [Vector3(-0.017, -0.018, 0.219), Vector3(-15, 0, 0)],
+			"left": [Vector3(-0.02, -0.013, -0.17), Vector3(90, 0, 0)]},
+	"shotgun": {"right": [Vector3(0.017, -0.03, 0.267), Vector3(-15, 0, 0)],
+			"left": [Vector3(0.0, -0.036, -0.23), Vector3(90, 0, 0)]},
+	"crossbow": {"right": [Vector3(0.011, -0.05, 0.145), Vector3(-15, 0, 0)],
+			"left": [Vector3(0.0, -0.044, -0.18), Vector3(90, 0, 0)]},
 }
 
 ## V39 (Emmitt: "the left hand should be palm up and the arm is floating"): a long gun's fore-end rests in the
 ## left palm, the forearm running back and down toward the left shoulder. The wrap-round grip, rolled like the
 ## gun hand, could only set the forearm square to the barrel: straight out to the left, as if floating. Per gun,
-## in the gun's space (it points -Z, up +Y): which way the palm faces, which way the forearm runs, and the
-## fingers' pose. The hand keeps this until it leaves the barrel's line (a reload), not when it slides along it
-## (the shotgun's pump).
+## in the gun's space (it points -Z, up +Y): which way the palm faces, which way the hand runs (knuckles to wrist),
+## which way the forearm runs from there, and the fingers' pose. The hand keeps this until it leaves the barrel's line
+## (a reload), not when it slides along it (the shotgun's pump).
+## 2026-12-15: the palm rests on the wood now (it was up to 30 mm inside the crossbow's, 18 mm below the rifle's) and the
+## wrist bends so the elbow hangs under the gun: the straight arm rose toward it, across the left of the sights.
 const CRADLES := {
-	"hunting_rifle": {"palm": Vector3(0.3, 1.0, 0.0), "forearm": Vector3(-0.6, -0.5, 0.62), "pose": "HoldMag"},
-	"shotgun": {"palm": Vector3(0.3, 1.0, 0.0), "forearm": Vector3(-0.6, -0.5, 0.62), "pose": "HoldMag"},
-	"crossbow": {"palm": Vector3(0.3, 1.0, 0.0), "forearm": Vector3(-0.6, -0.5, 0.62), "pose": "HoldMag"},
+	"hunting_rifle": {"palm": Vector3(0.3, 1.0, 0.0), "wrist": Vector3(-0.6, -0.5, 0.62),
+			"forearm": Vector3(-0.45, -0.25, 0.85), "pose": "RifleForeEnd"},
+	"shotgun": {"palm": Vector3(0.3, 1.0, 0.0), "wrist": Vector3(-0.6, -0.5, 0.62),
+			"forearm": Vector3(-0.45, -0.25, 0.85), "pose": "ForeEnd"},
+	"crossbow": {"palm": Vector3(0.3, 1.0, 0.0), "wrist": Vector3(-0.6, -0.5, 0.62),
+			"forearm": Vector3(-0.45, -0.25, 0.85), "pose": "ForeEnd"},
+}
+## 2026-12-15 (Emmitt: "Fix it first", of the fingertips that came out through the rifle's and the shotgun's stocks): how
+## the trigger hand holds a long gun, like CRADLES. The Grip pose fits a 34 mm handle; a stock is about twice as wide,
+## so the fingers closed straight through it. Here the palm lies against the stock's right side, the fingers go under it
+## to the left and the thumb over the top (along the body on the crossbow, whose grip is under it). The hand points
+## forward along a straight stock, so its wrist bends 50 degrees for the forearm to run down to the elbow.
+const STOCKS := {
+	"hunting_rifle": {"palm": Vector3(-0.81, 0.5, 0.3), "wrist": Vector3(0.45, 0.22, 0.86),
+			"forearm": Vector3(0.5, -0.62, 0.6), "pose": "RifleStock"},
+	"shotgun": {"palm": Vector3(-0.81, 0.5, 0.3), "wrist": Vector3(0.45, 0.22, 0.86),
+			"forearm": Vector3(0.5, -0.62, 0.6), "pose": "ShotgunStock"},
+	"crossbow": {"palm": Vector3(-0.81, 0.5, 0.3), "wrist": Vector3(0.45, 0.22, 0.86),
+			"forearm": Vector3(0.5, -0.62, 0.6), "pose": "CrossbowStock"},
 }
 
 ## V30 throwables sit across the right palm with the forearm leaving the lower-right of the view.
@@ -113,13 +131,34 @@ static func attach(weapon: Node3D, id: String, table: Dictionary, rest: Basis = 
 		hand.set_meta("grip_position", pr[0])
 		hand.set_meta("side", side)
 		hand.transform = Transform3D(hand_basis(base, best_roll(base, rest, ARM_DIR[side].normalized())), pr[0])
-		if side == "left" and table == GUNS and CRADLES.has(id):
-			var cradle: Dictionary = CRADLES[id]
-			hand.set_meta("cradle", cradle_basis(cradle["palm"], cradle["forearm"], side))
-			hand.set_meta("cradle_pose", cradle["pose"])
-			hand.basis = hand.get_meta("cradle")
+		var holds: Dictionary = CRADLES if side == "left" else STOCKS
+		if table == GUNS and holds.has(id):
+			var hold: Dictionary = holds[id]
+			hand.basis = cradle_basis(hold["palm"], hold["wrist"], side)
+			hand.set_meta("cradle", hand.basis)
+			hand.set_meta("cradle_pose", hold["pose"])
+			hand.set_meta("wrist_bend", Quaternion(FOREARM.normalized(), (hand.basis.inverse() * (hold["forearm"] as Vector3)).normalized()))
+			bend_wrist(hand, 1.0)
 		weapon.add_child(hand)
 		set_pose(hand, "Grip")
+
+
+## Bends a rigged arm's wrist by `amount` (0 straight, 1 its hold's full bend, the meta "wrist_bend"): the forearm swings
+## about the wrist and the hand stays as it is. The finger poses don't key these two bones.
+static func bend_wrist(hand: Node3D, amount: float) -> void:
+	var sk := hand.get_node_or_null(SKELETON_PATH) as Skeleton3D
+	if sk == null or sk.find_bone("Forearm") < 0 or is_equal_approx(amount, float(hand.get_meta("wrist_bent", -1.0))):
+		return
+	if sk.is_inside_tree():
+		hand.set_meta("wrist_bent", amount)  # a bone set before the arm is in the tree isn't drawn: set it again there
+	var arm_bone := sk.find_bone("Forearm")
+	var hand_bone := sk.find_bone("Hand")
+	var arm_rest := sk.get_bone_global_rest(arm_bone)
+	var hand_rest := sk.get_bone_global_rest(hand_bone)
+	var swing := Basis(Quaternion.IDENTITY.slerp(hand.get_meta("wrist_bend"), amount))
+	var bent := Transform3D(swing, hand_rest.origin - swing * hand_rest.origin) * arm_rest
+	sk.set_bone_pose(arm_bone, sk.get_bone_rest(arm_bone) * arm_rest.affine_inverse() * bent)
+	sk.set_bone_pose(hand_bone, bent.affine_inverse() * hand_rest)
 
 
 ## The roll about the hand's grip axis (radians) that points its forearm closest to `dir` (camera space), with
@@ -161,6 +200,7 @@ static func reaim(holder: Node3D, cam_basis: Basis) -> void:
 			var off := position - (hand.get_meta("grip_position", position) as Vector3)
 			free = clampf(Vector2(off.x, off.y).length() / FREE_AT, 0.0, 1.0)
 			hand.basis = (hand.get_meta("cradle") as Basis).slerp(hand.basis.orthonormalized(), free)
+			bend_wrist(hand, 1.0 - free)
 		if free > 0.0:
 			_point_at_shoulder(hand, holder, cam_basis, side, free)
 
@@ -202,7 +242,7 @@ static func clear_target(hand: Node3D) -> void:
 ## no AnimationPlayer, so this deliberately does nothing for them.
 static func set_pose(hand: Node3D, pose: String, blend: float = 0.12) -> void:
 	if pose == "Grip" and hand != null and hand.has_meta("cradle_pose"):
-		pose = String(hand.get_meta("cradle_pose"))  # V39: a cradling hand's resting fingers
+		pose = String(hand.get_meta("cradle_pose"))  # V39: a hand on a long gun has its own resting fingers
 	if hand == null:
 		return
 	var players := hand.find_children("*", "AnimationPlayer", true, false)
@@ -242,6 +282,18 @@ const POSE_BENDS := {
 	"Pinch": {"Index": [38.0, 48.0, 30.0], "Middle": [46.0, 58.0, 36.0], "Ring": [54.0, 66.0, 40.0],
 			"Pinky": [60.0, 70.0, 44.0], "Thumb": [34.0, 32.0, 26.0]},
 	"HoldMag": {"*": [44.0, 34.0, 38.0], "Index": [20.0, 18.0, 12.0], "Thumb": [26.0, 23.0, 4.0]},
+	# 2026-12-15: the long guns' holds, each finger closed until it touches that gun (STOCKS, then CRADLES; the shotgun's
+	# and the crossbow's fore-ends are close enough in size to share one). The rifle's index finger is on the trigger.
+	"RifleStock": {"Index": [-20.0, 30.0, 50.0], "Middle": [48.0, 54.0, 50.0], "Ring": [52.0, 55.0, 42.0],
+			"Pinky": [52.0, 55.0, 43.0], "Thumb": [39.0, 10.0, 39.0]},
+	"ShotgunStock": {"Index": [4.0, 53.0, 31.0], "Middle": [39.0, 40.0, 31.0], "Ring": [44.0, 46.0, 36.0],
+			"Pinky": [40.0, 50.0, 30.0], "Thumb": [62.0, -10.0, 30.0]},
+	"CrossbowStock": {"Index": [24.0, 41.0, 30.0], "Middle": [43.0, 49.0, 34.0], "Ring": [47.0, 54.0, 39.0],
+			"Pinky": [47.0, 59.0, 41.0], "Thumb": [15.0, -10.0, 10.0]},
+	"RifleForeEnd": {"Index": [18.0, 44.0, 31.0], "Middle": [48.0, 54.0, 44.0], "Ring": [42.0, 71.0, 46.0],
+			"Pinky": [48.0, 76.0, 51.0], "Thumb": [6.0, 30.0, 22.0]},
+	"ForeEnd": {"Index": [16.0, 41.0, 25.0], "Middle": [28.0, 54.0, 33.0], "Ring": [34.0, 62.0, 40.0],
+			"Pinky": [40.0, 67.0, 41.0], "Thumb": [2.0, 30.0, 21.0]},
 }
 ## Poses whose four fingers close round the handle like a ring: each joint turns about the model's grip axis (+Y,
 ## the handle; the arm's skeleton sits at the grip centre) instead of the finger's own curl axis, and the bends are
@@ -311,7 +363,7 @@ static func bent_rotation(sk: Skeleton3D, bone: int, axis: Vector3, delta_deg: f
 	return rest_local * Quaternion(local_axis, deg_to_rad(delta_deg))
 
 
-## The six hand poses as one-key animations on this rig (every finger bone keyed in each, so cross-fades blend
+## The hand poses as one-key animations on this rig (every finger bone keyed in each, so cross-fades blend
 ## cleanly). Built from `sk`'s rest pose.
 static func build_pose_library(sk: Skeleton3D) -> AnimationLibrary:
 	var lib := AnimationLibrary.new()
