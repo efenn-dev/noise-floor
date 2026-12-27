@@ -60,6 +60,10 @@ var deaths := 0
 ## What hurt you last: a zombie type ("shambler"), "starvation", "dehydration", "bleeding", "cold" or "unknown".
 ## When health hits 0 this is what killed you.
 var last_cause := "unknown"
+## Causes that wear you down tick by tick, as opposed to a blow (a zombie, glass, a pipe bomb).
+const SLOW_CAUSES: Array[String] = ["bleeding", "starvation", "dehydration", "cold"]
+## Blows taken so far, SLOW_CAUSES not counted. The loot screen closes when this changes.
+var hits_taken := 0
 
 var swing_cooldown := 0.0
 var _rested := 0.0  # seconds since stamina was last used
@@ -83,6 +87,8 @@ func damage(amount: float, cause: String = "unknown") -> void:
 	if dead or amount <= 0.0:
 		return
 	last_cause = cause
+	if not cause in SLOW_CAUSES:
+		hits_taken += 1
 	if asleep:
 		wake()
 	health = maxf(0.0, health - amount)

@@ -154,10 +154,40 @@ func test_too_heavy_and_leaving_or_damage_close_loot() -> void:
 	check(messages.has("Loot closed: too far away"), "and explains why")
 	sim.player_pos = Vector3.ZERO
 	screen.open_container("fridge")
-	sim.player.health -= 1.0
+	sim.player.damage(1.0, "shambler")
 	screen._process(0.0)
 	check(not screen.is_open(), "taking damage closes it")
 	check(messages.has("Loot closed: you were hurt"), "damage explains why too")
+	screen.free()
+
+
+func test_bleeding_hunger_and_cold_leave_loot_open() -> void:
+	var sim := SimWorld.new()
+	_box(sim)
+	sim.loot.inventory("fridge").add("plank", 1)
+	var screen := _screen(sim)
+	sim.player.start_bleeding()
+	screen.open_container("fridge")
+	var before := sim.player.health
+	sim.player.tick(0.5)
+	check(sim.player.health < before, "bleeding costs health")
+	screen._process(0.0)
+	check(screen.is_open(), "but you can still loot while bleeding")
+	for cause: String in ["starvation", "dehydration", "cold"]:
+		sim.player.damage(1.0, cause)
+		screen._process(0.0)
+		check(screen.is_open(), "and while losing health to %s" % cause)
+	screen.take_everything()
+	eq(sim.inventory.count("plank"), 1, "the loot can be taken")
+	sim.player.damage(1.0, "shambler")
+	screen._process(0.0)
+	check(not screen.is_open(), "a zombie's hit still closes it")
+	screen.open_container("fridge")
+	screen._process(0.0)
+	check(screen.is_open(), "and it opens again after the hit")
+	sim.player.damage(1000.0, "bleeding")
+	screen._process(0.0)
+	check(not screen.is_open(), "bleeding to death closes it")
 	screen.free()
 
 

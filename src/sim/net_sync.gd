@@ -53,7 +53,8 @@ func refresh(dt: float) -> Dictionary:
 		var p := s.stats
 		d["players"].append({"name": s.name, "pos": s.pos, "facing": s.facing, "lit": s.lit, "sneaking": s.sneaking,
 				"health": p.health, "food": p.food, "water": p.water, "energy": p.energy, "stamina": p.stamina,
-				"bleeding": p.bleeding, "dead": p.dead, "asleep": p.asleep, "warmth": p.warmth})
+				"bleeding": p.bleeding, "dead": p.dead, "asleep": p.asleep, "warmth": p.warmth,
+				"hits": p.hits_taken})
 	for id: int in sim.horde.zombies:
 		var z: ZombieBrain = sim.horde.zombies[id]
 		var ze := [id, z.type, z.pos, z.facing, z.state, z.hp, z.screaming, z.dead_time, z.searched]
@@ -118,6 +119,7 @@ static func apply_refresh(p_sim: SimWorld, d: Dictionary, local: int) -> void:
 			s.sneaking = bool(pd["sneaking"])
 		var p := s.stats
 		p.health = float(pd["health"])
+		p.hits_taken = int(pd.get("hits", p.hits_taken))
 		p.food = float(pd["food"])
 		p.water = float(pd["water"])
 		p.energy = float(pd["energy"])
