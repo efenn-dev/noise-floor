@@ -8,6 +8,8 @@ Emmitt: "when you're hurt, you cannot loot anything". The loot window closed on 
 
 **Built:** `PlayerStats.hits_taken` counts blows only (`SLOW_CAUSES` are left out) and the loot window closes when it changes, or when you die. `NetSync` carries it, so a joined player's window follows the same rule.
 
+**Also: the family copy never updated itself.** On a PC with no R: drive, `update.ps1` threw on the first line of `update_from.txt` (`Join-Path` needs the drive to exist), so it never reached the network folders or the CDN and played the old version. It builds the path as text now. Checked on the other PC with a throwaway copy: it stopped at R: before, and installs the new build after. A copy that still has the old updater needs `update.ps1` replaced once by hand.
+
 **Try it on the PC:** start `play.bat`, pick your game, let a zombie make you bleed, get clear of it and search a fridge: it stays open.
 
 **Tests:** `test_bleeding_hunger_and_cold_leave_loot_open`. The loot screen and net sync test files pass; the full suite was not run on the PC.

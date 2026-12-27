@@ -145,11 +145,13 @@ try {
     $zipFrom = $null
     foreach ($src in $folders) {
         $src = $src.Trim()
-        $ver = Join-Path $src "version.txt"
+        # Not Join-Path: it throws when the drive letter doesn't exist (a PC with no R:), and that ended the whole
+        # update before the network folders and the CDN were tried.
+        $ver = $src.TrimEnd("\") + "\version.txt"
         # An unreachable network path can hang for half a minute: ask in the background, give up after 4 s.
         $job = Start-Job -ScriptBlock { param($p) Test-Path -LiteralPath $p } -ArgumentList $ver
         if (-not (Wait-Job $job -Timeout 4)) { Remove-Job $job -Force; continue }
-        $found = Receive-Job $job
+        $found = Receive-Job $job -ErrorAction SilentlyContinue  # a share that refuses us is just not there
         Remove-Job $job -Force
         if (-not $found) { continue }
         Send-SessionLogs $src
