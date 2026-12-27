@@ -2,6 +2,18 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-27 — You can loot while bleeding
+
+Emmitt: "when you're hurt, you cannot loot anything". The loot window closed on any drop in health, and bleeding, hunger, thirst and cold drain health every tick, so it shut the moment it opened.
+
+**Built:** `PlayerStats.hits_taken` counts blows only (`SLOW_CAUSES` are left out) and the loot window closes when it changes, or when you die. `NetSync` carries it, so a joined player's window follows the same rule.
+
+**Also: the family copy never updated itself.** On a PC with no R: drive, `update.ps1` threw on the first line of `update_from.txt` (`Join-Path` needs the drive to exist), so it never reached the network folders or the CDN and played the old version. It builds the path as text now. Checked on the other PC with a throwaway copy: it stopped at R: before, and installs the new build after. A copy that still has the old updater needs `update.ps1` replaced once by hand.
+
+**Try it on the PC:** start `play.bat`, pick your game, let a zombie make you bleed, get clear of it and search a fridge: it stays open.
+
+**Tests:** `test_bleeding_hunger_and_cold_leave_loot_open`. The loot screen and net sync test files pass; the full suite was not run on the PC.
+
 ## 2026-12-15 — The hands, part 2: the long guns are held from the outside
 
 Zoomed pictures of the fixed hands (the entry below) showed the trigger hand's fingertips coming out through the wood of the rifle's and the shotgun's stocks, worst while reloading. Emmitt: "Fix it first". The Grip pose fits a 34 mm handle and a stock is about twice as wide, so the fingers closed straight through it: up to 17 mm deep in the rifle, 26 mm in the shotgun and the crossbow. The left hands were off too: 19 mm inside the shotgun's pump, 30 mm inside the crossbow's fore-end and 2 cm below the rifle's.

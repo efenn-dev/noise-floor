@@ -109,7 +109,7 @@ var _hotbar_targets: Array[Button] = []
 var _crates: Array = []  # crate keys within reach, nearest first
 var _crate_index := 0
 var _container_id := ""
-var _open_health := 0.0
+var _open_hits := 0
 var _invalid_drop_shown := false
 var _drag_data: Dictionary = {}
 var _selected := ""
@@ -135,7 +135,7 @@ func open() -> void:
 	_selected = ""
 	_selected_side = ""
 	_mod_gun_uid = -1
-	_open_health = sim.player.health
+	_open_hits = sim.player.hits_taken
 	_root.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	refresh()
@@ -149,7 +149,7 @@ func open_container(id: String) -> void:
 	_selected = ""
 	_selected_side = ""
 	_mod_gun_uid = -1
-	_open_health = sim.player.health
+	_open_hits = sim.player.hits_taken
 	_root.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	refresh()
@@ -175,7 +175,8 @@ func container_id() -> String:
 func _process(_delta: float) -> void:
 	if not is_open() or _container_id == "":
 		return
-	if sim.player.health < _open_health - 0.001:
+	# A blow closes it. Bleeding, hunger, thirst and cold drain health every tick, so they must not.
+	if sim.player.hits_taken != _open_hits or sim.player.dead:
 		message.emit("Loot closed: you were hurt")
 		close()
 	elif not sim.container_exists(_container_id) or not sim.container_in_reach(_container_id):
