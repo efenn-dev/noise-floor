@@ -2,6 +2,20 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-30 — Co-op: you can see each other move, and join again
+
+The first real two-PC try: the joiner got in, then stood still as a blue capsule on the host's screen, and couldn't get back in after leaving.
+
+**Causes and fixes (`NetSession`):**
+- A joiner's PC stands still while it builds the host's world, longer than ENet waits (5 s), so the host dropped it and neither side was told. Loading now gets 120 s and play 20 s, and a joiner whose link ends is told on screen.
+- The two PCs find each other's link by node name. A closed link kept its name, so the next one was called `@Node@...` and every message was thrown away ("Requested node was not found"): each retry failed until the game was restarted. A closed link now gives its name up.
+- The host queued full refreshes for a joiner still loading, which left it seconds behind. It now keeps only the one-off changes (`NetSync.merge_changes`) and sends them with the first refresh.
+- `PlayerSlot.away`: a player who left (or is only in the save) isn't drawn, doesn't get hungry and isn't hunted. The slot and its pockets wait for them.
+
+**Tests:** `tools/coop_pair.sh [port] [--fail-first] [--rejoin]` runs two real copies of the game against each other (own save folders) and checks that each sees the other walk. It failed before and passes now, also after a failed try and after leaving and coming back. New checks in `test_net_session.gd`. The full suite was not run.
+
+**Known gaps:** the other player is still a capsule, and a joiner can't do anything but walk: that's Phase C. Hosting needs an inbound firewall rule for Godot on the host's PC, and hearing the host's game in the list needs one on the joiner's; typing the address doesn't.
+
 ## 2026-12-27 — You can loot while bleeding
 
 Emmitt: "when you're hurt, you cannot loot anything". The loot window closed on any drop in health, and bleeding, hunger, thirst and cold drain health every tick, so it shut the moment it opened.

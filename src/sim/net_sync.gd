@@ -54,7 +54,7 @@ func refresh(dt: float) -> Dictionary:
 		d["players"].append({"name": s.name, "pos": s.pos, "facing": s.facing, "lit": s.lit, "sneaking": s.sneaking,
 				"health": p.health, "food": p.food, "water": p.water, "energy": p.energy, "stamina": p.stamina,
 				"bleeding": p.bleeding, "dead": p.dead, "asleep": p.asleep, "warmth": p.warmth,
-				"hits": p.hits_taken})
+				"hits": p.hits_taken, "away": s.away})
 	for id: int in sim.horde.zombies:
 		var z: ZombieBrain = sim.horde.zombies[id]
 		var ze := [id, z.type, z.pos, z.facing, z.state, z.hp, z.screaming, z.dead_time, z.searched]
@@ -97,6 +97,18 @@ func refresh(dt: float) -> Dictionary:
 	return d
 
 
+## The one-off changes of two refreshes, `a` the older, as one: everything else in a refresh is the state right now, so
+## the newer one has it all.
+static func merge_changes(a: Dictionary, b: Dictionary) -> Dictionary:
+	var out := {}
+	for key: String in ["pieces", "hp", "searched"]:
+		if a.has(key) or b.has(key):
+			out[key] = (a.get(key, []) as Array) + (b.get(key, []) as Array)
+	if a.has("supplies") or b.has("supplies"):
+		out["supplies"] = b.get("supplies", a.get("supplies"))
+	return out
+
+
 ## Lays a refresh onto a joiner's copy. `local` is the slot this machine owns (its position isn't touched).
 static func apply_refresh(p_sim: SimWorld, d: Dictionary, local: int) -> void:
 	var clock: Array = d.get("clock", [])
@@ -112,6 +124,7 @@ static func apply_refresh(p_sim: SimWorld, d: Dictionary, local: int) -> void:
 			p_sim.add_player(str(pd["name"]))
 		var s: PlayerSlot = p_sim.players[i]
 		s.name = str(pd["name"])
+		s.away = bool(pd.get("away", false))
 		if i != local:
 			s.pos = pd["pos"]
 			s.facing = pd["facing"]

@@ -1270,6 +1270,9 @@ func _apply_save(save: Dictionary) -> void:
 			sim.local = slot
 			sim.active = slot
 		sim.paused = true
+	else:
+		for i in range(1, sim.players.size()):
+			sim.players[i].away = true  # nobody has joined yet; a saved co-op player is back when they do
 	if not SaveGame.holds_props(save):
 		town_pieces += sim.place_props(town)  # W1c: furnish an older save's houses (not where you built)
 	if not SaveGame.holds_park(save):
@@ -2392,6 +2395,8 @@ func _net_setup(args: Dictionary) -> void:
 	elif NetSession.is_joiner():
 		NetSession.current.attach(sim)
 		add_child(NetGate.new(sim))  # last, so it sees the actions first
+		NetSession.current.link_failed.connect(func(why: String) -> void:
+			sim.add_message("%s. This world has stopped: Esc, then quit to the title and join again" % why, 600.0))
 		sim.add_message("You're in %s's world. Walk about; doing things comes in the next update" % sim.players[0].name, 8.0)
 	elif args.has("join"):
 		var target := str(args["join"]).split(":")

@@ -86,7 +86,11 @@ func test_a_joiner_gets_a_slot_the_world_refreshes_and_the_host_gets_its_positio
 		eq(g["name"], "Dad", "whose game it is")
 		eq(int(g["port"]), PORT, "and its port")
 	check(host.counts["refreshes_sent"] >= 3 and host.counts["states_got"] >= 1, "the host counted refreshes out and states in")
+	copy.players[1].away = true  # wrong on purpose: the host's word fixes it
+	check(await _until(func() -> bool: return not copy.players[1].away), "a refresh says who is in the game")
 	joiner.close()
+	check(await _until(func() -> bool: return host.peers.is_empty()), "the host hears the joiner leave")
+	check(sim.players[1].away, "and the player who left is away")
 	host.close()
 	eq(joiner.role, "", "closed")
 	tree.set_multiplayer(null, a.get_path())
@@ -95,6 +99,48 @@ func test_a_joiner_gets_a_slot_the_world_refreshes_and_the_host_gets_its_positio
 	b.queue_free()
 	await tree.process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(NetSession.JOIN_FILE))
+
+
+func test_a_second_link_gets_the_same_name() -> void:
+	var a := NetSession.start(tree.root)
+	await tree.process_frame
+	eq(str(a.name), "NetSession", "the first link's name")
+	a.close()
+	var b := NetSession.start(tree.root)  # the same frame, as after a failed join
+	check(b != a, "a closed link isn't used again")
+	eq(str(b.name), "NetSession", "the next one has the name the other PC looks for")
+	b.close()
+	await tree.process_frame
+
+
+func test_changes_missed_while_loading_are_kept_in_order() -> void:
+	var a := {"clock": [1.0, 1], "pieces": [["add", "k", {}]], "searched": ["fridge"], "supplies": {"n": 1}}
+	var b := {"clock": [2.0, 1], "pieces": [["remove", "k"]], "hp": [["w", 5]]}
+	var m := NetSync.merge_changes(a, b)
+	eq(m["pieces"], [["add", "k", {}], ["remove", "k"]], "piece changes stay in order")
+	eq(m["searched"], ["fridge"], "searched containers are kept")
+	eq(m["hp"], [["w", 5]], "and damage")
+	eq(m["supplies"], {"n": 1}, "and the last supplies")
+	check(not m.has("clock"), "what every refresh carries isn't")
+
+
+func test_a_player_who_left_is_out_of_the_world() -> void:
+	var sim := SimWorld.new()
+	sim.add_player("Kid")
+	sim.players[1].away = true
+	var food: float = sim.players[1].stats.food
+	for i in 200:
+		sim.step()
+	eq(sim.players[1].stats.food, food, "they don't get hungry while away")
+	check(sim.players[0].stats.food < 100.0, "the host does")
+	var view := PeerView.new(sim)
+	tree.root.add_child(view)
+	view._process(0.016)
+	check(not view.bodies[1].visible, "nobody stands where they left")
+	sim.players[1].away = false
+	view._process(0.016)
+	check(view.bodies[1].visible, "and they're there once they're back")
+	view.free()
 
 
 func test_a_joiner_with_nobody_there_is_told() -> void:
