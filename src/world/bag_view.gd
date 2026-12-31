@@ -88,6 +88,8 @@ static func make_model(look: String) -> Node3D:
 	else:
 		inner = (load(path) as PackedScene).instantiate() as Node3D
 		if Shooter.MODELS.has(look) or Shooter.PART_MODELS.has(look):
+			if Shooter.MODELS.has(look):
+				WeaponFinish.dress(inner, look, true)
 			Shooter.apply_textured_materials(inner)
 		elif Melee.MODELS.has(look):
 			Melee.apply_weapon_materials(inner)
@@ -98,7 +100,8 @@ static func make_model(look: String) -> Node3D:
 			# striking side, an axe or a blade balanced on its edge), so the side of an axe head faces up.
 			inner.basis = Basis(Vector3.UP, Vector3.FORWARD, Vector3.LEFT)
 		elif Shooter.MODELS.has(look):
-			inner.rotation = Vector3(0.0, 0.0, deg_to_rad(90.0))  # on its side
+			# Keep the shell carrier on top so the shotgun rests on the stock.
+			inner.rotation = Vector3(0.0, 0.0, deg_to_rad(-90.0 if look == "shotgun" else 90.0))
 	var root := Node3D.new()
 	root.name = "Look"
 	root.add_child(inner)

@@ -54,7 +54,7 @@ const BLURBS := {
 	"barricade": "Low boards: blocks sound and zombies, turrets shoot over it. Boards up a broken window.",
 	"bed": "Sleep here (E). Heals you fast and becomes where you respawn.",
 	"storage": "A crate. E opens it; building draws from crates nearby.",
-	"workbench": "Make firearm parts and ammo by hand (E).",
+	"workbench": "Repair gear, fit parts and make weapons, ammo or repair kits (E).",
 	"stove": "Burns planks (E to load). Warms the room in winter; crackles a little.",
 	"electric_heater": "Warms the room on power. Silent.",
 	"belt": "Carries items forward at 2 m a second. R turns it. Runs on bare ground too; drag to lay a row. A belt ending at a crate fills it.",

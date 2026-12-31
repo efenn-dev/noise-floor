@@ -195,6 +195,7 @@ func setup(p_brain: ZombieBrain, p_player: Node3D) -> void:
 				mesh.set_surface_override_material(i, _material_for_look(source, texture, float(mapping["tile_m"]), tint))
 			elif tint != source.albedo_color:
 				mesh.set_surface_override_material(i, _plain_material_for_look(source, tint))
+	ResidentDetails.dress(_model, body_variant, float(look.get("dim", 0.0)))
 	_build_hitboxes()  # V33: after the body and its size are final
 	_show_glow()
 

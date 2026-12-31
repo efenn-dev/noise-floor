@@ -476,7 +476,7 @@ func status_text() -> String:
 		lines.append("Power pole · links anything within %d m" % int(sim.data.buildables["power_pole"]["reach"]))
 		lines.append(_network_line(sim.power.network_of(target_key)))
 	elif kind == "workbench":
-		lines.append("Workbench · firearm parts and ammo by hand")
+		lines.append("Workbench · repair gear, fit parts and craft weapons or ammo")
 		lines.append("[E] use it")
 	elif kind == "hub":  # F2
 		lines.append("Hub · %d of %d milestones done" % [sim.milestones.done.size(), sim.milestones.all().size()])

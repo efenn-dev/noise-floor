@@ -11,8 +11,29 @@ Double-click **Play First Light II.bat** in this private checkout. Keep the smal
 | 3 | Industrial park | Look up at the steam lines. Compare the bay numbers with the openings beneath them. |
 | 4 | Main Street at night | Press F to compare the flashlight with the pools of light under the posts. |
 | 5 | Winter morning | Compare bare branches and snow on the pitched roofs with the summer street. |
+| 6 | Five residents | You start with a hunting rifle. Use V to see the webbing under the stock. The residents can attack. |
+| 7 | Workbench | Start at an open bench with a worn rifle, axe, spare parts and materials. Try making a kit and repairing the rifle. |
 
-Each choice starts a fresh game. The first keeps the normal enemies. The other four skip initial zombie spawns. Time and game rules still run. Use WASD to walk, the mouse to look and Esc for the menu. The launcher keeps settings, autosaves and logs for each route in its own ignored `.shots/first-light-ii/profile-<number>` folder. Use this launcher for private play. The ordinary play.bat and the family install keep their own settings and saves.
+Each choice starts a fresh game. The first keeps the normal enemies. Routes 2–5 and 7 skip initial zombie spawns. Time and game rules still run. Use WASD to walk, the mouse to look and Esc for the menu. The launcher keeps settings, autosaves and logs for each route in its own ignored `.shots/first-light-ii/profile-<number>` folder. Use this launcher for private play. The ordinary play.bat and the family install keep their own settings and saves.
+
+## Repair and craft
+
+In a normal game, open Build with **B**. Building a door unlocks the workbench. It costs six planks and ten nails. Stand by the bench and press **E**. In the demo, the bench is already open. Closing that demo panel leaves you on the street. Restart option 7 to try again.
+
+1. Under **Repair**, make a kit for three scrap metal and six nails. A powered Press still makes kits more efficiently with one metal plate and four nails. Both recipes make one kit.
+2. Click **Repair (1 kit)** beneath a damaged piece. It restores full condition, even from zero. Your name, perks, magazine and fitted parts stay with the weapon. Remove a damaged part to service it separately. Repairs use kits in your pockets.
+3. In the field, select a carried or equipped item in **Tab**. A kit in your pockets enables the same action. With no kit, the details show where to make one.
+4. **Fit parts** works on your selected firearm. The **Craft** column offers a pipe, bat, knife, axe, machete, pistol, crossbow, hunting rifle and shotgun. The rifle and shotgun need Gunsmith. Newly made weapons go into your pockets in ordinary civilian quality at full condition. Firearms arrive unloaded. **Supplies** keeps the existing parts and ammo recipes.
+
+Crafting takes from pockets first and then nearby crates. These costs and perk choices are provisional. A useful balance check is whether crafting a basic pistol is worth spending the metal you need for a Press.
+
+## Residents and weapons
+
+The five bodies have individual faces and remnants of their working clothes. Look for the apron, radio, glasses, messenger strap and clinic ID. Portraits follow the head within 12 metres. Work clothes follow the chest within 26 metres. Both use cached surfaces without physics. The animated skin and clothes keep their original rig, eye glow and named enemy tints.
+
+The four ranged weapons have new wear, paint and fittings. The hunting rifle has a stitched sling and a leather cheek rest. The webbing follows the held pose and lies flat on the dropped model. It is a fixed curve with no cloth simulation. The other details include a shotgun shell carrier, contrast sights and inlay on the pistol, and laminated crossbow limbs. These are cosmetic. The shell carrier does not report your ammo count.
+
+After re-exporting these nine GLBs from Blender, run `python tools/art/weather_models.py` with NumPy to rebake their vertex colours and fold the underside of the hard hat ridge above the eyes. Repeat runs on the same files produce identical bytes. The Godot post-import hook enables the painted surfaces before texture overrides are applied. The near details use the First Light II geometry helper, so apply the street commit first.
 
 ## Graphics notes
 
@@ -34,5 +55,11 @@ These ranges are draw settings. They do not measure frame time. Low still builds
 The focused test loads the real game scene. It checks the side of the street each facade faces, sign and lintel clearance, preset changes, the window vault gap, seasonal changes, and the loss and restoration of decorations when a wall is destroyed and rebuilt. Run `python tools/first_light_ii.py check` on this PC for the guarded headless check.
 
 The [local gallery](../.shots/first-light-ii/index.html) lives in this checkout only. All 15 views came from Godot 4.7 Forward+ at 1600 × 900 on the RTX 5070 Ti. Time was paused for the photos. The starting view shows the HUD. The other views hide it for inspection. The camera tour uses a 30 FPS cap and the walking preview uses a 60 FPS cap. A new capture requires its own PC approval.
+
+The separate [workshop gallery](../.shots/first-light-ii/workshop.html) includes the five residents in daylight and by flashlight, the four weapons, iron sights and scope, and the workbench at 1600 × 900 and 1280 × 720. The 23 frames show the corrected clothing, hard hat, sight supports and dimmed HUD. The demo is deliberately stocked for testing.
+
+The final headless selection passed 3,824 checks across 20 files, with six layout warnings in the existing skills screen. The shotgun now keeps its painted wear when an unpainted machined suppressor loads first. That material fix was tested headlessly after the last gallery capture.
+
+`python tools/first_light_ii.py check-models` runs the targeted headless tests under the PC lock. `python tools/first_light_ii.py model-rehearsal` runs the camera script headlessly and checks the item transactions and panel bounds. Neither produces new screenshots.
 
 The most useful next check is a walk from the starter crate to the foundry on the second PC, watching for sudden detail changes, foliage shimmer and enemies blending into the verge. The full suite, paired co-op and sustained frame times are outside this art check.
