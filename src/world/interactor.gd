@@ -265,6 +265,9 @@ func interact() -> String:
 		"cart_stop":  # F5
 			last_message = sim.make_cart_home(target_key)
 			return last_message
+		"rail_station":
+			last_message = sim.swap_rail(target_key)
+			return last_message
 		"bear_trap":
 			last_message = sim.reset_trap(target_key)
 			return last_message
@@ -440,6 +443,11 @@ func status_text() -> String:
 	elif kind == "cart_stop":  # F5
 		lines.append("Cart stop · " + sim.carts.status(target_key))
 		lines.append("[E] make this the home stop" if target_key != sim.carts.home else "Pickups: a cart stop by an outpost's crates")
+	elif kind == "rail_station":
+		lines.append("Rail station · " + sim.rails.status(target_key))
+		lines.append("[E] make it %s instead" % ("unload" if sim.rails.stations.get(target_key, {}).get("load", true) else "load"))
+	elif kind == "rail":
+		lines.append("Track · " + sim.rails.track_words(target_cell))
 	elif kind == "bear_trap":
 		var sprung := sim.defense.sprung.has(target_key)
 		lines.append("Bear trap · %s" % ("SPRUNG" if sprung else "set: pins the first zombie that steps in"))

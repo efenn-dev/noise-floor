@@ -233,6 +233,22 @@ def car_engine() -> np.ndarray:
     return normalize(out + rumble + hiss, -4)
 
 
+def rail_roll() -> np.ndarray:
+    """An iron cart on its rails at 6 m/s: a low rolling rumble and hiss, and the clack-clack of its two axles over each
+    2 m joint. The game slows it with the cart."""
+    n = seconds(2)
+    rumble = normalize(shape(noise(n), lambda f: lp(170, 2)(f) * (1 + 2 * bp(75, 0.8)(f))), 0) * 0.55
+    hiss = normalize(shape(noise(n), bp(2600, 1.1)), 0) * 0.07
+    out = rumble + hiss
+    clack_n = seconds(0.12)
+    for k in range(6):  # three joints a second
+        for late, loud in ((0.0, 1.0), (0.1667, 0.8)):  # the axles are 1 m apart
+            ring = np.sin(2 * np.pi * 640 * t_axis(clack_n)) * decay(clack_n, 0.018, attack=0.001) * 0.35
+            knock = oneshot_noise(clack_n, bp(950, 0.8)) * decay(clack_n, 0.014, attack=0.001)
+            place(out, (normalize(knock, 0) + ring) * 0.55 * loud, k / 3 + late)
+    return normalize(out, -4)
+
+
 def horn() -> np.ndarray:
     """A car horn: two buzzy tones a little under a minor third apart, through a tinny resonance."""
     n = seconds(0.75)
@@ -756,7 +772,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     OUT.mkdir(parents=True, exist_ok=True)
     loops = {"hum_smelter": smelter, "hum_press": press, "hum_purifier": purifier, "hum_canner": canner,
-             "engine_generator": generator, "engine_car": car_engine, "wind_day": lambda: wind(False),
+             "engine_generator": generator, "engine_car": car_engine, "rail_roll": rail_roll, "wind_day": lambda: wind(False),
              "wind_night": lambda: wind(True)}
     shots = {"swing": swing, "hit_body": hit_body, "bash": bash, "turret_shot": turret_shot, "door": door,
              "build_place": build_place, "click": click, "horn": horn,

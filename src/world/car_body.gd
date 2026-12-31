@@ -286,13 +286,16 @@ func _on_body_entered(body: Node) -> void:
 ## car in place for good. While you're on the gas, any zombie touching the car is nudged aside (no damage;
 ## ramming at speed is _on_body_entered's job), so a slow car can creep out through a crowd.
 func _shove_zombies() -> void:
+	# A stopped car can slide sideways when it hits a crowd. Use the bumper's
+	# orientation so the next shove still sends each body to the nearest side.
+	var fwd := Vector3(global_basis.z.x, 0.0, global_basis.z.z).normalized()
+	if fwd.is_zero_approx():
+		return
 	for body: Node3D in get_colliding_bodies():
 		var z := body as ZombieBody
 		if z == null or z.brain == null or z.brain.is_dead():
 			continue
 		# Sideways off the bumper (pushed straight ahead they'd just stay in front), a little forward too.
-		var fwd := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
-		fwd = fwd.normalized() if fwd.length_squared() > 0.01 else Vector3(global_basis.z.x, 0.0, global_basis.z.z).normalized()
 		var away := z.global_position - global_position
 		away.y = 0.0
 		var lateral := away - fwd * away.dot(fwd)

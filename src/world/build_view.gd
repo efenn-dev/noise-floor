@@ -44,7 +44,7 @@ const COLORS := {
 }
 ## M15: walk-over pieces (only rays see them): spike strips, bear traps, tripwires. F3: and belts, so a belt run
 ## out across a field doesn't fence you in.
-const WALK_OVER := ["trap", "bear_trap", "tripwire", "belt"]
+const WALK_OVER := ["trap", "bear_trap", "tripwire", "belt", "rail", "rail_station"]  # a station: only its docks stop you
 const INPUT_COLOR := Color(0.25, 0.45, 0.9)
 const OUTPUT_COLOR := Color(0.95, 0.55, 0.15)
 ## Art made with Codex: models built by tools/art/<id>.py (checked by test_art_models.gd) replace the box mesh,
@@ -66,6 +66,8 @@ const MODELS := {
 	"solar_panel": "res://assets/models/solar_panel.glb",
 	"power_pole": "res://assets/models/power_pole.glb",
 	"belt": "res://assets/models/belt.glb",
+	"rail": "res://assets/models/rail.glb",
+	"rail_station": "res://assets/models/rail_station.glb",
 	"belt_slope": "res://assets/models/belt_slope.glb",
 	"belt_lift": "res://assets/models/belt_lift.glb",
 	"splitter": "res://assets/models/splitter.glb",
@@ -99,6 +101,7 @@ const MODELS := {
 }
 ## A belt fed only from its left or right is drawn as a curve (Factory.bend): 3 and 1 are how far round from its front.
 const BELT_CURVES := {3: "res://assets/models/belt_curve_left.glb", 1: "res://assets/models/belt_curve_right.glb"}
+const TRACK_CURVE := "res://assets/models/rail_curve.glb"  # joins the west and north sides of its square when unturned
 const SURFACES := {"foundation": "concrete_floor", "wall": "scrap_wall", "soundproof_wall": "concrete_floor"}  # piece id -> texture name (see Surfaces)
 
 
@@ -130,6 +133,9 @@ func _on_added(key: String) -> void:
 	body.rotation_degrees.y = grid.yaw_for(id, piece["cell"], piece.get("side", 0))
 	if MODELS.has(id):
 		_add_model(body, id)
+		if id == "rail_station":
+			_add_docks(body, key, size)
+			(body.get_node("Model/Sign_Unload") as Node3D).visible = false  # RailView shows the right one
 	elif id == "window":
 		_add_window(body, key, size)
 	elif info["kind"] == "ramp":
@@ -482,6 +488,41 @@ func bend_belt(key: String, round: int) -> void:
 	body.add_child(model)
 	MachineLook.dress(model)
 	BeltLook.dress(model)
+
+
+## Draws the track `key` straight or curved, its model turned `quarter` quarter turns (anticlockwise from above) in its body.
+func bend_track(key: String, curved: bool, quarter: int) -> void:
+	var body := body_for(key)
+	if body == null:
+		return
+	if body.get_meta("curved", false) != curved:
+		body.set_meta("curved", curved)
+		var old := body.get_node("Model")
+		body.remove_child(old)
+		old.queue_free()
+		var model := (load(TRACK_CURVE if curved else MODELS["rail"]) as PackedScene).instantiate() as Node3D
+		model.name = "Model"
+		body.add_child(model)
+		MachineLook.dress(model)
+	(body.get_node("Model") as Node3D).rotation.y = quarter * PI / 2.0
+
+
+## A station's docks, one along each side of its track: you walk between them, not through them.
+func _add_docks(body: StaticBody3D, key: String, size: Vector3) -> void:
+	var docks := StaticBody3D.new()
+	docks.name = "Docks"
+	docks.collision_layer = Layers.BUILT
+	docks.collision_mask = 0
+	docks.set_meta("piece_key", key)
+	for x: float in [-1.0, 1.0]:
+		for part: Array in [[Vector3(0.24, 0.34, size.z), 0.17], [Vector3(0.2, size.y, 0.3), size.y / 2.0]]:  # the dock, the crane's legs
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = part[0]
+			shape.shape = box
+			shape.position = Vector3(x * (size.x / 2.0 - part[0].x / 2.0), part[1] - size.y / 2.0, 0)
+			docks.add_child(shape)
+	body.add_child(docks)
 
 
 ## M16: model ids drawn with every material's colour multiplied by a tint (a reused body made to look different).

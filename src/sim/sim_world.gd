@@ -121,12 +121,14 @@ var automation: Automation
 ## M17a: big projects (the water tower), their sites, phases and what's done
 var projects: Projects
 var carts: Carts  # F5: supply carts between cart stops
+var rails: Railway  # track, stations and the carts that run between them
 var supplies: Supplies  # R1b: supply trucks off the road, forage piles, the named dead at their posts
 const GATHER_REACH := 4.0  # stay this close to the node (its spot or its pile) or the gathering stops
 ## F6: what machines made yesterday (item -> count), and Factory.made as it stood when today began.
 var made_yesterday: Dictionary = {}
 var made_mark: Dictionary = {}
 var _carts_seen := 0  # carts.delivered already counted in this session's stats
+var _rails_seen := 0  # and rails.delivered
 var milestones: Milestones  # F2: the Hub
 var learning: Learning  # P10: pieces you learn by building
 var salvage: Salvage  # P11: felled trees and stripped wrecks
@@ -230,6 +232,9 @@ func _init(start_hour: float = 8.0, p_data: GameData = null, p_seed: int = 1,
 	projects = Projects.new(data)
 	carts = Carts.new(data, build)  # F5
 	carts.crates_near = cart_crates
+	rails = Railway.new(data, build)
+	rails.crates_near = cart_crates
+	rails.people = people_about
 	supplies = Supplies.new(data, seed_value)  # R1b
 	build.projects = projects  # M17a: the water tap can't be built until the tower runs
 	factory.storage_at = _storage_at_cell  # F3: belts can fill crates
@@ -389,12 +394,17 @@ func step() -> void:
 	if carts.delivered != _carts_seen:
 		stats.cart_items += maxi(0, carts.delivered - _carts_seen)
 		_carts_seen = carts.delivered
+	rails.tick(TICK)
+	if rails.delivered != _rails_seen:
+		stats.rail_items += maxi(0, rails.delivered - _rails_seen)
+		_rails_seen = rails.delivered
 	vehicles.tick(TICK)
 	_tick_learning()  # P10
 	noise.refresh(factory, TICK, power, vehicles)
 	noise.continuous.append_array(climate.noise_sources())  # M16: lit stoves crackle
 	noise.continuous.append_array(projects.noise_sources())  # M17a: hammering and the tower pump
 	noise.continuous.append_array(carts.noise_sources())  # F5: supply carts on the road
+	noise.continuous.append_array(rails.noise_sources())
 	noise.continuous.append_array(supplies.noise_sources(clock_hours(), truck_searched))  # R1b: a crashed truck's stuck horn
 	_tick_rescue()  # F2
 	_note_noise()
@@ -3498,6 +3508,20 @@ func make_cart_home(key: String) -> String:
 	return carts.make_home(key)
 
 
+## E on a rail station: the one that loaded the cart unloads it from now on, and its partner the other way round.
+func swap_rail(key: String) -> String:
+	return rails.swap(key)
+
+
+## Where everyone alive stands (a railway cart waits for them).
+func people_about() -> Array:
+	var out := []
+	for s: PlayerSlot in players:
+		if not s.stats.dead and not s.away:
+			out.append(s.pos)
+	return out
+
+
 ## F6: what your machines have made since today began: item -> count.
 func made_today() -> Dictionary:
 	return _made_since(made_mark)
@@ -3918,6 +3942,13 @@ func _on_piece_removed(key: String, piece: Dictionary) -> void:
 		var cargo := carts.removed(key)
 		if not piece.get("destroyed", false):
 			inventory.give_all(cargo)
+	if build.kind_of(piece["id"]) == "rail_station":  # its cart goes with it; wrecked, the load lies where the cart stood
+		var lost := rails.removed(key)
+		if not lost.is_empty() and not lost["cargo"].is_empty():
+			if piece.get("destroyed", false):
+				drop_bag(lost["at"], lost["cargo"])
+			else:
+				inventory.give_all(lost["cargo"])
 	var cans := power.take_refund(key) + climate.take_refund(key)  # M16: and a stove's waiting planks
 	if cans > 0 and not piece.get("destroyed", false):
 		inventory.add(data.buildables[piece["id"]]["fuel"], cans)  # unburnt fuel comes back

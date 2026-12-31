@@ -14,6 +14,7 @@ extends Node3D
 ##   --demo-belts          every kind of belt ahead: a loop up a sloped belt and down another, a splitter, a belt lift
 ##   --slab=N              with --build=foundation: lay N x N squares at a time (1, 2 or 4)
 ##   --demo-logistics      F3: a loaded belt line on bare ground ahead, through a splitter into three crates
+##   --demo-rails          a short railway ahead: a loading station with a full crate, a corner, an unloading station
 ##   --demo-carts          F5: a home cart stop ahead-left and a pickup 30 m up the road with a crate of scrap
 ##   --zoop=N              F3: with --build, hold a drag preview: a run of N pieces ending where you aim
 ##   --at=PLACE            W3a: stand at a named spot on the bigger map (AT_PLACES: market, south, highway, woods, farms, west, junkyard, timber; W3b downtown, police, gas; W3c east; W3d farm, cabin)
@@ -1800,6 +1801,7 @@ func _build_building(args: Dictionary) -> void:
 	add_child(builder)
 	builder.setup(sim, player.camera, [player.get_rid()])
 	add_child(CartView.new(sim))  # F5: supply carts
+	add_child(RailView.new(sim, build_view))
 	add_child(SupplyView.new(sim))  # R1b: crashed supply trucks and forage piles
 	add_child(PeerView.new(sim))  # Co-op B: the other players
 	if args.has("peers"):
@@ -1848,6 +1850,8 @@ func _build_building(args: Dictionary) -> void:
 		_place_demo_belts()
 	if args.has("demo-carts"):
 		_place_demo_carts()
+	if args.has("demo-rails"):
+		_place_demo_rails()
 	if args.has("build"):
 		builder.set_active(true)
 		builder.select_id(args["build"])
@@ -1977,6 +1981,32 @@ func _place_demo_carts() -> void:
 	var crate: Variant = sim.storages.get(sim.build.key_for("storage", c0 + Vector2i(-1, -15)))
 	if crate != null:
 		(crate as Inventory).add("scrap_metal", 30)
+
+
+## --demo-rails: a railway ahead of you: a station with crates of goods to your left, track across and round a corner,
+## and a station with an empty crate to your right. Built from a stock.
+func _place_demo_rails() -> void:
+	var stock := Inventory.new()
+	stock.give_all({"plank": 400, "scrap_metal": 400, "nails": 400, "metal_plate": 400})
+	var S := BuildGrid.Side
+	var c0 := BuildGrid.world_to_cell(player.global_position) + Vector2i(-4, -7)
+	var line := [["rail_station", Vector2i(0, 0), S.EAST]]
+	for x in range(1, 7):
+		line.append(["rail", Vector2i(x, 0), S.EAST])
+	for z in range(0, 4):
+		line.append(["rail", Vector2i(7, z), S.SOUTH])
+	line.append(["rail_station", Vector2i(7, 4), S.SOUTH])
+	for c: Vector2i in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(8, 4)]:
+		line.append(["foundation", c, S.NORTH])
+		line.append(["storage", c, S.SOUTH])
+	for p: Array in line:
+		var why := sim.build.place(p[0], c0 + p[1], p[2], stock)
+		if why != "":
+			push_warning("--demo-rails: %s at %s: %s" % [p[0], c0 + p[1], why])
+	for load: Array in [[Vector2i(-1, -1), {"scrap_metal": 150}], [Vector2i(0, -1), {"plank": 150, "metal_plate": 60}]]:
+		var crate: Variant = sim.storages.get(sim.build.key_for("storage", c0 + load[0]))
+		if crate != null:
+			(crate as Inventory).give_all(load[1])
 
 
 ## M16 --demo-stove: a stove loaded with 10 planks (burning) in the free floor cell of the house you stand in

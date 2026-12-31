@@ -211,6 +211,7 @@ static func to_dict(sim: SimWorld) -> Dictionary:
 		"stoves": sim.climate.to_dict(),
 		"projects": sim.projects.to_dict(),
 		"carts": sim.carts.to_dict(),  # F5: the home stop and each cart's trip and load
+		"rails": sim.rails.to_dict(),
 		"projects_done": sim.projects.done.duplicate(),
 		"milestones": sim.milestones.to_dict(),
 		"learning": sim.learning.to_dict(),  # P10
@@ -438,6 +439,8 @@ static func apply(sim: SimWorld, d: Dictionary) -> String:
 	sim.projects.load_dict(d.get("projects", {}), d.get("projects_done", []))  # M17a: phase 0 before 12
 	sim.carts.from_dict(d.get("carts", {}))  # F5: none before
 	sim._carts_seen = sim.carts.delivered
+	sim.rails.from_dict(d.get("rails", {}))  # none before the railway
+	sim._rails_seen = sim.rails.delivered
 	sim.milestones.load_dict(d.get("milestones", {}))  # F2
 	sim.learning.load_dict(d.get("learning", {}))  # P10: a save from before knows every piece
 	sim.salvage.load_dict(d.get("salvage", {}))  # P11: none before

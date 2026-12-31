@@ -138,24 +138,96 @@ func _equipment(r: int) -> Dictionary:
 			"workbench": Vector2i(3 + r * 2, 9), "window": Vector2i(3 + r * 2, 11)}
 
 
-func _install(sim: SimWorld, r: int) -> bool:
+func _fixture(sim: SimWorld, id: String, cell: Vector2i, side: int = BuildGrid.Side.NORTH) -> bool:
 	# Pre-existing fixtures. Leave the new player's recipes, resources and progression alone.
-	for id: String in _equipment(r):
-		var cell: Vector2i = _equipment(r)[id]
-		for piece: String in ["foundation", id]:
-			var key := sim.build.key_for(piece, cell)
-			if sim.build.pieces.has(key):
-				return false
-			sim.build.restore(key, {"id": piece, "cell": cell, "side": BuildGrid.Side.NORTH,
-					"hp": sim.data.buildables[piece]["hp"]})
-	sim.factory.machines[_equipment(r)["smelter"]].output["metal_plate"] = 2
+	var key := sim.build.key_for(id, cell, side)
+	if sim.build.pieces.has(key):
+		print("PAIR host: fixture already occupied at ", key)
+		return false
+	sim.build.restore(key, {"id": id, "cell": cell, "side": side, "hp": sim.data.buildables[id]["hp"]})
 	return true
 
 
-func _worked(sim: SimWorld, r: int) -> bool:
+func _install(sim: SimWorld, r: int) -> bool:
+	for id: String in _equipment(r):
+		var cell: Vector2i = _equipment(r)[id]
+		for piece: String in ["foundation", id]:
+			if not _fixture(sim, piece, cell):
+				return false
+	sim.factory.machines[_equipment(r)["smelter"]].output["metal_plate"] = 2
+	return _install_line(sim, r)
+
+
+## A short line outside the panel test's supply radius. The host sends a load
+## out, then the guest sends it back after the window shot in the same game.
+func _rail_start(r: int) -> Vector2i:
+	return Vector2i(-6, 15 + r * 5)
+
+
+func _install_line(sim: SimWorld, r: int) -> bool:
+	var at := _rail_start(r)
+	for i in 7:
+		var kind := "rail_station" if i == 0 or i == 6 else "rail"
+		if not _fixture(sim, kind, at + Vector2i(i, 0), BuildGrid.Side.EAST):
+			return false
+	for cell: Vector2i in [at + Vector2i.DOWN, at + Vector2i(6, 1)]:
+		for id: String in ["foundation", "storage"]:
+			if not _fixture(sim, id, cell):
+				return false
+	sim.storages[sim.build.key_for("storage", at + Vector2i.DOWN)].add("scrap_metal", 12)
+	return true
+
+
+func _delivered(sim: SimWorld, r: int, back: bool) -> bool:
+	var at := _rail_start(r)
+	var station := sim.build.key_for("rail_station", at)
+	var a: Inventory = sim.storages.get(sim.build.key_for("storage", at + Vector2i.DOWN))
+	var b: Inventory = sim.storages.get(sim.build.key_for("storage", at + Vector2i(6, 1)))
+	var cart: Dictionary = sim.rails.carts.get(station, {})
+	return a != null and b != null and not cart.is_empty() and cart.cargo.is_empty() \
+			and sim.rails.stations[station].load != back \
+			and a.count("scrap_metal") == (12 if back else 0) and b.count("scrap_metal") == (0 if back else 12)
+
+
+func _reverse_line(g: GuestWorld, r: int) -> bool:
+	# At normal speed each leg has two five-second stops plus acceleration,
+	# travel and braking. The far crates also need a full network sweep.
+	if not await _until(func() -> bool: return _delivered(g, r, false), 23.0):
+		print("PAIR joiner: first shipment never arrived")
+		return false
+	var key := g.build.key_for("rail_station", _rail_start(r) + Vector2i(6, 0))
+	# Face the unloading dock and take the same path as pressing E in play.
+	# Stay off the track so the guest doesn't stop the returning cart.
+	var main := current_scene
+	var center := g.build.piece_center(key)
+	main.player.global_position = Vector3(center.x, 0.3, center.z - 2.6)
+	await _wait(0.35)
+	main.player.camera.look_at(center)
+	var before := g.seq
+	var result: String = main.interactor.interact()
+	if main.interactor.target_key != key or g.seq != before + 1:
+		print("PAIR joiner: failed to switch station ", key, " looking at ", main.interactor.target_key, " ", result)
+		return false
+	var done := await _until(func() -> bool: return g.acked >= g.seq and _delivered(g, r, true), 25.0)
+	print("PAIR joiner: reversed the line once and got 12 scrap back: ", done and g.seq == before + 1)
+	return done and g.seq == before + 1 and (r == 0 or _delivered(g, r - 1, true))
+
+
+## Each visit starts with an empty new turret. While the guest reloads or returns
+## to a noisy base it can already be firing. No nails can disappear or duplicate.
+func _accounted(t: Factory.Turret, expected: int) -> bool:
+	return t != null and t.ammo >= 0 and t.shots >= 0 and t.ammo + t.shots == expected
+
+
+func _worked(sim: SimWorld, r: int, after_load := false) -> bool:
 	var t: Factory.Turret = sim.factory.turrets.get(_equipment(r)["nail_turret"])
 	var m: Factory.Machine = sim.factory.machines.get(_equipment(r)["smelter"])
-	return t != null and m != null and t.ammo == 4 and m.output.get("metal_plate") == 1
+	if t == null or m == null or m.output.get("metal_plate") != 1:
+		return false
+	if r == 0 and not after_load:
+		return t.ammo == 4 and t.shots == 0
+	print("PAIR ", role, ": ", "after load" if after_load else "return visit", ", ", t.ammo, " nails in turret, ", t.shots, " fired")
+	return _accounted(t, 4)
 
 
 func _use_panels(g: GuestWorld, r: int) -> bool:
@@ -186,6 +258,13 @@ func _use_panels(g: GuestWorld, r: int) -> bool:
 			if g.seq <= seq or not await _until(func() -> bool: return g.acked >= g.seq and g.held.is_empty(), 5.0):
 				panel.close()
 				return false
+			if id == "nail_turret":
+				var expected := 5 if control == "Ammo_nails_Load_5" else 4
+				var turret: Factory.Turret = g.factory.turrets.get(_equipment(r)[id])
+				if not _accounted(turret, expected) or g.inventory.count("nails") != 7 + 3 * r - expected:
+					print("PAIR joiner: nails lost or duplicated after ", control)
+					panel.close()
+					return false
 		panel.close()
 	print("PAIR joiner: confirmed the turret and smelter buttons: ", _worked(g, r))
 	return _worked(g, r) and g.inventory.count("nails") == 3 * (r + 1)
@@ -301,6 +380,7 @@ func _do_things(r: int) -> bool:
 	g.drop_items("plank", 1)
 	ok = await _until(func() -> bool: return g.acked >= g.seq and g.held.is_empty(), 5.0) and ok
 	ok = await _bench_and_fire(g, r) and ok
+	ok = await _reverse_line(g, r) and ok
 	await _wait(1.0)
 	print("PAIR joiner: %d actions done, %d planks and %d nails left, %d bags about, the floor stands: %s" % [g.acked,
 			g.inventory.count("plank"), g.inventory.count("nails"), g.bags.size(), _floor(g, r)])
@@ -336,6 +416,9 @@ func _see_things_done(r: int) -> bool:
 	var fired := await _until(func() -> bool: return _serviced(sim, r, original), 18.0)
 	print("PAIR host: same rifle, scope, one spent round and broken pane: ", fired)
 	ok = ok and fired
+	var returned := await _until(func() -> bool: return _delivered(sim, r, true), 47.0)
+	print("PAIR host: guest reversed the line and all 12 scrap returned: ", returned)
+	ok = ok and returned
 	return ok
 
 
@@ -354,7 +437,7 @@ func _load_while_in() -> bool:
 	var sim: SimWorld = current_scene.sim
 	ok = await _until(func() -> bool: return sim.players[1].acts >= 1, 20.0)
 	print("PAIR host: and swings in the loaded world: %s" % ok)
-	return ok
+	return ok and why == "" and _delivered(sim, 0, true) and _worked(sim, 0, true)
 
 
 func _follow_the_load(r: int) -> bool:
@@ -368,7 +451,7 @@ func _follow_the_load(r: int) -> bool:
 	await _until(func() -> bool: return g.acked >= g.seq, 15.0)
 	print("PAIR joiner: in the loaded world, floor there: %s, swung %s, %d of %d actions done after %d ms" % [ok, swung, g.acked, g.seq,
 			Time.get_ticks_msec() - t0])
-	return ok and g.acked == g.seq and _worked(g, r) and g.inventory.count("nails") == 3 * (r + 1) \
+	return ok and swung and g.acked == g.seq and _worked(g, r, true) and _delivered(g, r, true) and g.inventory.count("nails") == 3 * (r + 1) \
 			and g.build.is_broken(_pane(g, r)) and g.gear.equipped.primary.loaded == 0
 
 

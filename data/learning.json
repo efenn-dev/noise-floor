@@ -20,6 +20,8 @@
 		"press": "smelter",
 		"cart_stop": "belt",
 		"belt_slope": "belt",
+		"rail": "belt",
+		"rail_station": "rail",
 		"rain_collector": "workbench",
 		"planter": "rain_collector",
 		"water_tap": "rain_collector"

@@ -26,6 +26,7 @@ const TOUCHES := {"hub_deliver": ["milestones"], "project_start": ["projects"], 
 		"load_generator": ["power"], "fit_muffler": ["power"], "set_sensor_action": ["automation"],
 		"toggle_floodlight": ["automation"], "fire_noisemaker": ["automation"], "start_broadcast": ["rescue"],
 		"seen_piece": ["learning"], "place_piece": ["learning"], "place_pieces": ["learning"], "reset_trap": ["sprung"], "make_cart_home": ["home"],
+		"swap_rail": ["rails"],
 		"take_bag": ["bags"], "drop_items": ["bags"], "drop_gear": ["bags"], "place_item": ["bags"], "place_gear": ["bags"]}
 const SNEAKING := 1  # what a joiner is doing, as bits (player_state)
 const LIT := 2
@@ -177,6 +178,8 @@ func refresh(dt: float) -> Dictionary:
 		_impacts = []
 	if not sim.carts.carts.is_empty():
 		d["carts"] = sim.carts.carts.duplicate(true)
+	if not sim.rails.carts.is_empty():
+		d["rails"] = sim.rails.running()
 	if not _ops.is_empty():
 		d["pieces"] = _ops
 		_ops = []
@@ -308,7 +311,7 @@ func _world_now() -> Dictionary:
 			"stoves": sim.climate.to_dict().duplicate(true),
 			"power": [sim.power.generators.duplicate(true), sim.power.switched_off.duplicate(), sim.power.wants.duplicate()],
 			"automation": sim.automation.to_dict().duplicate(true), "sprung": sim.defense.sprung.keys(), "turrets": turrets,
-			"bins": bins, "routers": routers, "home": [sim.carts.home, sim.carts.delivered],
+			"bins": bins, "routers": routers, "home": [sim.carts.home, sim.carts.delivered], "rails": sim.rails.lines(),
 			"made": [sim.factory.made.duplicate(), sim.made_mark.duplicate(), sim.made_yesterday.duplicate()],
 			"guidance": sim.guidance.to_dict().duplicate(true),
 			"salvage": [sim.salvage.to_dict(), sim.salvage._chop.duplicate(), sim.salvage._strip.duplicate(),
@@ -613,6 +616,7 @@ static func _lay(p_sim: SimWorld, d: Dictionary, local: int, guest: GuestWorld) 
 		for key: String in d["carts"]:
 			if p_sim.carts.carts.has(key):
 				p_sim.carts.carts[key] = d["carts"][key]
+	p_sim.rails.set_running(d.get("rails", {}))
 	if d.has("projectiles") and (guest == null or guest.acked >= guest.seq):  # else my own shot isn't in it yet
 		p_sim.projectiles = d["projectiles"]
 		p_sim.thrown = d["thrown"]
@@ -782,6 +786,8 @@ static func _set_world(p_sim: SimWorld, w: Dictionary) -> void:
 			"home":
 				p_sim.carts.home = str(v[0])
 				p_sim.carts.delivered = int(v[1])
+			"rails":
+				p_sim.rails.set_lines(v)
 			"made":
 				p_sim.factory.made = v[0]
 				p_sim.made_mark = v[1]

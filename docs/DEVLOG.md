@@ -2,6 +2,16 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — Family build candidate
+
+Claude's first railway now runs in the same game as the upper floors, co-op actions, factory stock controls, First Light II and Ballistics III. Build track between two stations with a crate beside each. A guest can reverse the line with E, take nails back from a turret and fire a bolt to distract a group. Use the same build on both PCs. The older preview cannot interpret rail actions.
+
+Extract the same family ZIP on both PCs. Run **Play Noise Floor.bat**, choose **Host a game** on one PC and **Join a game** on the other. The host owns the save. The range, Diversion and railway demonstration run separately. The next check is an in-person game on two PCs.
+
+`tools/make_preview.py` packages the committed game with Godot 4.7. The preview keeps its own saves, skips the updater and carries no personal files. The paired test now follows a 12-scrap shipment out and back through a guest's station interaction, a reload and a reconnect.
+
+Driving out of a crowd is more reliable. A sideways jolt could aim the next shove across the bumper, trapping the car. The push now follows the car's orientation. Its strength, damage at speed and fuel costs are unchanged.
+
 ## 2026-12-31 — Ballistics III · Diversion
 
 **Try the Diversion.cmd** starts a solo drill in the private copy. Get through the gate with six living shamblers out of the lane. Shoot the steel shutter with a crossbow, wait for the last one to move, then walk through. Press T and compare the same shot on timber, the pane or a rifle shot into steel. N switches to night. [Controls and two-player test](FOUNDRY_ROADMAP.md).
@@ -35,6 +45,29 @@ The host and guest can now open the same factory panel. Each click sends the sel
 Try loading five nails and taking one back as a guest. Collect a finished plate from a smelter, reload the host's save, then rejoin. Both players should see four nails left in the turret and one fewer plate in the machine. Use the same build on both PCs. Flight and the Foundry Range remain solo trials. The [roadmap](FOUNDRY_ROADMAP.md) lists the remaining linked shooting work.
 
 Reloads now release the previous simulation and its network listeners. The paired test watches the scene's instance ID across a reload and fails on engine errors even if both roles print OK. The three starting revisions were ded952d for co-op, fc26247 for the town and 445f976 for the range. Keep the later floor, weapon and workbench passes separate until reviewed.
+
+## 2026-12-31 — The first railway
+
+Emmitt: "First railway: track laid like belts, one cart, two stations that load and unload crates".
+
+**Built:**
+- **Track** (1 plank, 1 scrap metal a square; open once you've built a belt): drag to lay a row, like a belt. Corners bend by themselves, whichever way each square was laid. It goes on bare ground, on foundations and on upper floors, and you can walk over it. A new square snaps on to an open end, and the build line says whether it joins.
+- **Rail station** (6 metal plates, 6 planks, 8 nails; open once you've laid track): a square of track with a crane over it. Put a storage crate beside it (within 4 m). The first one you build loads the cart (blue sign, arrow down), the second unloads it (orange sign, arrow up). E swaps the two.
+- **The cart** comes by itself once unbroken track joins two stations. It carries up to 100 items at 6 m/s, slows for the stations and round-trips for as long as there's something to carry.
+- **The station's lamp:** green, it works; amber, it's waiting for something (nothing in the crates, no crate, or the far crates are full); red, no unbroken track to another station. Looking at a station says it in words.
+- **The cart waits for people.** Stand on the track and it stops short of you.
+- **A gap or a wall across the track** stops the cart where it is, with its load. Mend it and it goes on. A door over the track lets it through, so a base can keep its wall.
+- **Noise:** a running cart is 42 loud (a supply cart is 50) and silent while it stands, with a rolling, clacking sound of its own.
+- Taking a station down gives you what the cart carried. If zombies wreck it, the load lies where the cart stood.
+- The map shows track, stations and carts. A joiner sees the same cart in the same place and can lay track and swap stations.
+
+**Try it on the PC:** `play.bat --demo-rails --time=12 --zombies=0`.
+
+**Tests:** new `test_railway.gd` (joining, corners, pairs, the round trip, what stops it, saves) and `test_railway_world.gd` (laying it by hand, how it's drawn, walking over it); a joiner's railway in `test_guest_world.gd`.
+
+**Known gaps:** one cart a line and two stations a line; no points or crossings; track stays on its own floor; you can't ride the cart. The cart takes anything in the crates, and goes straight through zombies and parked cars.
+
+**Next:** riding it, then a bigger map with coal and oil. Each waits for Emmitt's word.
 
 ## 2026-12-31 — Belts up and down, and machines that look used
 

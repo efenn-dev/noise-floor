@@ -149,6 +149,15 @@ class MapDraw:
 			draw_circle(at, 3.5, MapScreen.NODE_COLORS.get(n["kind"], Color.WHITE))
 		if screen.base_at.is_finite():
 			_house(MapScreen.to_map(r, Vector2(screen.base_at.x, screen.base_at.z)), Color(0.4, 0.9, 1.0))
+		for kind: String in Railway.TRACK:  # the railway: its track, its stations and its carts
+			for key: String in sim.build._by_kind.get(kind, {}):
+				var tp := sim.build.piece_center(key)
+				var half := 1.5 if kind == "rail" else 3.5
+				draw_rect(Rect2(MapScreen.to_map(r, Vector2(tp.x, tp.z)) - Vector2(half, half), Vector2(half, half) * 2.0),
+						Color(0.12, 0.12, 0.12) if kind == "rail" else Color(0.3, 0.55, 1.0))
+		for key: String in sim.rails.carts:
+			var rp: Vector3 = sim.rails.cart_at(key)["pos"]
+			draw_circle(MapScreen.to_map(r, Vector2(rp.x, rp.z)), 3.0, Color(0.9, 0.25, 0.15))
 		for key: String in sim.carts.carts:  # F5: supply carts, a little square on the road
 			var cp: Vector3 = sim.carts.cart_at(key)["pos"]
 			var at := MapScreen.to_map(r, Vector2(cp.x, cp.z))
