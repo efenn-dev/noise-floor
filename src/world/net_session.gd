@@ -16,6 +16,10 @@ const BEACON_EVERY := 1.0
 const GAME_TAG := "noise-floor"
 const JOIN_FILE := "user://net_join.json"
 const MAX_PEERS := 4
+## Milliseconds without an answer before the other side counts as gone. A joiner's PC stands still while it builds the
+## host's world (longer than ENet's own 5 s, which used to drop them without a word), so loading gets much longer.
+const LOAD_PATIENCE := 120000
+const LIVE_PATIENCE := 20000
 const JOIN_TIMEOUT := 8.0  # seconds a joiner waits for a welcome before it says nobody answered (ENet's own wait is longer)
 
 static var current: NetSession  # this process's link, if any
@@ -44,6 +48,8 @@ var _state_t := 0.0
 var _beacon_t := 0.0
 var _port := PORT
 var _address := ""
+var _waiting: Dictionary = {}  # host: peer id -> the one-off changes (NetSync.merge_changes) it missed while loading
+var _live := {}  # host: peer ids that have finished loading (they've said where they stand)
 var _join_t := 0.0  # joiner: seconds waiting for the welcome; -1 once it's given up
 
 
@@ -132,6 +138,14 @@ func attach(p_sim: SimWorld) -> void:
 	sync = NetSync.new(sim) if role == "host" else null
 	if role == "host" and player_name != "" and not sim.players.is_empty():
 		sim.players[0].name = player_name  # the host's slot carries the host's name (over its head on the other screen)
+	if role == "joiner":
+		_be_patient(1, LIVE_PATIENCE)
+
+
+func _be_patient(id: int, ms: int) -> void:
+	var p := _peer.get_peer(id) if _peer != null else null
+	if p != null:
+		p.set_timeout(32, ms, ms)
 
 
 func close() -> void:
@@ -150,8 +164,14 @@ func close() -> void:
 	local_slot = -1
 	snapshot_ready = false
 	status = ""
+	_waiting.clear()
+	_live.clear()
 	if current == self:
 		current = null
+		# The two PCs find each other's link by its node name. This one has to give the name up, or the next link is
+		# called something else and nothing it says is understood: a second try at joining always failed.
+		name = "NetSessionClosed"
+		queue_free()
 
 
 func _process(delta: float) -> void:
@@ -166,8 +186,7 @@ func _process(delta: float) -> void:
 			if _refresh_t >= 1.0 / REFRESH_HZ:
 				var d := sync.refresh(_refresh_t)
 				_refresh_t = 0.0
-				rpc("rpc_refresh", pack(d))
-				counts["refreshes_sent"] += 1
+				_send_refresh(d)
 	elif role == "joiner":
 		if local_slot < 0 and _join_t >= 0.0:
 			_join_t += delta
@@ -196,8 +215,27 @@ func _process(delta: float) -> void:
 					games_changed.emit()
 
 
+## Everyone who's in gets the refresh. For one still loading, only what changed is kept, and goes along with its first
+## refresh: a queue of full ones would leave it seconds behind.
+func _send_refresh(d: Dictionary) -> void:
+	var bytes := pack(d)
+	for id: int in peers:
+		if not _live.has(id):
+			_waiting[id] = NetSync.merge_changes(_waiting.get(id, {}), d)
+			continue
+		if _waiting.has(id):
+			var first := d.duplicate()
+			first.merge(NetSync.merge_changes(_waiting[id], d), true)
+			rpc_id(id, "rpc_refresh", pack(first))
+			_waiting.erase(id)
+		else:
+			rpc_id(id, "rpc_refresh", bytes)
+		counts["refreshes_sent"] += 1
+
+
 func _on_connected() -> void:
 	status = "Connected: asking for a place..."
+	_be_patient(1, LOAD_PATIENCE)
 	rpc_id(1, "rpc_hello", player_name)
 
 
@@ -205,7 +243,10 @@ func _on_peer_left(id: int) -> void:
 	if role == "host" and peers.has(id):
 		var slot := int(peers[id])
 		peers.erase(id)
+		_live.erase(id)
+		_waiting.erase(id)
 		if sim != null and slot < sim.players.size():
+			sim.players[slot].away = true
 			sim.add_message("%s left the game" % sim.players[slot].name, 5.0)
 
 
@@ -222,11 +263,27 @@ func rpc_hello(p_name: String) -> void:
 	if role != "host" or sim == null:
 		return
 	var id := multiplayer.get_remote_sender_id()
+	_drop_old_link(id, p_name)
 	var slot := _slot_for(p_name)
+	sim.players[slot].away = false
 	peers[id] = slot
+	_be_patient(id, LOAD_PATIENCE)
 	rpc_id(id, "rpc_welcome", slot)
 	rpc_id(id, "rpc_snapshot", pack(NetSync.snapshot(sim)))
 	sim.add_message("%s joined the game" % p_name, 5.0)
+
+
+## The same player on the same PC, back before the old link was given up on: the old link goes, so they get their own
+## slot (and pockets) again and not a new one.
+func _drop_old_link(id: int, p_name: String) -> void:
+	var address := _peer.get_peer(id).get_remote_address()
+	for old: int in peers.keys():
+		var link := _peer.get_peer(old)
+		if old != id and sim.players[int(peers[old])].name == p_name and (link == null or link.get_remote_address() == address):
+			peers.erase(old)
+			_live.erase(old)
+			_waiting.erase(old)
+			_peer.disconnect_peer(old)
 
 
 func _slot_for(p_name: String) -> int:
@@ -279,8 +336,12 @@ func rpc_refresh(bytes: PackedByteArray) -> void:
 func rpc_player_state(pos: Vector3, facing: Vector3, lit: bool, sneaking: bool) -> void:
 	if role != "host" or sim == null:
 		return
-	var slot := int(peers.get(multiplayer.get_remote_sender_id(), -1))
+	var id := multiplayer.get_remote_sender_id()
+	var slot := int(peers.get(id, -1))
 	if slot > 0:
+		if not _live.has(id):
+			_live[id] = true
+			_be_patient(id, LIVE_PATIENCE)
 		NetSync.apply_player_state(sim, slot, pos, facing, lit, sneaking)
 		counts["states_got"] += 1
 

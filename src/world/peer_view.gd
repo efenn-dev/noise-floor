@@ -2,7 +2,7 @@ class_name PeerView
 extends Node3D
 ## Co-op B: the other players, drawn where the sim says they are (SimWorld.players, all but `local`): a capsule in a
 ## friendly blue with a nose for which way they look and their name over their head, eased toward each refresh.
-## Hidden while that player is dead. A survivor body comes in Phase D. No rules live here.
+## Hidden while that player is dead or has left the game. A survivor body comes in Phase D. No rules live here.
 
 const HEIGHT := 1.8
 const RADIUS := 0.35
@@ -30,7 +30,7 @@ func _process(delta: float) -> void:
 			body = _make(s.name)
 			body.position = s.pos
 			bodies[i] = body
-		body.visible = not s.stats.dead
+		body.visible = not s.stats.dead and not s.away
 		var k := clampf(EASE * delta, 0.0, 1.0)
 		body.position = body.position.lerp(s.pos, k) if body.position.distance_to(s.pos) < 8.0 else s.pos
 		var f := Vector3(s.facing.x, 0, s.facing.z)

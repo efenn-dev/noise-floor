@@ -6,6 +6,7 @@ extends RefCounted
 ## Shared things (the world, the base, machines, zombies, the clock, the base log, the Hub) stay on SimWorld.
 
 var name := "You"
+var away := false  # a co-op player who left: kept for when they come back, but not in the world meanwhile
 var stats: PlayerStats  # health, food, water, energy, stamina, warmth, bleeding, death and respawn
 var inventory := Inventory.new()  # pockets
 var gear: Gear  # what's worn and held, each piece rolled (Skills.bonus includes it)

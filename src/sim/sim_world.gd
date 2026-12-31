@@ -372,6 +372,8 @@ func step() -> void:
 	_tick_first_night()
 	var was_active := active
 	for i in players.size():  # co-op A: the rules that are one-per-player, for each player in turn
+		if players[i].away:
+			continue
 		active = i
 		_tick_player(season, night_now)
 	active = was_active
@@ -380,7 +382,7 @@ func step() -> void:
 	var roster := []  # co-op A: every player; each zombie minds the nearest living one (Horde.nearest_player)
 	for i in players.size():
 		var s: PlayerSlot = players[i]
-		roster.append({"index": i, "pos": s.pos, "dead": s.stats.dead or s.respawn_grace > 0.0,
+		roster.append({"index": i, "pos": s.pos, "dead": s.away or s.stats.dead or s.respawn_grace > 0.0,
 				"lit": s.lit or automation.in_light(s.pos)})
 	var ctx := {"player_pos": player_pos, "player_dead": player.dead or respawn_grace > 0.0, "night": night,
 			"player_lit": player_lit or automation.in_light(player_pos), "pieces": build.pieces, "noise": noise,
