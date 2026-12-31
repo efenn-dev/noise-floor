@@ -8,17 +8,24 @@ const BAND := "Belt Deck"  # the band's material name in the models
 const SLOPE_LEAD := 0.3    # a slope runs level this far at each end (tools/art/belts.py LEAD)
 const ITEM_LONG := 0.46    # an item on a belt is drawn this long at most (Factory.SPACING keeps them 0.5 m apart),
 const ITEM_TALL := 0.36    # and this tall
+const LIFT_DOWN := -2.0    # see SHADER
 const THIN := 0.09         # something flatter than this rides as a stack of three (a plate alone hardly shows)
-## `clock`: metres a running belt has rolled. `run`: (where this one's band is, 1 rolling / 0 stopped, 1 or -1: which
-## way), set only when a belt stops, starts or turns round.
+## `clock`: metres a running belt has rolled. `run`: (where this one's band is, 1 rolling / 0 stopped, which way), set
+## only when a belt stops, starts or turns round. Which way: 1 as the model is laid out, -1 the other way (a slope
+## carrying down), LIFT_DOWN the other way only up its shaft. A band always rolls the way its arrows point: their
+## points are toward the top of the picture, so UV.y falls along the way things go (test_sloped_belts.gd).
 const SHADER := """
 shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D band : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float clock = 0.0;
 instance uniform vec3 run = vec3(0.0, 1.0, 1.0);
+varying float way;
+void vertex() {
+	way = run.z > -1.5 ? run.z : (abs(NORMAL.y) > 0.5 ? 1.0 : -1.0);
+}
 void fragment() {
-	ALBEDO = texture(band, vec2(UV.x, UV.y * run.z - run.x - run.y * clock)).rgb;
+	ALBEDO = texture(band, vec2(UV.x, UV.y * way + run.x + run.y * clock)).rgb;
 	ROUGHNESS = 0.82;
 	SPECULAR = 0.35;
 }
@@ -56,7 +63,7 @@ static func band_mesh(width: float, length: float) -> ArrayMesh:
 	var corners := [Vector2(0, 0), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0), Vector2(0, 1), Vector2(1, 1)]
 	for c: Vector2 in corners:  # x across, y along
 		st.set_normal(Vector3.UP)
-		st.set_uv(Vector2(c.x, c.y * length))
+		st.set_uv(Vector2(c.x, -c.y * length))
 		st.add_vertex(Vector3((c.x - 0.5) * width, 0, (0.5 - c.y) * length))
 	st.set_material(band())
 	return st.commit()

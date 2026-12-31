@@ -27,7 +27,7 @@ def main() -> None:
     rng = random.Random(7)
     grey = Image.new("L", (SIZE, SIZE), 58)
     draw = ImageDraw.Draw(grey)
-    ribs = 8
+    ribs = 5  # a belt rolls 2 m a second: closer together, they'd seem to stand still or run backwards at 30 frames a second
     for i in range(ribs):  # raised cross ribs: a lit edge, the rib, a shadow behind it
         y = SIZE * i // ribs + 20
         draw.rectangle((0, y, SIZE, y + 13), fill=74)

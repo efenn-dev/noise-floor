@@ -126,7 +126,7 @@ func _roll(delta: float) -> void:
 		var belt: Factory.Belt = sim.factory.belts[cell]
 		var was: Vector3 = _runs.get(cell, Vector3(0.0, 1.0, 0.0))
 		var rolls := 1.0 if belt.items.is_empty() or belt.items.any(func(e: Dictionary) -> bool: return e["pos"] != e["prev"]) else 0.0
-		var way := -1.0 if belt.slope and belt.down else 1.0
+		var way := 1.0 if not belt.down else (-1.0 if belt.slope else BeltLook.LIFT_DOWN)
 		if was.y == rolls and was.z == way:
 			continue
 		var now := fposmod(was.x + was.y * _clock, 1.0)
