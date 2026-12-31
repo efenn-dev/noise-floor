@@ -66,6 +66,12 @@ const MODELS := {
 	"solar_panel": "res://assets/models/solar_panel.glb",
 	"power_pole": "res://assets/models/power_pole.glb",
 	"belt": "res://assets/models/belt.glb",
+	"belt_slope": "res://assets/models/belt_slope.glb",
+	"belt_lift": "res://assets/models/belt_lift.glb",
+	"splitter": "res://assets/models/splitter.glb",
+	"workbench": "res://assets/models/workbench.glb",
+	"hopper": "res://assets/models/hopper.glb",
+	"merger": "res://assets/models/merger.glb",
 	"bed": "res://assets/models/bed.glb",
 	"storage": "res://assets/models/storage.glb",
 	"door": "res://assets/models/door.glb",
@@ -91,6 +97,8 @@ const MODELS := {
 	"bathtub": "res://assets/models/bathtub.glb",
 	"toilet": "res://assets/models/toilet.glb",
 }
+## A belt fed only from its left or right is drawn as a curve (Factory.bend): 3 and 1 are how far round from its front.
+const BELT_CURVES := {3: "res://assets/models/belt_curve_left.glb", 1: "res://assets/models/belt_curve_right.glb"}
 const SURFACES := {"foundation": "concrete_floor", "wall": "scrap_wall", "soundproof_wall": "concrete_floor"}  # piece id -> texture name (see Surfaces)
 
 
@@ -112,9 +120,9 @@ func _on_added(key: String) -> void:
 	var piece: Dictionary = grid.pieces[key]
 	var id: String = piece["id"]
 	var info: Dictionary = grid.data.buildables[id]
-	var size: Vector3 = info["size"]
+	var size := grid.size_of(id, piece["cell"])  # an upper floor is a thicker slab
 	var body := StaticBody3D.new()
-	body.collision_layer = Layers.TRAP if info["kind"] in WALK_OVER else Layers.BUILT
+	body.collision_layer = Layers.TRAP if info["kind"] in WALK_OVER and not (info["lift"] or info["slope"]) else Layers.BUILT
 	body.collision_mask = 0
 	body.set_meta("piece_key", key)
 	body.position = grid.piece_center(key)
@@ -123,6 +131,8 @@ func _on_added(key: String) -> void:
 		_add_model(body, id)
 	elif id == "window":
 		_add_window(body, key, size)
+	elif info["kind"] == "ramp":
+		_add_ramp(body, size)
 	elif id in ["town_wall", "town_floor"]:
 		var town_mesh := MeshInstance3D.new()
 		var town_box := BoxMesh.new()
@@ -145,18 +155,6 @@ func _on_added(key: String) -> void:
 		body.add_child(mesh)
 	# Models carry their own details (lamp, in/out paint), so they skip these placeholder parts.
 	match info["kind"] if not MODELS.has(id) else "":
-		"belt":
-			# Two pale chevron bars toward the front (-Z) show which way it runs.
-			for z in [-0.55, 0.25]:
-				_add_part(body, Vector3(0.7, 0.02, 0.12), Vector3(0, size.y / 2.0 + 0.01, z), Color(0.8, 0.75, 0.3))
-		"splitter", "merger":
-			# F3: a tab on each side, orange where items go out and blue where they come in (front is -Z): a
-			# splitter takes at its back and gives out the other three, a merger the other way round.
-			for d: Vector3 in [Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)]:
-				var out := d == Vector3(0, 0, -1) if info["kind"] == "merger" else d != Vector3(0, 0, 1)
-				var tab := Vector3(0.12, 0.3, 0.7) if d.x != 0.0 else Vector3(0.7, 0.3, 0.12)
-				_add_part(body, tab, d * (size.x / 2.0 + 0.06), OUTPUT_COLOR if out else INPUT_COLOR)
-			_add_part(body, Vector3(0.12, 0.02, 0.8), Vector3(0, size.y / 2.0 + 0.01, 0), Color(0.8, 0.75, 0.3))
 		"machine":
 			_add_part(body, Vector3(0.7, 0.5, 0.12), Vector3(0, -size.y / 2.0 + 0.4, -size.z / 2.0 - 0.06), OUTPUT_COLOR)
 			_add_part(body, Vector3(0.7, 0.5, 0.12), Vector3(0, -size.y / 2.0 + 0.4, size.z / 2.0 + 0.06), INPUT_COLOR)
@@ -231,9 +229,7 @@ func _on_added(key: String) -> void:
 				_add_part(body, Vector3(size.x, 0.03, 0.14), Vector3(0, y, 0), Color(0.85, 0.75, 0.3))  # live wires
 	_add_m15_parts(body, id, size)
 	var shape := CollisionShape3D.new()
-	var box_shape := BoxShape3D.new()
-	box_shape.size = size
-	shape.shape = box_shape
+	shape.shape = shape_for(info, size)
 	body.add_child(shape)
 	add_child(body)
 	body.add_to_group("build_pieces")  # ZombieBody finds the one window collider to ignore while climbing
@@ -243,6 +239,67 @@ func _on_added(key: String) -> void:
 
 
 ## The surface a town piece is drawn with (shared materials; world-space, so pieces join up).
+## A piece's collider: a wedge for a ramp, a slanting slab for a sloped belt, a box for the rest.
+static func shape_for(info: Dictionary, size: Vector3) -> Shape3D:
+	if info["kind"] == "ramp" or info["slope"]:
+		var wedge := ConvexPolygonShape3D.new()
+		var points := PackedVector3Array()
+		if info["slope"]:
+			var thick := size.y - BuildGrid.STOREY  # its foot comes to an edge on the ground: no step to trip on
+			for x: float in [-size.x / 2.0, size.x / 2.0]:
+				points.append(Vector3(x, -size.y / 2.0, size.z / 2.0))
+				points.append(Vector3(x, -size.y / 2.0, size.z / 2.0 - thick))
+				points.append(Vector3(x, size.y / 2.0, -size.z / 2.0))
+				points.append(Vector3(x, size.y / 2.0 - thick, -size.z / 2.0))
+			wedge.points = points
+			return wedge
+		for x: float in [-size.x / 2.0, size.x / 2.0]:
+			points.append(Vector3(x, -size.y / 2.0, size.z / 2.0))
+			points.append(Vector3(x, -size.y / 2.0, -size.z / 2.0))
+			points.append(Vector3(x, size.y / 2.0, -size.z / 2.0))
+		wedge.points = points
+		return wedge
+	var box := BoxShape3D.new()
+	box.size = size
+	return box
+
+
+## A ramp's shape: low at its back (+Z), a floor higher at its front (-Z).
+static func wedge_mesh(size: Vector3) -> ArrayMesh:
+	var h := size / 2.0
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var low := [Vector3(-h.x, -h.y, h.z), Vector3(h.x, -h.y, h.z)]
+	var foot := [Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z)]
+	var top := [Vector3(-h.x, h.y, -h.z), Vector3(h.x, h.y, -h.z)]
+	for tri: Array in [[low[0], top[0], top[1]], [low[0], top[1], low[1]],  # the way up
+			[foot[1], top[1], top[0]], [foot[1], top[0], foot[0]],  # the wall under its high end
+			[low[0], foot[0], top[0]], [low[1], top[1], foot[1]],  # its sides
+			[low[0], low[1], foot[1]], [low[0], foot[1], foot[0]]]:
+		for v: Vector3 in tri:
+			st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+
+## Concrete like the foundations, with dark grip strips across it and a yellow line down each side.
+func _add_ramp(body: StaticBody3D, size: Vector3) -> void:
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = wedge_mesh(size)
+	mesh.material_override = _surface("foundation")
+	body.add_child(mesh)
+	var tilt := atan2(size.y, size.z)
+	var length := Vector2(size.y, size.z).length()
+	var deck := Node3D.new()
+	deck.rotation.x = tilt
+	body.add_child(deck)
+	for i in 9:
+		_add_part(deck, Vector3(size.x - 0.5, 0.02, 0.07), Vector3(0, 0.008, length * (0.4 - 0.1 * i)), Color(0.2, 0.2, 0.21))
+	for x: float in [-1.0, 1.0]:
+		_add_part(deck, Vector3(0.08, 0.02, length - 0.1), Vector3(x * (size.x / 2.0 - 0.1), 0.008, 0), Color(0.85, 0.68, 0.2))
+
+
 static func town_material(style: String) -> StandardMaterial3D:
 	match style:
 		"brick":
@@ -375,7 +432,10 @@ func _add_part(body: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshI
 ## looks for them: "Lamp" (recoloured, so it gets an unshared material) and a turret's "Head" (aimed).
 func _add_model(body: StaticBody3D, id: String) -> void:
 	var model := (load(MODELS[id]) as PackedScene).instantiate() as Node3D
+	model.name = "Model"
 	body.add_child(model)
+	MachineLook.dress(model)
+	BeltLook.dress(model)
 	if MODEL_TINTS.has(id):
 		tint_model(model, MODEL_TINTS[id])
 	for part_name in ["Lamp", "Head"]:
@@ -391,6 +451,22 @@ func _add_model(body: StaticBody3D, id: String) -> void:
 			part.material_override = mat
 
 
+## Draws the belt `key` straight (-1) or as a curve: `round` is the side it's fed from, counted round from its front.
+func bend_belt(key: String, round: int) -> void:
+	var body := body_for(key)
+	if body == null or body.get_meta("bend", -1) == round:
+		return
+	body.set_meta("bend", round)
+	var old := body.get_node("Model")
+	body.remove_child(old)
+	old.queue_free()
+	var model := (load(BELT_CURVES.get(round, MODELS["belt"])) as PackedScene).instantiate() as Node3D
+	model.name = "Model"
+	body.add_child(model)
+	MachineLook.dress(model)
+	BeltLook.dress(model)
+
+
 ## M16: model ids drawn with every material's colour multiplied by a tint (a reused body made to look different).
 const MODEL_TINTS := {"stove": Color(0.3, 0.28, 0.27), "electric_heater": Color(1.25, 1.2, 1.05)}
 
@@ -400,11 +476,10 @@ static func tint_model(model: Node3D, tint: Color) -> void:
 		if mesh.mesh == null:
 			continue
 		for s in mesh.mesh.get_surface_count():
-			var mat := mesh.mesh.surface_get_material(s) as StandardMaterial3D
+			var mat := mesh.get_active_material(s) as StandardMaterial3D
 			if mat != null:
 				mat = mat.duplicate()
-				mat.albedo_color = Color(minf(1.0, mat.albedo_color.r * tint.r), minf(1.0, mat.albedo_color.g * tint.g),
-						minf(1.0, mat.albedo_color.b * tint.b), mat.albedo_color.a)
+				mat.albedo_color = Color(mat.albedo_color.r * tint.r, mat.albedo_color.g * tint.g, mat.albedo_color.b * tint.b, mat.albedo_color.a)
 				mesh.set_surface_override_material(s, mat)
 
 

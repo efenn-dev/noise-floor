@@ -36,6 +36,10 @@ const CORPSE_TIME := 240.0
 const SEARCHED_CORPSE_TIME := 30.0
 const EYE_HEIGHT := 1.6
 const INVESTIGATE_TIME := 30.0
+const ARM := 2.5  # how far over or under its feet it can get at you: on top of a machine yes, on the next floor (2.8) no
+const PROP_LOOK := 6  # upper floors: squares round it where it looks for a wall that holds up what it can't get to
+const PROP_WAIT := 1.5  # with none there, seconds until it looks again
+const PROPS := ["wall", "soundproof_wall", "door", "town_wall"]
 const MACHINE_REACH := 2.2  # close enough to a noisy machine to start wrecking it
 
 var id: int
@@ -111,6 +115,11 @@ var pos: Vector3
 var facing := Vector3.FORWARD
 var los_clear := false     # nothing solid between its eyes and the player's
 var blocked_by := ""       # piece key it is walking into, "" if none
+## Upper floors: true (from the body) while it stands as near as it can walk to a target on a floor it has no way up
+## to. Then it goes for the nearest wall down here instead (`prop_key`): bring that down and the floor comes too.
+var cut_off := false
+var prop_key := ""
+var _prop_wait := 0.0
 
 ## Set by take_hit; the world body applies it as a shove and clears it.
 var knockback := Vector3.ZERO
@@ -313,7 +322,10 @@ func think(dt: float, player_pos: Vector3, sees: bool, player_dead: bool, pieces
 		if state == State.IDLE or state == State.WANDER or state == State.INVESTIGATE:
 			state = State.CHASE
 	var reach := float(stats["attack_range"])
-	var dist := _flat_dist(pos, player_pos)
+	var dist := _flat_dist(pos, player_pos) if absf(player_pos.y - pos.y) <= ARM else INF
+	_prop_wait = maxf(0.0, _prop_wait - dt)
+	if prop_key != "" or cut_off:
+		_find_prop(pieces)
 	match state:
 		State.IDLE:
 			_timer -= dt
@@ -339,6 +351,8 @@ func think(dt: float, player_pos: Vector3, sees: bool, player_dead: bool, pieces
 				_start_climb(blocked_by, pieces[blocked_by] as Dictionary)
 			elif blocked_by != "" and _standing(pieces, blocked_by):
 				_start_break(blocked_by)
+			elif _to_prop(pieces):
+				pass
 			elif not route.is_empty():
 				if _flat_dist(pos, target_pos) < ARRIVE * 2.0:  # reached a waypoint: on to the next, or the sound
 					route.pop_front()
@@ -346,10 +360,11 @@ func think(dt: float, player_pos: Vector3, sees: bool, player_dead: bool, pieces
 					_timer = _leg_time
 				elif _timer <= 0.0:
 					_go_idle(true)
-			elif sound_key != "" and pieces.has(sound_key) and _flat_dist(pos, target_pos) < MACHINE_REACH:
+			elif sound_key != "" and pieces.has(sound_key) and _flat_dist(pos, target_pos) < MACHINE_REACH \
+					and _same_floor(sound_pos, pos):
 				_start_break(sound_key)  # found the noisy machine: wreck it
-			elif _flat_dist(pos, target_pos) < ARRIVE * 2.0 or _timer <= 0.0:
-				_go_idle(true)
+			elif (_flat_dist(pos, target_pos) < ARRIVE * 2.0 and _same_floor(sound_pos, pos)) or _timer <= 0.0:
+				_go_idle(true)  # upper floors: right under it isn't there yet
 		State.CHASE:
 			target_pos = last_seen if flank == 0.0 else flanked(last_seen)  # horde brains: flank is 0 without
 			if player_dead:
@@ -360,6 +375,8 @@ func think(dt: float, player_pos: Vector3, sees: bool, player_dead: bool, pieces
 				_start_break(blocked_by)
 			elif sees and dist <= reach:
 				state = State.ATTACK
+			elif _to_prop(pieces):
+				pass
 			elif not sees:
 				_unseen += dt
 				if _flat_dist(pos, last_seen) < SEARCH_RADIUS:
@@ -400,6 +417,53 @@ func think(dt: float, player_pos: Vector3, sees: bool, player_dead: bool, pieces
 				blocked_by = ""
 				target_pos = last_seen if state == State.CHASE else sound_pos
 	return events
+
+
+## Upper floors: picks the nearest wall or door round it to bring down when it can't get up to what it's after, and
+## forgets it once that's gone or what it's after is on its own floor again.
+func _find_prop(pieces: Dictionary) -> void:
+	var goal := sound_pos if state == State.INVESTIGATE else last_seen
+	if not state in [State.CHASE, State.INVESTIGATE] or goal.y - pos.y <= ARM:
+		if state != State.BREAK:
+			prop_key = ""
+		return
+	if _standing(pieces, prop_key):
+		return
+	prop_key = ""
+	if not cut_off or _prop_wait > 0.0:
+		return
+	_prop_wait = PROP_WAIT
+	var here := BuildGrid.cell_at(pos)
+	var best := INF
+	for dx in range(-PROP_LOOK, PROP_LOOK + 1):
+		for dz in range(-PROP_LOOK, PROP_LOOK + 1):
+			for side: int in [BuildGrid.Side.NORTH, BuildGrid.Side.WEST]:
+				var key := BuildGrid.key_for_wall_edge(here + Vector2i(dx, dz), side)
+				var p: Variant = pieces.get(key)
+				if p is Dictionary and p.get("id", "") in PROPS and _flat_dist(pos, _edge_mid(p)) < best:
+					best = _flat_dist(pos, _edge_mid(p))
+					prop_key = key
+
+
+## Walks to the wall it picked and starts on it. False if it has none.
+func _to_prop(pieces: Dictionary) -> bool:
+	if prop_key == "" or not _standing(pieces, prop_key):
+		return false
+	target_pos = _edge_mid(pieces[prop_key])
+	target_pos.y = pos.y
+	if _flat_dist(pos, target_pos) < MACHINE_REACH * 0.7:
+		_start_break(prop_key)
+	return true
+
+
+static func _same_floor(a: Vector3, b: Vector3) -> bool:
+	return BuildGrid.level_at(a.y) == BuildGrid.level_at(b.y)
+
+
+static func _edge_mid(piece: Dictionary) -> Vector3:
+	var cell: Vector2i = piece["cell"]
+	var half := BuildGrid.GRID / 2.0
+	return BuildGrid.cell_mid(cell) - (Vector3(0, 0, half) if int(piece.get("side", 0)) == BuildGrid.Side.NORTH else Vector3(half, 0, 0))
 
 
 ## Horde brains: where a chaser heads instead of straight at `at`: `flank` metres to one side of its own line to

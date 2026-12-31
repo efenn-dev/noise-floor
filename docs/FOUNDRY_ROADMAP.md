@@ -41,9 +41,11 @@ Targets stay up for repeated shots. The number beside each impact is the simulat
 | Ballistics III · proposed | Metal rings, timber splinters, concrete dust and glass shards. Add short-lived marks, visible embedded bolts, incoming sounds and directional reactions. A struck arm interrupts a grab, a hit knee sells the existing limp. | A quiet bolt into a shutter draws a group away from a friend. Verify distinct launch and impact sounds, wall damping, a cap on marks and the blood setting. |
 | Reclamation · proposed | Restore power block by block. Light the diner, open a freight lane with the foundry crane, then run the line quietly or defend the humming substation. | The new route survives saving, loading and joining. The crew can solve the noise problem with belts, mufflers or a diversion. |
 
-### Beyond Main Street
+### The upstairs firing line
 
-Ramps, upper floors and sloped belts have a separate integration rehearsal. Verify shots both ways through an opening and against a slab. Recover a bolt upstairs. Stock two turrets at the same position on different levels and dismantle only the upper one. Recheck guest permissions, recipe costs and the E prompt after the floor and machine revisions are pinned.
+**Try the Two-Story Factory.cmd** starts a private practice world. Walk up the right-hand ramp, turn back toward the yard and try the scoped rifle on the window. Use **V** to inspect the wood and sling. Go down to see the smelter, then follow a plate up the lift to the press.
+
+The same floors, machines, sloped belts and hit detection are in the linked game. Verify shots both ways through a landing and against a slab. Recover a bolt upstairs. Stock two turrets at the same position on different levels and dismantle only the upper one. Place a weapon on a slab and remove the slab. Its model and pickup should move together. Next, try moving targets and a collapsing floor under real network delay.
 
 ### Linked playtest
 

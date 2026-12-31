@@ -26,9 +26,9 @@ const GROUP_PICS := {"Base": "wall", "Hub": "hub", "Factory": "smelter", "Extrac
 		"Defense": "nail_turret"}
 static var _small: Dictionary = {}  # F5: small_icon's cache
 const GROUPS := [
-	["Base", ["foundation", "wall", "soundproof_wall", "door", "barricade", "bed", "storage", "workbench", "stove", "electric_heater"]],
+	["Base", ["foundation", "wall", "ramp", "soundproof_wall", "door", "barricade", "bed", "storage", "workbench", "stove", "electric_heater"]],
 	["Hub", ["hub", "radio_mast"]],
-	["Factory", ["belt", "splitter", "merger", "smelter", "press", "rain_collector", "purifier", "planter", "canner", "water_tap"]],
+	["Factory", ["belt", "belt_slope", "belt_lift", "splitter", "merger", "smelter", "press", "rain_collector", "purifier", "planter", "canner", "water_tap"]],
 	["Extractors", ["salvager", "water_pump", "fuel_pump", "sawmill", "cart_stop"]],
 	["Power", ["generator", "solar_panel", "power_pole", "dusk_timer"]],
 	["Defense", ["spikes", "nail_turret", "crossbow_turret", "rifle_turret", "hopper", "motion_sensor", "noise_sensor",
@@ -36,8 +36,8 @@ const GROUPS := [
 ]
 ## S4: one line under each group's title saying how its pieces work (Playtest #1).
 const GROUP_NOTES := {
-	"Base": "Lay foundations first (key 1): walls, doors and machines stand on them.",
-	"Factory": "Blue marks the input. Orange marks the output. Snap belts to the arrows or press E on a machine to move stock by hand.",
+	"Base": "Start with a foundation. A foundation on top of walls forms the ceiling and the next floor.",
+	"Factory": "Most machines need power. Snap belts to blue inputs and orange outputs, or press E to move stock by hand.",
 	"Hub": "Press E at the Hub to unlock more machines. Select a locked piece to see which milestone you need.",
 	"Extractors": "Built on a resource node's yellow spot (no foundation): scrap heaps, farm wells, fuel tankers, timber stands. Before you have one, E on the node gathers by hand. Loud: an outpost draws zombies.",
 	"Power": "A generator (E loads gas cans) or a solar panel, plus a power pole within reach of what it feeds.",
@@ -45,7 +45,10 @@ const GROUP_NOTES := {
 }
 ## One plain line per piece (test_build_menu.gd checks every piece has one).
 const BLURBS := {
-	"foundation": "A 2 m floor square. Walls and machines stand on it.",
+	"foundation": "Floor and ceiling in one. On the ground, walls and machines stand on it. Look up at the top of a wall to lay it as a ceiling: that's your next floor. R changes the size: 2, 4 or 8 m.",
+	"ramp": "Walk up to the next floor. It fills two squares and rises away from you; leave the two squares over it open. Holds up the floor it leads to.",
+	"belt_slope": "Carries items to the next floor, up or down: feed the bottom and it runs up, feed the top and it runs down. It fills two squares and rises away from you; leave the square over its high end open.",
+	"belt_lift": "Carries items between floors: put them in at the bottom and they come out at the top, or the other way round. Unlocked by Logistics.",
 	"wall": "Blocks zombies, sight and most sound. Needs a foundation on one side.",
 	"soundproof_wall": "A double wall lined with metal plates: stops twice the sound of a plain wall. Box a generator in with them.",
 	"dusk_timer": "Switches off the machines on its power line from dusk to dawn, when zombies hear furthest. Stand it by a pole.",

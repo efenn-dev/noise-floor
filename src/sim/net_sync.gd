@@ -25,7 +25,7 @@ const TOUCHES := {"hub_deliver": ["milestones"], "project_start": ["projects"], 
 		"move_factory_stock": ["turrets", "bins"], "set_turret_part": ["turrets"],
 		"load_generator": ["power"], "fit_muffler": ["power"], "set_sensor_action": ["automation"],
 		"toggle_floodlight": ["automation"], "fire_noisemaker": ["automation"], "start_broadcast": ["rescue"],
-		"seen_piece": ["learning"], "place_piece": ["learning"], "reset_trap": ["sprung"], "make_cart_home": ["home"],
+		"seen_piece": ["learning"], "place_piece": ["learning"], "place_pieces": ["learning"], "reset_trap": ["sprung"], "make_cart_home": ["home"],
 		"take_bag": ["bags"], "drop_items": ["bags"], "drop_gear": ["bags"], "place_item": ["bags"], "place_gear": ["bags"]}
 const SNEAKING := 1  # what a joiner is doing, as bits (player_state)
 const LIT := 2
@@ -142,7 +142,7 @@ func refresh(dt: float) -> Dictionary:
 			ze.append_array([z.groaning, z.glow])  # horde brains: the groan and the eye glow the joiner's body shows
 		d["zombies"].append(ze)
 	for cell: Vector2i in sim.factory.belts:
-		d["belts"].append([cell, sim.factory.belts[cell].items.duplicate(true)])
+		d["belts"].append([cell, sim.factory.belts[cell].items.duplicate(true), sim.factory.belts[cell].down])
 	for cell: Vector2i in sim.factory.machines:
 		var m: Factory.Machine = sim.factory.machines[cell]
 		d["machines"].append([cell, m.progress, m.crafting, m.muffled, m.boxed, m.input.duplicate(), m.output.duplicate(),
@@ -558,6 +558,7 @@ static func _lay(p_sim: SimWorld, d: Dictionary, local: int, guest: GuestWorld) 
 		var belt: Factory.Belt = p_sim.factory.belts.get(b[0])
 		if belt != null:
 			belt.items = b[1]
+			belt.down = b[2]
 	for m: Array in d.get("machines", []):
 		var mach: Factory.Machine = p_sim.factory.machines.get(m[0])
 		if mach == null:

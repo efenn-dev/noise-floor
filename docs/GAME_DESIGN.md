@@ -225,6 +225,8 @@ Each milestone is one cloud session or branch, sized to finish. Check the box wh
 - [x] **F4 — The loop closes.** The factory feeds the defense against the hordes its own noise draws: belt-fed turrets, powered lights and fences, panels to the repair station; waves scale with the base's loudness. Session log shows builds, waves and a belt-fed turret still standing at dawn. *(Built in two parts, 2026-10-15/16: loud bases draw bigger waves, the Press makes every turret's ammo, "Defend your base" goals, belts into the Hub, a powered rescue broadcast, power drawn only when the defense works, the dawn perk pick. The measure waits on the next session log.)*
 - [x] **F5 — Loudness as a puzzle.** The build ghost shows the heard-radius; muffler tiers and enclosures; outposts worth using; daytime running and dusk shutdown; decoys with a cost. Three visible ways to quiet any base. *(Part 1, 2026-10-16: heard rings on the build ghost, soundproof walls, the sound box, the dusk timer. Part 2, 2026-10-16: hordes go for the loudest sound outside, supply carts bring outposts' output home, decoys wear out.)*
 - [x] **F6 — Compact and deep.** Recipes chain into what survival needs and loot runs out of; content sized for a backyard factory of about twenty machines, not Satisfactory's scale. *(Part 1, 2026-10-16: planters keep their seed, cotton and bandages, the 15% chain bonus, "what your base made" in the base log, the "Live off your base" goals. Part 2: the machine overview, days of food and water, shotgun ammo on the Press, med kits.)*
+- [x] **F7 — Upper floors.** Foundations as ceilings in three sizes (2, 4, 8 m), ramps, belt lifts, and zombies, sound and sight that know which floor they're on. *(2026-12-31.)*
+- [x] **F8 — Belts up and down, and machines that look used.** A sloped belt between floors, corners that curve, a moving band carrying the real items, new belt, lift, splitter, merger, workbench and hopper models, and worn paint, steel and wood on every machine. *(2026-12-31. Next in this line, Emmitt's: rails to carry goods and people, then a much bigger map with coal and oil.)*
 - [ ] **PT — The first loud night.** Emmitt builds a loud base on day 1 and survives the wave it draws. Gate for judging the premise and for any outside release.
 - [ ] **R1 — Release readiness (private test).** Export preset and a clean-machine Windows build, CREDITS.md complete, a zip to five to ten friends, a 60-second clip. Friends playtest; the code stays solo.
 
@@ -232,7 +234,8 @@ Each milestone is one cloud session or branch, sized to finish. Check the box wh
 
 - [x] [Foundry Range and Ballistics I–II](FOUNDRY_ROADMAP.md) in the private solo build. Try the four firearms on animated targets, steel plates, a moving runner, cover and a breakable window. Awaiting player feedback.
 - [x] First Light II, the workbench and host-resolved handheld flight in the private linked trial.
-- [ ] Two-PC feedback on shot timing, moving targets and workbench costs. Recheck both floors in the separate building pass.
+- [x] Two-story factory walkthrough with a prebuilt ramp, press, lift, scoped rifle and a practice pane.
+- [ ] Two-PC feedback on shot timing, moving targets, workbench costs and simultaneous changes to the floor supporting a machine.
 - [ ] Ballistics III and Reclamation. Tie impact sounds to horde movement and restored power to new routes.
 
 ## Open questions (decide when we get there)

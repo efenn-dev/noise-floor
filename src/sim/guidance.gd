@@ -323,7 +323,7 @@ func shelter_complete(build: BuildGrid, player_pos: Vector3 = Vector3.INF) -> bo
 ## V29: whether the player is protected from the first-night wave right now. Unlike objective progress,
 ## a finished hut elsewhere does not protect you: you must be standing inside it.
 func is_sheltered(build: BuildGrid, player_pos: Vector3) -> bool:
-	var cell := BuildGrid.world_to_cell(player_pos)
+	var cell := BuildGrid.cell_at(player_pos)  # upstairs, the room up there
 	if _player_foundation(build, cell):
 		var room := _room(build, cell)
 		return bool(room["enclosed"]) and bool(room["door"]) and int(room["walls"]) >= 3 \

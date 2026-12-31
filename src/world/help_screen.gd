@@ -38,7 +38,7 @@ const ROWS := [
 			"hotbar_9", "hotbar_10"], "1-9, 0", "hotbar: build the piece or use the item on that key (same key again stops building)"],
 	["Build", [], "1-9, 0 in a menu", "put the piece (build menu) or item (Tab, your pockets) you picked on that key"],
 	["Build", ["build_next", "build_prev"], "Mouse wheel", "next or previous piece while building"],
-	["Build", ["build_rotate"], "", "turn the piece"],
+	["Build", ["build_rotate"], "", "turn the piece; a foundation: its size (2, 4 or 8 m)"],
 	["Build", ["build_place"], "", "build it (from your pockets and crates nearby)"],
 	["Build", ["build_remove"], "", "hold it on what you look at to take it down (the town's pieces give a little salvage)"],
 	["Build", [], "Esc", "stop building"],
@@ -68,7 +68,7 @@ const ROWS := [
 ## were not clear). test_help_screen.gd checks they're on screen.
 const GUIDE := [
 	"1. The crate beside you holds your starting kit: press E on it to open it. More planks and scrap metal: swing at a tree to chop it down or at a broken car to strip it, search cars and houses, pull town furniture down (B, right-click), or press E at a scrap heap (junkyard) or timber stand (woods) to gather by hand.",
-	"2. Press 1 and click the ground to lay foundations. Everything you build stands on them.",
+	"2. Press 1 and click the ground to lay foundations. Everything you build stands on them. Look up at the top of a wall and they go on as a ceiling, which is the next floor; a Ramp gets you up there.",
 	"3. Press B, click Smelter, then click a foundation to place it (R turns it). Esc stops building.",
 	"4. Machines need power: build a Generator and a Power pole beside the smelter (B, Power). E on the generator loads gas cans; the crate has some, G siphons more from cars.",
 	"5. Press E on the smelter. Load scrap from your pockets or turn on Nearby crates. Take the finished plates to a Press to make nails. Press E at a turret to load or take ammo. Belts feed the blue input and collect from the orange output.",

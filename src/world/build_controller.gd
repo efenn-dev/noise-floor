@@ -12,8 +12,12 @@ extends Node3D
 ## this one yourself with R, the build line says what the belt will feed (a tick or an X), and a machine's ghost
 ## shows its IN (blue, back) and OUT (orange, front) arrows.
 
+## Upper floors: with a foundation picked, looking up aims at the ceiling over you and, upstairs, looking down aims at
+## the floor you're on, each snapping to the nearest square something holds up (_floor_aim). R changes the size of
+## foundation you lay instead of turning it: SLABS squares a side, laid (and taken down) in one go.
 const REACH := 8.0
-const PIECES := ["foundation", "wall", "door", "barricade", "belt", "smelter", "press", "rain_collector",
+const SLABS := [1, 2, 4]
+const PIECES := ["foundation", "wall", "ramp", "door", "barricade", "belt", "smelter", "press", "rain_collector",
 		"purifier", "planter", "canner", "bed", "storage", "generator", "solar_panel", "power_pole", "spikes",
 		"nail_turret", "workbench",
 		# F2: the Hub and the rescue
@@ -28,7 +32,7 @@ const PIECES := ["foundation", "wall", "door", "barricade", "belt", "smelter", "
 		# M17a: unlocked by the water tower
 		"water_tap",
 		# F3: belt routing
-		"splitter", "merger",
+		"splitter", "merger", "belt_slope", "belt_lift",
 		# F5: quieting a base
 		"soundproof_wall", "dusk_timer", "cart_stop"]
 ## Shrink the "is anything in the way" box so touching neighbours and the ground don't count.
@@ -53,7 +57,10 @@ var aim_side := 0
 var aim_reason := ""
 var aim_remove_key := ""
 var last_message := ""
+var slab := 1  # how many squares a side a foundation goes down in
 
+var _slab_for: Array = []  # what _slab_plan was worked out for
+var _slab_plan: Dictionary = {}  # {"cells", "holds"}: see plan_slab
 var _ghost: MeshInstance3D
 var _ghost_mat: StandardMaterial3D
 var _ghost_nose: MeshInstance3D  # marks the front of belts and machines
@@ -148,8 +155,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		select((piece_index + PIECES.size() - 1) % PIECES.size())
 		return
 	if event.is_action_pressed("build_rotate"):
-		turns = (turns + 1) % 4
-		_manual_turn = true  # P4: you chose the way: no snapping on this cell
+		turn()
 	elif InputSetup.captured():
 		if event.is_action_pressed("build_place"):
 			start_drag()
@@ -159,6 +165,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			start_remove_hold()  # P12: held, not tapped
 	if event.is_action_released("build_remove"):
 		cancel_remove_hold()
+
+
+## R: turns the piece, or changes the size of the foundations you lay.
+func turn() -> void:
+	if piece() == "foundation":
+		slab = SLABS[(SLABS.find(slab) + 1) % SLABS.size()]
+		last_message = ""
+		return
+	turns = (turns + 1) % 4
+	_manual_turn = true  # P4: you chose the way: no snapping on this cell
 
 
 func _physics_process(delta: float) -> void:
@@ -230,6 +246,9 @@ func try_place() -> String:
 	update_aim()
 	if not aim_valid:
 		last_message = "Aim at the ground"
+	elif slab > 1 and piece() == "foundation":
+		drag_from = aim_cell
+		return _lay_slab(aim_cell)
 	elif aim_reason != "":
 		last_message = aim_reason
 	else:
@@ -257,8 +276,10 @@ func finish_drag() -> String:
 	_hide_run()
 	update_aim()
 	var to := aim_cell if aim_valid else drag_from
-	var cells := run_cells(sim.build.is_edge(piece()), drag_from, to, drag_side)
-	var side := run_side(piece(), drag_from, to, drag_side)
+	if piece() == "foundation":
+		return _lay_slab(to)
+	var cells := run_cells(sim.build.is_edge(piece()), drag_from, _same_floor(to), drag_side)
+	var side := run_side(piece(), drag_from, _same_floor(to), drag_side)
 	var placed := 0
 	var why := ""
 	for c: Vector2i in cells:
@@ -282,6 +303,117 @@ func finish_drag() -> String:
 		last_message = "Built %d of %d %s (%s)" % [placed, cells.size(), piece_name.to_lower(), why.to_lower()]
 	update_aim()
 	return last_message
+
+
+## `cell` on the floor the drag began on.
+func _same_floor(cell: Vector2i) -> Vector2i:
+	return BuildGrid.on_level(cell, BuildGrid.level_of(drag_from))
+
+
+## Builds the foundations plan_slab says, in one go. Squares that have one already don't count.
+func _lay_slab(to: Vector2i) -> String:
+	var cells: Array = plan_slab(drag_from, to)["cells"]
+	var free := []
+	var why := ""
+	for c: Vector2i in cells:
+		if sim.build.has_floor(c):
+			why = "Already built" if why == "" else why
+		elif placement_blocked("foundation", c, 0):
+			why = "Something's in the way" if why in ["", "Already built"] else why
+		else:
+			free.append(c)
+	var done := sim.place_pieces("foundation", free, 0, _stock_at()) if not free.is_empty() else {"built": [], "why": why}
+	why = done["why"] if done["why"] != "" else why
+	var n: int = done["built"].size()
+	if n > 0:
+		SoundView.play_at(self, "build_place", sim.build.center_for("foundation", done["built"][0], 0), -4.0, randf_range(0.9, 1.1))
+	update_aim()  # first: aiming somewhere new drops the message
+	if cells.size() == 1:
+		last_message = why
+	elif n == cells.size() or (n > 0 and why in ["", "Already built"]):
+		last_message = "Built %d foundations" % n
+	else:
+		last_message = "Built %d of %d foundations (%s)" % [n, cells.size(), why.to_lower()]
+	return last_message
+
+
+## The squares foundations go on from `from` to `to`, nearest first: a square of `slab` a side, or a strip that wide if
+## you dragged. {"cells", "holds": the upper ones that will hold (BuildGrid.holding)}. Kept until something changes.
+func plan_slab(from: Vector2i, to: Vector2i) -> Dictionary:
+	var ahead := _facing_side(-camera.global_basis.z)
+	var now := [from, to, slab, ahead, sim.build.changes]
+	if now == _slab_for:
+		return _slab_plan
+	_slab_for = now
+	var run := run_cells(false, from, _same_floor(to) if dragging else from, 0)
+	var cells: Array[Vector2i] = []
+	if run.size() < 2:
+		cells = slab_at(from, slab, ahead, sim.build)
+	else:
+		var across := Vector2i(1, 0) if run[1].x == run[0].x else Vector2i(0, 1)
+		for c: Vector2i in run:
+			for i in slab:
+				cells.append(c + across * (i - (slab - 1) / 2))
+	var can_be := cells.filter(func(c: Vector2i) -> bool:  # one with something in it holds nothing up
+		return sim.build.can_place("foundation", c, 0, _stock(), {c: true}) in ["", "Not enough materials"] \
+				and not placement_blocked("foundation", c, 0))
+	_slab_plan = {"cells": cells, "holds": sim.build.holding(can_be)}
+	return _slab_plan
+
+
+## The `n` x `n` squares with `cell` among them to lay (or, `down`, to take down): the way you look and as wide each
+## side, unless another way covers more: over a room, the way that covers most of the room. Nearest `cell` first.
+static func slab_at(cell: Vector2i, n: int, ahead: int, grid: BuildGrid, down: bool = false) -> Array[Vector2i]:
+	var f: Vector2i = Factory.DIRS[ahead]
+	var r := Vector2i(-f.y, f.x)
+	var best: Array[Vector2i] = []
+	var best_score := -1.0
+	var worth := {}
+	for back in n:
+		for left in n:
+			var cells: Array[Vector2i] = []
+			var score := -0.01 * (back * 2 + absi(left - (n - 1) / 2))
+			for i in n:
+				for j in n:
+					var c := cell + f * (i - back) + r * (j - left)
+					cells.append(c)
+					if not worth.has(c):
+						worth[c] = _worth(c, grid, down)
+					score += worth[c]
+			if score > best_score:
+				best_score = score
+				best = cells
+	best.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return (a - cell).length_squared() < (b - cell).length_squared())
+	return best
+
+
+## How much a square counts in slab_at: to take down, one of your foundations; to lay, a free one, more over a floor.
+static func _worth(c: Vector2i, grid: BuildGrid, down: bool) -> float:
+	if down:
+		return 1.0 if own_floor(c, grid) else 0.0
+	if grid.has_floor(c):
+		return 0.0
+	return 3.0 if BuildGrid.level_of(c) > 0 and grid.has_floor(c - BuildGrid.UPSTAIRS) else 1.0
+
+
+static func own_floor(c: Vector2i, grid: BuildGrid) -> bool:
+	var p: Variant = grid.pieces.get("f:%d:%d" % [c.x, c.y])
+	return p is Dictionary and p["id"] == "foundation" and not p.get("town", false)
+
+
+## Your foundations that holding right-click takes down with the piece you look at: a whole slab of them, if that's the
+## size you're laying. Just that piece otherwise.
+func remove_keys() -> Array:
+	if aim_remove_key == "":
+		return []
+	var p: Dictionary = sim.build.pieces[aim_remove_key]
+	if slab == 1 or piece() != "foundation" or not own_floor(p["cell"], sim.build) or sim.build.is_edge(p["id"]) \
+			or sim.build.is_object(p["id"]):
+		return [aim_remove_key]
+	return slab_at(p["cell"], slab, _facing_side(-camera.global_basis.z), sim.build, true) \
+			.filter(func(c: Vector2i) -> bool: return own_floor(c, sim.build)) \
+			.map(func(c: Vector2i) -> String: return "f:%d:%d" % [c.x, c.y])
 
 
 ## F3: the cells of a straight run from `from` toward `to`: along the edge for walls (a wall on a north or south
@@ -309,11 +441,32 @@ static func run_side(id: String, from: Vector2i, to: Vector2i, side: int) -> int
 
 
 func _show_run() -> void:
-	var cells := run_cells(sim.build.is_edge(piece()), drag_from, aim_cell, drag_side)
-	var side := run_side(piece(), drag_from, aim_cell, drag_side)
+	var cells := run_cells(sim.build.is_edge(piece()), drag_from, _same_floor(aim_cell), drag_side)
+	var side := run_side(piece(), drag_from, _same_floor(aim_cell), drag_side)
+	var holds := {}
+	if piece() == "foundation":
+		var plan := plan_slab(drag_from if dragging else aim_cell, aim_cell)
+		cells = plan["cells"]
+		holds = plan["holds"]
 	if cells.size() < 2:
 		_hide_run()
 		return
+	var stock := _stock()
+	var left := [99]  # how many more you can pay for: past that they show red
+	var cost: Dictionary = sim.data.buildables[piece()]["cost"]
+	for item: String in cost:
+		left[0] = mini(left[0], stock.count(item) / int(cost[item]))
+	_draw_run(cells, side, func(c: Vector2i) -> bool:
+		if left[0] <= 0 or sim.build.can_place(piece(), c, side, stock, holds) != "":
+			return false
+		if piece() == "foundation" and placement_blocked("foundation", c, 0):
+			return false
+		left[0] -= 1
+		return true)
+
+
+## Boxes for piece() on `cells`, green where `ok` says yes.
+func _draw_run(cells: Array, side: int, ok_at: Callable) -> void:
 	while _run_ghosts.size() < cells.size():
 		var g := MeshInstance3D.new()
 		var mat := StandardMaterial3D.new()
@@ -324,9 +477,9 @@ func _show_run() -> void:
 		g.top_level = true
 		add_child(g)
 		_run_ghosts.append(g)
-	var box := BoxMesh.new()
-	var size: Vector3 = sim.data.buildables[piece()]["size"]
-	box.size = Vector3(maxf(size.x - 0.2, 0.05), size.y + 0.02, maxf(size.z - 0.2, 0.05))  # a gap between, so you can count them
+	var size := sim.build.size_of(piece(), cells[0])
+	size = Vector3(maxf(size.x - 0.2, 0.05), size.y + 0.02, maxf(size.z - 0.2, 0.05))  # a gap between, so you can count them
+	var box: Mesh = _ghost_mesh(piece(), size)
 	for i in _run_ghosts.size():
 		var g: MeshInstance3D = _run_ghosts[i]
 		g.visible = i < cells.size()
@@ -335,9 +488,19 @@ func _show_run() -> void:
 		g.mesh = box
 		g.global_position = sim.build.center_for(piece(), cells[i], side)
 		g.rotation_degrees = Vector3(0, sim.build.yaw_for(piece(), cells[i], side), 0)
-		var ok := sim.build.can_place(piece(), cells[i], side, _stock()) == ""
+		var ok: bool = ok_at.call(cells[i])
 		(g.material_override as StandardMaterial3D).albedo_color = Color(0.3, 1.0, 0.4, 0.35) if ok else Color(1.0, 0.25, 0.2, 0.35)
 	_ghost.visible = false
+
+
+func _ghost_mesh(id: String, size: Vector3) -> Mesh:
+	if sim.build.kind_of(id) == "ramp":
+		return BuildView.wedge_mesh(size)
+	if sim.build.is_slope(id):
+		return BuildView.shape_for(sim.data.buildables[id], size).get_debug_mesh()
+	var box := BoxMesh.new()
+	box.size = size
+	return box
 
 
 func _hide_run() -> void:
@@ -349,6 +512,12 @@ func try_remove() -> String:
 	update_aim()
 	if aim_remove_key == "":
 		last_message = "Look at something you built"
+	elif remove_keys().size() > 1:
+		var all := sim.take_down_all(remove_keys())
+		last_message = "" if all["taken"] > 0 else all["why"]
+		if all["taken"] > 0:
+			sim.add_message(removed_words("foundations (%d)" % all["taken"], all["back"], all["to_crate"]), 5.0)
+		update_aim()
 	else:
 		var down := sim.take_down(aim_remove_key)
 		last_message = down["why"]
@@ -378,8 +547,13 @@ func update_aim() -> void:
 	var forward := -camera.global_basis.z
 	var query := PhysicsRayQueryParameters3D.create(from, from + forward * REACH, Layers.WORLD | Layers.BUILT | Layers.TRAP, exclude)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not dragging and slab > 1:
+		_hide_run()
+	var over: Variant = _floor_aim(from, forward, hit) if piece() == "foundation" else null
 	if hit.is_empty():
 		_ghost.visible = false
+		if over != null:
+			_aim_at(over, 0)
 		return
 	var collider: Object = hit["collider"]
 	# A piece taken down this frame is still in the physics world until it's freed: not something to remove.
@@ -389,44 +563,113 @@ func update_aim() -> void:
 	var normal: Vector3 = hit["normal"]
 	if normal.y < 0.7:
 		point += normal * 0.05  # hit a side: build on the near side of it
+	if over != null:
+		_aim_at(over, 0)
+		return
 	var id := piece()
-	var cell := BuildGrid.world_to_cell(point)
-	var gap := gap_on_ray(id, from, point)  # P6: a door goes in the doorway you look through
+	var level := _hit_level(collider, point, normal)
+	var cell := BuildGrid.on_level(BuildGrid.world_to_cell(point), level)
+	var gap := gap_on_ray(id, from, point, level)  # P6: a door goes in the doorway you look through
 	if not gap.is_empty():
 		cell = gap[0]
 	if cell != aim_cell:
 		_manual_turn = false  # P4: a new cell snaps again
 	var side: int = gap[1] if not gap.is_empty() else snap_side(id, cell, (_facing_side(forward) + turns) % 4)
+	_aim_at(cell, side)
+
+
+## The ghost, or a slab's or a run's ghosts, for piece() on `cell`, and why it can't go there if it can't.
+func _aim_at(cell: Vector2i, side: int) -> void:
+	var id := piece()
 	if cell != aim_cell or side != aim_side:
 		last_message = ""  # moved on: drop the old "can't build" message
 	aim_cell = cell
 	aim_side = side
 	aim_valid = true
-	aim_reason = sim.build.can_place(id, aim_cell, aim_side, _stock())
-	if aim_reason == "" and placement_blocked(id, aim_cell, aim_side):
+	var holds := {}  # squares laid together hold each other up
+	if id == "foundation" and (dragging or slab > 1):
+		holds = plan_slab(drag_from if dragging else aim_cell, aim_cell)["holds"]
+	aim_reason = sim.build.can_place(id, aim_cell, aim_side, _stock(), holds)
+	if (aim_reason == "" or aim_reason.begins_with("Needs a wall")) and placement_blocked(id, aim_cell, aim_side):
 		aim_reason = "Something's in the way"
 	_show_ghost(id)
-	if dragging:
+	if dragging or (slab > 1 and id == "foundation"):
 		_show_run()  # F3
+	if _holding and remove_keys().size() > 1:  # what a slab's worth of right-click will take
+		var keys := remove_keys()
+		_draw_run(keys.map(func(k: String) -> Vector2i: return sim.build.pieces[k]["cell"]), 0, func(_c: Vector2i) -> bool: return false)
+
+
+## Which floor what the ray hit is on: a built piece's own, or the one under it for a ceiling seen from below.
+func _hit_level(collider: Object, point: Vector3, normal: Vector3) -> int:
+	if collider != null and collider.has_meta("piece_key") and sim.build.pieces.has(collider.get_meta("piece_key")):
+		var level := BuildGrid.level_of(sim.build.pieces[collider.get_meta("piece_key")]["cell"])
+		return maxi(0, level - 1) if normal.y < -0.7 else level
+	return BuildGrid.level_at(point.y)
+
+
+## The floor you're standing on, from your eyes.
+func _my_level() -> int:
+	return clampi(floori((camera.global_position.y - 0.7) / BuildGrid.STOREY), 0, BuildGrid.MAX_LEVEL)
+
+
+## Upper floors: the square a foundation goes on when you look up (the ceiling over you) or, upstairs, down (the floor
+## you're on), or null to aim at the ground as always. Where you look snaps to the nearest square round it that would
+## hold, over a floor sooner than out in the open. With none, over a room, it's the square itself, to say why not.
+func _floor_aim(from: Vector3, forward: Vector3, hit: Dictionary) -> Variant:
+	var level := _my_level()
+	var plane := level * BuildGrid.STOREY + sim.build.foundation_top()
+	if forward.y > 0.05:
+		level += 1
+		plane += BuildGrid.STOREY - BuildGrid.SLAB
+	elif level == 0 or forward.y > -0.01:
+		return null
+	if level > BuildGrid.MAX_LEVEL:
+		return null
+	var seen := from.distance_to(hit["position"]) if not hit.is_empty() else REACH
+	var t := (plane - from.y) / forward.y
+	var at := from + forward * t
+	if t > seen + 0.3:
+		if hit.is_empty() or forward.y < 0.0 or not hit["collider"].has_meta("piece_key"):
+			return null
+		at = hit["position"] + hit["normal"] * 0.3  # a wall, looking up: the ceiling that goes on it, on your side
+	var here := BuildGrid.on_level(BuildGrid.world_to_cell(at), level)
+	var stock := _stock()
+	var best: Variant = null
+	var best_d := INF
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var c := here + Vector2i(dx, dz)
+			if sim.build.has_floor(c):
+				continue
+			var mid := BuildGrid.cell_mid(c)
+			var d := Vector2(mid.x - at.x, mid.z - at.z).length() - (1.0 if sim.build.has_floor(c - BuildGrid.UPSTAIRS) else 0.0)
+			if d < best_d and sim.build.can_place("foundation", c, 0, stock) in ["", "Not enough materials"]:
+				best_d = d
+				best = c
+	if best == null and (sim.build.has_floor(here) or sim.build.has_floor(here - BuildGrid.UPSTAIRS)):
+		return here
+	return best
 
 
 ## P6 (playtest: a door taken out of a house wouldn't go back): a wall, door or window goes on the far edge of
 ## the cell you aim at, so looking through an empty doorway aimed past it, at a wall inside ("Already built").
 ## Looking through a gap in a wall line (walls on both sides of it, low enough to walk through) with one of
 ## those picked aims at the gap instead. Returns [cell, side], or [] to keep the usual aim.
-func gap_on_ray(id: String, from: Vector3, to: Vector3) -> Array:
+func gap_on_ray(id: String, from: Vector3, to: Vector3, level: int = 0) -> Array:
 	if not sim.build.is_edge(id) or sim.build.kind_of(id) in BuildGrid.GROUND_EDGES:
 		return []
 	var top: float = (sim.data.buildables[id]["size"] as Vector3).y
 	var steps := ceili(from.distance_to(to) / 0.1)
-	var last := BuildGrid.world_to_cell(from)
+	var floor_y := level * BuildGrid.STOREY
+	var last := BuildGrid.on_level(BuildGrid.world_to_cell(from), level)
 	for i in range(1, steps + 1):
 		var p := from.lerp(to, float(i) / steps)
-		var c := BuildGrid.world_to_cell(p)
+		var c := BuildGrid.on_level(BuildGrid.world_to_cell(p), level)
 		if c == last:
 			continue
 		var d := c - last
-		if absi(d.x) + absi(d.y) == 1 and p.y > 0.0 and p.y < top:
+		if absi(d.x) + absi(d.y) == 1 and p.y > floor_y and p.y < floor_y + top:
 			var side: int = BuildGrid.Side.EAST if d.x > 0 else BuildGrid.Side.WEST if d.x < 0 					else BuildGrid.Side.SOUTH if d.y > 0 else BuildGrid.Side.NORTH
 			if is_wall_gap(last, side):
 				return [last, side]
@@ -449,25 +692,23 @@ func is_wall_gap(cell: Vector2i, side: int) -> bool:
 
 ## True if a town building, car, the player, a zombie or anything else on the WORLD layer overlaps the piece.
 func placement_blocked(id: String, cell: Vector2i, side: int) -> bool:
-	var size: Vector3 = sim.data.buildables[id]["size"]
-	var box := BoxShape3D.new()
-	box.size = (size - CLEARANCE * 2.0).max(Vector3.ONE * 0.01)
+	var size := sim.build.size_of(id, cell)
 	var params := PhysicsShapeQueryParameters3D.new()
-	params.shape = box
+	params.shape = BuildView.shape_for(sim.data.buildables[id], (size - CLEARANCE * 2.0).max(Vector3.ONE * 0.01))
 	params.collision_mask = Layers.WORLD | Layers.ZOMBIE
+	if BuildGrid.level_of(cell) > 0:
+		params.collision_mask |= Layers.CEILING  # a house's roof
 	params.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(sim.build.yaw_for(id, cell, side))),
 			sim.build.center_for(id, cell, side))
 	return not get_world_3d().direct_space_state.intersect_shape(params, 1).is_empty()
 
 
 func _show_ghost(id: String) -> void:
-	var box := BoxMesh.new()
-	box.size = sim.data.buildables[id]["size"] + Vector3.ONE * 0.02
-	_ghost.mesh = box
+	var size := sim.build.size_of(id, aim_cell)
+	_ghost.mesh = _ghost_mesh(id, size + Vector3.ONE * 0.02)
 	_ghost.global_position = sim.build.center_for(id, aim_cell, aim_side)
 	_ghost.rotation_degrees = Vector3(0, sim.build.yaw_for(id, aim_cell, aim_side), 0)
 	_ghost_mat.albedo_color = Color(0.3, 1.0, 0.4, 0.4) if aim_reason == "" else Color(1.0, 0.25, 0.2, 0.4)
-	var size: Vector3 = sim.data.buildables[id]["size"]
 	_ghost_nose.visible = sim.build.is_object(id)
 	_ghost_nose.position = Vector3(0, size.y / 2.0, -size.z / 2.0)
 	_show_ghost_ports(id, size)
@@ -479,9 +720,9 @@ func _show_ghost(id: String) -> void:
 ## (Factory.snap_belt_facing) and sets `snapped`; anything else keeps `side`.
 func snap_side(id: String, cell: Vector2i, side: int) -> int:
 	snapped = false
-	if id != "belt" or _manual_turn:
+	if not id in ["belt", "belt_lift", "belt_slope"] or _manual_turn:
 		return side
-	var snap := sim.factory.snap_belt_facing(cell)
+	var snap := sim.factory.snap_belt_facing(cell, id)
 	if snap < 0:
 		return side
 	snapped = true
@@ -508,6 +749,14 @@ func port_text() -> String:
 		var link := sim.belt_target(aim_cell, aim_side)
 		var mark := "✓ " if link["ok"] else ("X " if link["bad"] else "")
 		return "This belt %s%s%s" % [mark, sim.belt_link_words(link), "  (snapped; R turns it yourself)" if snapped else ""]
+	if id == "foundation":
+		return "R: size (%d m)  ·  look up at a wall's top: ceiling" % (slab * 2)
+	if id == "ramp":
+		return "Rises away from you, one floor up  ·  R turns it"
+	if id == "belt_slope":
+		return "Rises away from you, one floor up  ·  carries up or down, from whichever end you feed  ·  R turns it"
+	if id == "belt_lift":
+		return "In at the bottom, out at the top, or the other way round  ·  R turns it"
 	if sim.build.kind_of(id) == "machine":
 		return "Takes items IN at the back (blue arrow), puts them OUT at the front (orange arrow). R turns it."
 	return ""
@@ -556,7 +805,11 @@ func status_text() -> String:
 		return "B: build menu"
 	var info: Dictionary = sim.data.buildables[piece()]
 	var lines := PackedStringArray()
-	lines.append("BUILD  %s  (%s)" % [info["name"], _cost_text(info["cost"])])
+	var cost: Dictionary = info["cost"].duplicate()
+	if piece() == "foundation":
+		for item: String in cost:
+			cost[item] *= slab * slab
+	lines.append("BUILD  %s  (%s)" % [info["name"], _cost_text(cost)])
 	var hint := "1-0 hotbar · wheel: next piece · B menu · R rotate · LMB build (drag: a row) · hold RMB: take down · Esc stop · uses crates within %dm" % int(sim.data.survival["storage_range"])
 	if aim_remove_key != "":
 		hint += "   [hold RMB to take down this %s]" % sim.data.buildables[sim.build.pieces[aim_remove_key]["id"]]["name"]

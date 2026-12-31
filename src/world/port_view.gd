@@ -15,14 +15,14 @@ extends Node3D
 const TICK_COLOR := Color(0.35, 0.95, 0.4)
 const CROSS_COLOR := Color(1.0, 0.25, 0.2)
 const SHOW_WITHIN := 45.0  # markers fade out past this, so a big base isn't a forest of labels
-const DECK_TOP := 0.065     # a belt model's rubber deck, above the belt's centre (tools/art/belt.py)
-const CHUTE_WIDTH := 0.8
-const RAIL := Color(0.15, 0.15, 0.16)
+const DECK_TOP := 0.12      # a belt model's band, above the belt's centre (tools/art/belts.py DECK)
+const CHUTE_WIDTH := 0.91   # between the middles of its rails
 const RUBBER := Color(0.06, 0.06, 0.07)
 const MOUTH := Color(0.02, 0.02, 0.02)
 static var _depths: Dictionary = {}  # machine id -> Vector2(front, back): its model's faces from its centre
 
 var sim: SimWorld
+var bands: Dictionary = {}  # belt cell -> the bands of its chutes (FactoryView rolls them with the belt)
 var _dirty := true
 
 
@@ -44,41 +44,125 @@ func rebuild() -> void:
 	for c: Node in get_children():
 		remove_child(c)
 		c.queue_free()
+	bands.clear()
 	var g := BuildGrid.GRID
-	for cell: Vector2i in sim.factory.machines:
-		var m: Factory.Machine = sim.factory.machines[cell]
+	var f := sim.factory
+	for cell: Vector2i in f.machines:
+		var m: Factory.Machine = f.machines[cell]
 		var key := "o:%d:%d" % [cell.x, cell.y]
 		if not sim.build.pieces.has(key):
 			continue
 		var floor_y := sim.build.piece_center(key).y - float(sim.data.buildables[m.id]["size"].y) / 2.0 + 0.04
-		var center := Vector3((cell.x + 0.5) * g, floor_y, (cell.y + 0.5) * g)
-		var flow := Vector3(Factory.DIRS[m.facing].x, 0, Factory.DIRS[m.facing].y)
+		var center := BuildGrid.cell_mid(cell)
+		center.y = floor_y
+		var flow := _flow(m.facing)
 		var depth := port_depths(m.id)
-		var deck := _deck_y(Factory.input_cell(m), floor_y)
 		var at_in := Factory.input_cell(m)
-		if sim.factory.belts.has(at_in) and sim.factory.belt_link(at_in)["kind"] == "machine":
-			add_child(chute(center - flow * (g / 2.0), center - flow * depth.y, deck, "IN"))  # the belt plugs in
-		elif not (sim.factory.machines.has(at_in) and Factory.output_cell(sim.factory.machines[at_in]) == cell):
+		var fed := f.hands_to(at_in, cell)
+		if fed and f.belt_on(at_in) != null:
+			_join(f.belt_on(at_in), center - flow * (g / 2.0), center - flow * depth.y, _deck_y(at_in), "IN")  # it plugs in
+		elif fed and f.routers.has(at_in):
+			add_child(chute(center - flow * (g - _reach(at_in, m.facing)), center - flow * depth.y, _deck_y(cell), "IN"))
+		elif not fed:
 			add_child(arrow(center - flow * (g / 2.0 + 0.15), flow, BuildView.INPUT_COLOR, "IN"))
 		var out := Factory.output_cell(m)
-		if sim.factory.belts.has(out) and out + Factory.DIRS[sim.factory.belts[out].facing] != cell:
-			add_child(chute(center + flow * depth.x, center + flow * (g / 2.0), _deck_y(out, floor_y), "OUT"))
-		elif sim.factory.machines.has(out) and Factory.input_cell(sim.factory.machines[out]) == cell:
-			var next_depth := port_depths(sim.factory.machines[out].id)  # straight into the next machine: a bridge
+		var belt := f.belt_on(out)
+		if belt != null and belt.takes_from(out, cell):
+			_join(belt, center + flow * depth.x, center + flow * (g / 2.0), _deck_y(out), "OUT")
+		elif f.routers.has(out):
+			add_child(chute(center + flow * depth.x, center + flow * (g - _reach(out, m.facing)), _deck_y(cell), "OUT"))
+		elif f.machines.has(out) and Factory.input_cell(f.machines[out]) == cell:
+			var next_depth := port_depths(f.machines[out].id)  # straight into the next machine: a bridge
 			add_child(chute(center + flow * depth.x, center + flow * (g - next_depth.y), floor_y + 0.45, "BRIDGE"))
 		else:
 			add_child(arrow(center + flow * (g / 2.0 + 0.15), flow, BuildView.OUTPUT_COLOR, "OUT"))
-		if sim.factory.belts.has(out) and out + Factory.DIRS[sim.factory.belts[out].facing] == cell:
+		if belt != null and f.hands_to(out, cell):
 			add_child(mark(center + flow * (g / 2.0) + Vector3(0, 0.9, 0), false))  # its output runs into a belt pointing back
-	for cell: Vector2i in sim.factory.belts:
+	for cell: Vector2i in f.belts:
+		var b: Factory.Belt = f.belts[cell]
+		_join_belt(b)
 		var link := sim.belt_target(cell)
 		if link["kind"] == "belt" or link["kind"] == "open":
 			continue
-		var b: Factory.Belt = sim.factory.belts[cell]
-		var key := "o:%d:%d" % [cell.x, cell.y]
-		var y := sim.build.piece_center(key).y if sim.build.pieces.has(key) else 0.1
-		var front := Vector3((cell.x + 0.5) * g, y, (cell.y + 0.5) * g) + Vector3(Factory.DIRS[b.facing].x, 0, Factory.DIRS[b.facing].y) * (g / 2.0)
-		add_child(mark(front + Vector3(0, 0.7, 0), bool(link["ok"])))
+		add_child(mark(_mid(b.end_cell()) + _flow(b.out_dir()) * (g / 2.0) + Vector3(0, 0.7, 0), bool(link["ok"])))
+
+
+## A belt fills its own square; what it hands to or takes from may not (a crate, a sorting box), and one that runs into
+## the side of another stops half a metre short of it. Short chutes close those gaps, so nothing rides on air.
+func _join_belt(b: Factory.Belt) -> void:
+	var half := BuildGrid.GRID / 2.0
+	var end := b.end_cell()
+	var gap := gap_after(sim, b)
+	if gap > 0.0 and not sim.factory.machines.has(b.out_cell()):  # machines' are drawn from the machine's side
+		var out := _flow(b.out_dir())
+		_join(b, _mid(end) + out * half, _mid(end) + out * (half + gap), _deck_y(end), "END")
+	for at: Vector2i in ([b.cell, b.top] if b.climbs() else [b.cell]):
+		for d in 4:
+			var from: Vector2i = at + Factory.DIRS[d]
+			if not sim.factory.hands_to(from, at) or not b.takes_from(at, from):
+				continue
+			var before := gap_before(sim, b, d) if sim.factory.routers.has(from) else 0.0
+			var side: bool = not b.climbs() and d != (b.facing + 2) % 4 and sim.factory.bend(at) != d
+			var inside := half - SIDE_JOIN if side else 0.0
+			if before + inside > 0.0:
+				_join(b, _mid(at) + _flow(d) * (half + before), _mid(at) + _flow(d) * (half - inside), _deck_y(at), "JOIN")
+
+
+const SIDE_JOIN := 0.47  # where a belt's side rail is, from its middle
+
+
+func _join(b: Factory.Belt, from: Vector3, to: Vector3, deck: float, label: String) -> void:
+	var made := chute(from, to, deck, label)
+	add_child(made)
+	if not bands.has(b.cell):
+		bands[b.cell] = []
+	bands[b.cell].append(made.get_node("Band"))
+
+
+static func _flow(side: int) -> Vector3:
+	return Vector3(Factory.DIRS[side].x, 0, Factory.DIRS[side].y)
+
+
+func _mid(cell: Vector2i) -> Vector3:
+	return sim.build.center_for("belt", cell, 0)
+
+
+## How far past its own square `b` hands its items over: to the face of the machine, crate, turret or box it feeds.
+static func gap_after(p_sim: SimWorld, b: Factory.Belt) -> float:
+	return _gap(p_sim, b.end_cell(), b.out_dir(), true)
+
+
+## And how far back from its square it takes them, on the side `from`.
+static func gap_before(p_sim: SimWorld, b: Factory.Belt, from: int) -> float:
+	return _gap(p_sim, b.top if b.climbs() and b.down else b.cell, from, false)
+
+
+static func _gap(p_sim: SimWorld, at: Vector2i, side: int, giving: bool) -> float:
+	var there: Vector2i = at + Factory.DIRS[side]
+	var half := BuildGrid.GRID / 2.0
+	var m: Factory.Machine = p_sim.factory.machines.get(there)
+	if m != null:
+		if (Factory.input_cell(m) if giving else Factory.output_cell(m)) != at:
+			return 0.0
+		var depth := port_depths(m.id)
+		return half - (depth.y if giving else depth.x)
+	var key := "o:%d:%d" % [there.x, there.y]
+	if p_sim.factory.belt_on(there) != null or not p_sim.build.pieces.has(key):
+		return 0.0
+	if not p_sim.factory.routers.has(there) and not (giving and p_sim.belt_target(at, side)["ok"]):
+		return 0.0
+	return maxf(0.0, half - _reach_of(p_sim, there, side))
+
+
+## How far the thing on `cell` reaches from its middle toward (or away from) `side`.
+static func _reach_of(p_sim: SimWorld, cell: Vector2i, side: int) -> float:
+	var piece: Dictionary = p_sim.build.pieces["o:%d:%d" % [cell.x, cell.y]]
+	var size: Vector3 = p_sim.data.buildables[piece["id"]]["size"]
+	return (size.z if (side - int(piece["side"])) % 2 == 0 else size.x) / 2.0
+
+
+func _reach(cell: Vector2i, side: int) -> float:
+	return _reach_of(sim, cell, side)
 
 
 ## P4: how far a machine model's front (OUT) and back (IN) faces are from its centre: Vector2(front, back), measured
@@ -106,16 +190,13 @@ static func port_depths(id: String) -> Vector2:
 	return out
 
 
-## The belt deck's height on `cell` (a belt there, or the machine's floor if none).
-func _deck_y(cell: Vector2i, floor_y: float) -> float:
-	var key := "o:%d:%d" % [cell.x, cell.y]
-	if sim.build.pieces.has(key) and sim.factory.belts.has(cell):
-		return sim.build.piece_center(key).y + DECK_TOP
-	return floor_y + 0.15
+## The height of a belt's band on `cell`, whether there's one there or not.
+func _deck_y(cell: Vector2i) -> float:
+	return _mid(cell).y + DECK_TOP
 
 
-## P4: a short run of belt deck from `from` to `to` (world points at ground height; it sits with its top at `deck`),
-## with side rails, and a dark opening where it meets a machine's face: the belt plugged into the port.
+## P4: a short run of belt from `from` to `to` (world points at any height; its band is at `deck`), with side rails, and
+## at a machine a dark opening where it meets the machine's face: the belt plugged into the port.
 static func chute(from: Vector3, to: Vector3, deck: float, label: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Chute_" + label
@@ -123,9 +204,16 @@ static func chute(from: Vector3, to: Vector3, deck: float, label: String) -> Nod
 	var length := maxf(span.length(), 0.05)
 	root.position = Vector3((from.x + to.x) / 2.0, deck, (from.z + to.z) / 2.0)
 	root.rotation.y = atan2(-span.x, -span.z) if span.length() > 0.001 else 0.0
-	_part(root, Vector3(CHUTE_WIDTH - 0.02, 0.04, length + 0.04), Vector3(0, -0.02, 0), RUBBER)  # the deck
+	var band := MeshInstance3D.new()
+	band.name = "Band"
+	band.mesh = BeltLook.band_mesh(CHUTE_WIDTH - 0.09, length + 0.02)
+	root.add_child(band)
+	_part(root, Vector3(CHUTE_WIDTH - 0.1, 0.14, length), Vector3(0, -0.08, 0), RUBBER)  # the belt coming back under it
 	for x: float in [-CHUTE_WIDTH / 2.0, CHUTE_WIDTH / 2.0]:
-		_part(root, Vector3(0.07, 0.1, length + 0.04), Vector3(x, 0.01, 0), RAIL)  # rails
+		_part(root, Vector3(0.078, 0.17, length), Vector3(x, -0.045, 0), MachineLook.STEEL).material_override = \
+				MachineLook.paint("Painted Green-Grey Steel", MachineLook.STEEL)  # rails
+		_part(root, Vector3(0.05, 0.012, length), Vector3(x, 0.044, 0), MachineLook.LIP).material_override = \
+				MachineLook.paint("Scuffed Steel", MachineLook.LIP, 0.5)
 	if label == "IN":  # a port frame on the machine's back face (the far end, -Z), the machine seen through it
 		_frame(root, -length / 2.0)
 	elif label == "OUT":  # on its front face (the near end, +Z)

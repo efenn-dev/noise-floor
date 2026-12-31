@@ -120,6 +120,63 @@ func test_thin_cover_stops_every_weapon_including_all_pellets() -> void:
 		await _stop()
 
 
+func test_slab_stops_both_directions_and_the_opening_stays_clear() -> void:
+	await tree.process_frame
+	_start("crossbow")
+	var upper := BuildGrid.on_level(Vector2i.ZERO, 1)
+	var side := BuildGrid.Side.NORTH
+	var kit := Inventory.new()
+	kit.give_all({"plank": 200, "nails": 200, "metal_plate": 200, "scrap_metal": 200})
+	eq(sim.build.place("foundation", Vector2i.ZERO, side, kit), "", "ground")
+	eq(sim.build.place("wall", Vector2i.ZERO, side, kit), "", "support")
+	eq(sim.build.place("foundation", upper, side, kit), "", "upper slab")
+	var walls := BuildView.new()
+	rig.add_child(walls)
+	walls.setup(sim.build)
+	await tree.physics_frame
+	await tree.physics_frame
+	var bottom := BuildGrid.cell_mid(Vector2i.ZERO, 1.4)
+	var top := BuildGrid.cell_mid(upper, 1.6)
+	var slab := sim.build.key_for("foundation", upper)
+	eq(shooter._trace_cover(bottom, top).get("piece"), slab, "the ceiling stops a shot from below")
+	eq(shooter._trace_cover(top, bottom).get("piece"), slab, "the floor stops a shot from above")
+	var gap := Vector3.BACK * BuildGrid.GRID
+	check(shooter._trace_cover(top + gap, bottom + gap).is_empty(), "open landing has no invisible blocker")
+	eye.position = top
+	eye.look_at(bottom, Vector3.RIGHT)
+	sim.player_pos = BuildGrid.cell_mid(upper)
+	shooter.fire()
+	if not sim.flight.flying.is_empty():
+		sim.flight.flying[0].stats.bolt_survival = 1.0
+	sim.step()
+	eq(sim.projectile_pickups.size(), 1, "stopped bolt recovered")
+	for pos: Vector3 in sim.projectile_pickups.values():
+		eq(BuildGrid.cell_at(pos), upper, "pickup stays on the correct floor")
+		check(pos.y > BuildGrid.STOREY, "bolt rests on top of the slab")
+	var rifle := sim.gear.make("hunting_rifle", "civilian", "white")
+	sim.gear.pieces.append(rifle)
+	var landing := BuildGrid.cell_mid(upper, sim.build.foundation_top())
+	eq(sim.place_gear(rifle.uid, landing, 0.0), "", "place the new rifle upstairs")
+	var bags := BagView.new()
+	rig.add_child(bags)
+	bags.setup(sim)
+	bags._process(0.0)
+	if not sim.bags.is_empty():
+		var id: int = sim.bags[0].id
+		var on_top: StaticBody3D = bags._bodies[id]
+		eq(on_top.position, landing, "rifle and hitbox start on the upper slab")
+		near(BagView.bounds(on_top.get_node("Look")).position.y, 0.0, "stock rests on the surface", 0.002)
+		sim.build.destroy(slab)
+		bags._process(0.0)
+		var below: StaticBody3D = bags._bodies[id]
+		near(below.position.y, sim.build.foundation_top(), "rifle falls onto the ground floor")
+		for key: String in sim.projectile_pickups:
+			var resting: Vector3 = sim.projectile_pickups[key]
+			near(resting.y, sim.build.foundation_top() + 0.08, "bolt falls with the rifle")
+			eq(sim.loot.containers[key].pos, resting, "looting follows the bolt")
+	await _stop()
+
+
 func test_broken_glass_has_a_real_opening_and_a_solid_sill() -> void:
 	_start("hunting_rifle")
 	var key := "w:0:0:n"

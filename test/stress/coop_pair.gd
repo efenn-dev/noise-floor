@@ -253,11 +253,21 @@ func _bench_and_fire(g: GuestWorld, r: int) -> bool:
 	await _wait(1.0)
 	main.player.camera.look_at(center + Vector3.UP * 0.1)
 	var before := g.seq
-	var last := g.last_impact
+	# The host's serial keeps increasing when this guest leaves and comes back.
+	# Count actual callbacks, including the following refreshes, instead of serials.
+	var impacts: Array[Dictionary] = []
+	var record := func(event: Dictionary) -> void: impacts.append(event)
+	g.flight.landed.connect(record)
+	var quiet := g.last_impact == 0  # this new guest has seen no previous hits
 	var fired: int = main.shooter.fire()
-	var ok := fired == -1 and g.seq == before + 1 and g.flight.flying.is_empty()
-	ok = await _until(func() -> bool: return g.last_impact == last + 1 and _serviced(g, r, gun), 6.0) and ok
-	print("PAIR joiner: repaired rifle and one confirmed glass impact: %s, actions %d, impacts %d" % [ok, g.seq - before, g.last_impact - last])
+	var ok := quiet and fired == -1 and g.seq == before + 1 and g.flight.flying.is_empty()
+	ok = await _until(func() -> bool: return not impacts.is_empty() and _serviced(g, r, gun), 6.0) and ok
+	await _wait(0.35)
+	g.flight.landed.disconnect(record)
+	ok = ok and impacts.size() == 1 and impacts[0].owner == g.local and impacts[0].base == "hunting_rifle" \
+			and impacts[0].fx == "glass" and impacts[0].serial == g.last_impact
+	print("PAIR joiner: repaired rifle and one confirmed glass impact: %s, actions %d, impacts %d, serial %d" % [
+			ok, g.seq - before, impacts.size(), g.last_impact])
 	g.draw_weapon("weapon")
 	await _until(func() -> bool: return g.acked >= g.seq, 5.0)
 	return ok

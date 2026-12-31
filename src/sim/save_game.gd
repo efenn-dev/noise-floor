@@ -130,7 +130,7 @@ static func to_dict(sim: SimWorld) -> Dictionary:
 				"recipe": m.recipe_id})
 	var belts := []
 	for cell: Vector2i in sim.factory.belts:
-		belts.append({"cell": _v2(cell), "items": sim.factory.belts[cell].items})
+		belts.append({"cell": _v2(cell), "items": sim.factory.belts[cell].items, "down": sim.factory.belts[cell].down})
 	var routers := []  # F3: what splitters and mergers hold (no version bump: an older save just has none)
 	for cell: Vector2i in sim.factory.routers:
 		var r: Factory.Router = sim.factory.routers[cell]
@@ -383,8 +383,12 @@ static func apply(sim: SimWorld, d: Dictionary) -> String:
 		var belt: Factory.Belt = sim.factory.belts.get(_to_v2(bd["cell"]))
 		if belt != null:
 			belt.items = []
+			belt.down = bool(bd.get("down", false))  # belt lifts
 			for e: Dictionary in bd["items"]:
-				belt.items.append({"item": e["item"], "pos": float(e["pos"]), "prev": float(e["prev"])})
+				var entry := {"item": e["item"], "pos": float(e["pos"]), "prev": float(e["prev"])}
+				if e.has("from"):
+					entry["from"] = int(e["from"])
+				belt.items.append(entry)
 	var made: Dictionary = d.get("made", {})  # F6: none before (counting starts on load)
 	sim.factory.made = _count_dict(made.get("total", {}))
 	sim.made_mark = _count_dict(made.get("mark", {}))
