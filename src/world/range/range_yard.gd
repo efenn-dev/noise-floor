@@ -122,7 +122,7 @@ func _mesh(parent: Node3D, at: Vector3, size: Vector3, mat: Material) -> MeshIns
 	return m
 
 
-func block(at: Vector3, size: Vector3, surface: String, texture: String) -> StaticBody3D:
+func block(at: Vector3, size: Vector3, surface: String, texture: String, model: PackedScene = null) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.position = at
 	body.set_meta("shot_surface", surface)
@@ -131,7 +131,11 @@ func block(at: Vector3, size: Vector3, surface: String, texture: String) -> Stat
 	box.size = size
 	cs.shape = box
 	body.add_child(cs)
-	_mesh(body, Vector3.ZERO, size, Surfaces.material(texture, 2.6))
+	if model == null:
+		_mesh(body, Vector3.ZERO, size, Surfaces.material(texture, 2.6))
+	else:
+		body.add_child(model.instantiate())
+		body.set_meta("skip_marks", true)  # the silhouette can sit inside this box
 	add_child(body)
 	return body
 

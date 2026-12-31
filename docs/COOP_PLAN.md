@@ -1,6 +1,8 @@
 # Co-op plan: The kid plays with Emmitt
 
-**Private build update, 31 December 2026.** Phase C now includes the factory panels. In the [linked trial](FOUNDRY_ROADMAP.md), `fire_round` sends origin, direction, weapon ID, aim and a trigger number. The host checks the weapon, runs the flight and sends numbered impact effects at refresh time. Guest hit reports for bullets, pellets and bolts are retired. Use the same trial on both PCs. The discovery and join tag is `noise-floor-flight-1`. Old saves need no new fields. The original plan follows.
+**Private build update, 31 December 2026.** Phase C now includes the factory panels. In the [linked trial](FOUNDRY_ROADMAP.md), `fire_round` sends origin, direction, weapon ID, aim and a trigger number. The host checks the weapon, runs the flight and sends numbered impact effects at refresh time. Guest hit reports for bullets, pellets and bolts are retired.
+
+Ballistics III uses the discovery and join tag `noise-floor-flight-2`. Both players need this build. Only the host resolves cover, creates impact noise and drives the horde. A numbered pass near a teammate is played locally by that listener. Bone, direction and material cues on impact are transient. Surviving ammunition uses the existing recovery path. There are no new save fields. The Diversion practice scene is solo. The original plan follows.
 
 *Written 2026-10-19 by Claude Fable 5.1 at Emmitt's request ("my son really wants to play with me so could you start planning for that"). This is a plan, not a build. It says what two-player means for this game, the one design I recommend, the order of work, and the three decisions Emmitt owns.*
 

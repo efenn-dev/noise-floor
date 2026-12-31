@@ -236,7 +236,8 @@ Each milestone is one cloud session or branch, sized to finish. Check the box wh
 - [x] First Light II, the workbench and host-resolved handheld flight in the private linked trial.
 - [x] Two-story factory walkthrough with a prebuilt ramp, press, lift, scoped rifle and a practice pane.
 - [ ] Two-PC feedback on shot timing, moving targets, workbench costs and simultaneous changes to the floor supporting a machine.
-- [ ] Ballistics III and Reclamation. Tie impact sounds to horde movement and restored power to new routes.
+- [x] [Ballistics III and Diversion](FOUNDRY_ROADMAP.md) in the private build. Test a quiet shot into steel to clear a path through a group. Player feedback and matching two-PC playtest pending.
+- [ ] Reclamation. Tie restored power and machine noise to new routes.
 
 ## Open questions (decide when we get there)
 - Map: hand-built town vs. procedurally generated blocks? (Hand-built greybox until M6.)

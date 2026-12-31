@@ -253,12 +253,12 @@ func _model(item: String) -> Node3D:
 	return node
 
 
-func _bolt_model() -> Node3D:
+static func _bolt_model() -> Node3D:
 	var root := Node3D.new()
 	var shaft := MeshInstance3D.new()
 	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = 0.006
-	cylinder.bottom_radius = 0.006
+	cylinder.top_radius = 0.009
+	cylinder.bottom_radius = 0.009
 	cylinder.height = 0.55
 	shaft.mesh = cylinder
 	shaft.rotation_degrees.x = 90.0
@@ -267,4 +267,10 @@ func _bolt_model() -> Node3D:
 	material.roughness = 0.85
 	shaft.material_override = material
 	root.add_child(shaft)
+	# The fletching makes the tail readable against work clothes and gravel.
+	var vanes := TownMesh.new()
+	for i in 3:
+		var basis := Basis(Vector3.BACK, i * TAU / 3.0)
+		vanes.box(basis * Vector3(0, 0.017, 0.19), Vector3(0.004, 0.027, 0.088), Color("e0a13f"), basis)
+	vanes.finish(root, "Fletching", TownMesh.paint())
 	return root

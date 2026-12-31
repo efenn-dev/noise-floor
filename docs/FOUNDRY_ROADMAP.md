@@ -4,9 +4,20 @@
 
 The first playtest asks whether a miss makes sense. The next asks whether the player can use that miss to solve a problem. Later, a change the players make on one trip should give them a new choice on the way home.
 
-## Now playing | Foundry Range
+## Now playing | Diversion
 
-Use **Play Linked Range.cmd** for the latest weapons or **Play Shooting Range.cmd** for the earlier comparison. Each has its own profile. The range never starts a campaign, writes a save slot or connects to a host. Use **Play Linked Trial.cmd** to test the same flight and cover rules in a normal world. Both players need this same trial revision for co-op.
+Run **Try the Diversion.cmd** or open `res://scenes/diversion.tscn` in the private build. Six shamblers have their backs to you. Get through EXIT 02 unseen, with all six alive and out of the painted lane. The drill uses real hearing, line of sight and movement. It starts no campaign, deals no damage to the player and has no save slot.
+
+1. Begin with the crossbow. Shoot the diamond on **STEEL** to the left. Listen for the bolt landing after the launch. Watch where the group turns.
+2. When the gate light turns green, walk down the middle. The light counts bodies, so someone looking back can still catch you. Sprinting can also give you away.
+3. Press **T** and try **TIMBER** on the right from the same spot. Reset again, press **2** and fire the rifle at the steel. Compare which end of the shot gets their attention.
+4. Try the glass on the right or repeat after dark with **N**. Get closer to compare the sparks, splinters, dust and shards. The wood is easier to hear at night.
+
+Idle or searching zombies follow the strongest sound they can hear. A shot cannot turn a chase off. Walls, distance and existing factory noise matter. New marks on fixed surfaces fade after 12 seconds with a limit of 48. Surviving bolts show on the struck bone, up to four per body. The existing corpse loot count is independent of that display limit. The marks and attachments are temporary.
+
+## Foundry Range
+
+Use **Play Ballistics III Range.cmd** for repeatable target practice. **Play Ballistics III.cmd** opens the normal game with the new behavior and a separate profile. Both players need this same trial revision for co-op. **Play Linked Trial.cmd** and **Play Linked Range.cmd** remain on the previous revision.
 
 | Control | Action |
 | --- | --- |
@@ -38,7 +49,7 @@ Targets stay up for repeated shots. The number beside each impact is the simulat
 | Co-op C · private | The host handles the guest's panel actions and dismantling. Factory counts and fitted parts are shared. | Compare nail and machine counts, attachments and loose contents after taking the last item together, reloading and rejoining. Repeat on both PCs. |
 | Weapons and workbench · private | New finishes, a sling, fitted clothing and a bench with repair and crafting controls. | Inspect the sling, aim through the scope and test a repair from each side. Keep the original rifle and scope. Charge for the kit once. |
 | Linked shots · private | A guest sends one trigger pull. The host checks the held gun and runs every flight. Only the shooter receives hit confirmation and credit. | Test cover, glass, damage, ammo, XP and pickups after swaps, reloads and rejoining. Compare moving targets and perceived delay on two PCs. |
-| Ballistics III · proposed | Metal rings, timber splinters, concrete dust and glass shards. Add short-lived marks, visible embedded bolts, incoming sounds and directional reactions. A struck arm interrupts a grab, a hit knee sells the existing limp. | A quiet bolt into a shutter draws a group away from a friend. Verify distinct launch and impact sounds, wall damping, a cap on marks and the blood setting. |
+| Ballistics III · private | Divert a group with an impact. Compare steel, wood, masonry, soft ground and breakable glass. Shots give directional reactions, visible bolts, short-lived marks and a passing sound for a nearby teammate. An arm hit interrupts a swing and a leg hit shows the limp. | Try the solo crossing. In a matching two-PC world, draw zombies away from a friend. Check impact volume, cover, a near miss, marks and the blood setting. |
 | Reclamation · proposed | Restore power block by block. Light the diner, open a freight lane with the foundry crane, then run the line quietly or defend the humming substation. | The new route survives saving, loading and joining. The crew can solve the noise problem with belts, mufflers or a diversion. |
 
 ### The upstairs firing line
@@ -52,6 +63,7 @@ The same floors, machines, sloped belts and hit detection are in the linked game
 1. Start the same build on two PCs. Host a fresh world and join it. At a workbench, have the guest craft a repair kit with three scrap metal and six nails. Repair a damaged scoped rifle. Check the sight, magazine, condition and material counts.
 2. Have the guest shoot a pane once. Both players should see it break. Check the sill separately. Swap who fires, then shoot at a runner behind cover. Listen for a single trigger sound and check which player gets the hit cue.
 3. Try the crossbow at 25 m. Switch weapons before the bolt arrives. If the bolt survives a wall strike, collect it and have the other player try too. Compare the counts, reload the host save and reconnect. Old impacts should stay silent.
+4. Pass a shot beside your teammate toward a corrugated building or truck. The teammate should hear the passing round once, even for a shell. Put solid cover in the way and repeat. Both players should hear the same impact in the world. Swap roles and compare a quiet bolt against a rifle report while an idle group blocks a route.
 
 - **Town centre.** A barricaded shop has goods behind its counter, a noisy street entrance and a longer route through a back alley or roof. A repaired neon sign becomes a night landmark.
 - **Industrial district.** Follow the freight siding to a trapped load. Salvage a spare part, power the crane and choose when its warning bell sounds. A maintenance tunnel provides a second route.

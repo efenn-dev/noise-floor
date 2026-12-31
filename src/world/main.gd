@@ -1409,6 +1409,7 @@ func _update_gear_toast() -> void:
 
 func _build_ground() -> void:
 	var ground := StaticBody3D.new()
+	ground.set_meta("shot_surface", "Ground")
 	var mesh := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = GROUND_SIZE

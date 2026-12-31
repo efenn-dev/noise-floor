@@ -117,6 +117,13 @@ func test_host_cover_wins_and_eight_pellets_have_one_owner() -> void:
 	NetSync.apply_refresh(guest, sent, 1)
 	_refresh()
 	eq(arrivals.size(), 8, "same refresh and following refresh cannot repeat impacts")
+	host.step()  # queued world sounds become audible on the next tick
+	_refresh()
+	var clangs := guest.noise.recent.filter(func(s: Dictionary) -> bool: return s.kind == "strike_steel")
+	eq(clangs.size(), 1, "one host clang reaches the guest who fired")
+	if not clangs.is_empty():
+		eq(clangs.front().by, 1, "shot sound credited to the guest")
+		near(clangs.front().pos.z, -3.0, "the guest hears the host wall position")
 	near(target.hp, 1000.0, "no pellet passed through the host wall")
 	await _end()
 

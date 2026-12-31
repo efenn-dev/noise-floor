@@ -179,6 +179,7 @@ var last_message := ""
 var no_spread := false
 var last_hit_id := -1
 var _latest_group := -1
+var _scars: Array[MeshInstance3D] = []
 var _pellet_count := 0
 var _shell_killed := false
 ## --aim (screenshots) and tests: hold the scope zoom without a right click.
@@ -220,6 +221,9 @@ func setup(p_sim: SimWorld, p_camera: Camera3D, p_builder: BuildController, p_ex
 	exclude = p_exclude
 	sim.flight.cover = _trace_cover
 	sim.flight.landed.connect(_impact)
+	sim.flight.passed.connect(_near_miss)
+	sim.build.piece_removed.connect(_remove_marks)
+	sim.build.piece_changed.connect(_remove_marks)
 	base_fov = camera.fov
 	base_near = camera.near
 	for base: String in MODELS:
@@ -598,6 +602,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	for i in range(_scars.size() - 1, -1, -1):
+		var scar := _scars[i]
+		var left := float(scar.get_meta("time")) - delta
+		if left <= 0.0:
+			scar.queue_free()
+			_scars.remove_at(i)
+		else:
+			scar.set_meta("time", left)
+			if left < 1.5:
+				scar.transparency = 1.0 - left / 1.5
 	var base: String = sim.gear.gun().get("base", "")
 	var show := sim.guns.in_hand() and sim.ready_throw == "" and not builder.active and not sim.player.dead
 	var remaining := sim.guns.reloading
@@ -758,7 +772,8 @@ func _window_contact(body: StaticBody3D, start: Vector3, end: Vector3) -> Dictio
 		if point == null or a.distance_squared_to(point) >= nearest:
 			continue
 		nearest = a.distance_squared_to(point)
-		best = {"pos": body.to_global(point), "normal": (start - end).normalized(), "surface": "Frame"}
+		best = {"pos": body.to_global(point), "normal": (start - end).normalized(),
+				"surface": body.get_meta("shot_surface", "Frame"), "anchor": body.get_meta("piece_key")}
 		if glass.visible and i == boxes.size() - 1:
 			best["piece"] = body.get_meta("piece_key")
 	return best
@@ -787,10 +802,29 @@ func _trace_cover(start: Vector3, end: Vector3) -> Dictionary:
 			out["piece"] = body.get_meta("piece_key")
 		if body.has_meta("shot_surface"):
 			out["surface"] = body.get_meta("shot_surface")
+			out["mobile"] = body.has_meta("resource_node") or body.has_meta("container_id") or body.has_meta("skip_marks")
+		elif body.has_meta("tree") or body.has_meta("trees"):
+			out["surface"] = "Timber"
+			out["mobile"] = true  # can be felled
+		elif body.has_meta("car_id") or body.has_meta("street_kind"):
+			out["surface"] = "Timber" if body.get_meta("street_kind", "") == "fence" else "Steel"
+			out["mobile"] = body.has_meta("car_id")
 		if body.has_meta("plate"):
 			out["plate"] = body.get_meta("plate")
 		return out
 	return {}
+
+
+func _remove_marks(key := "", _removed := {}) -> void:
+	for i in range(_scars.size() - 1, -1, -1):
+		if key == "" or _scars[i].get_meta("key") == key:
+			_scars[i].queue_free()
+			_scars.remove_at(i)
+
+
+func _near_miss(listener: int, at: Vector3, bolt: bool) -> void:
+	if listener == sim.local:
+		SoundView.play_at(self, "bolt_pass" if bolt else "round_pass", at, -8.0)
 
 
 func _impact(event: Dictionary) -> void:
@@ -798,6 +832,10 @@ func _impact(event: Dictionary) -> void:
 	var head: bool = event["zone"] == "head"
 	var at: Vector3 = event["pos"]
 	var id := int(event["zombie"])
+	if event.fx in ["spark", "wood", "dust"] and not event.broke and not event.mobile and int(event.plate) < 0:
+		_scars.append(ImpactFx.scar(self, event))
+		if _scars.size() > ImpactFx.MAX_SCARS:
+			_scars.pop_front().queue_free()
 	if feel != null and event["fx"] != "":
 		feel.impact(at, event["normal"], event["fx"])
 		if mine and id >= 0:

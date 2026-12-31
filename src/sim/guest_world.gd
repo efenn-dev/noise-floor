@@ -35,6 +35,7 @@ const LIGHT := ["make_noise", "car_moved"]
 var send := Callable()  # (Dictionary) -> void: to the host; unset, this copy just plays by itself (tests)
 var seq := 0  # the number of my newest action
 var last_impact := 0  # ordered, reliable host results
+var last_flyby := 0
 var acked := 0  # the newest one the host has done
 var applying := false  # a refresh is being laid over this copy: what changes isn't my doing
 var held: Dictionary = {}  # news waiting for the host to catch up with me (NetSync.settle)

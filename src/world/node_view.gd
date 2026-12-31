@@ -15,6 +15,7 @@ const PROP_BOXES := {  # the models' boxes (tools/art/f1_models.py), for collide
 	"scrap_heap": Vector3(3.6, 1.7, 3.2), "well": Vector3(1.7, 1.5, 1.7),
 	"fuel_tanker": Vector3(8.4, 3.2, 2.8), "timber_stand": Vector3(3.4, 1.3, 2.2),
 }
+const PROP_SURFACES := {"scrap_heap": "Steel", "fuel_tanker": "Steel", "well": "Concrete", "timber_stand": "Timber"}
 ## Where the sign's foot stands inside its model's box: a corner the model leaves empty.
 const SIGN_AT := {
 	"scrap_heap": Vector3(1.55, 0, 1.35), "well": Vector3(0.78, 0, 0.78),
@@ -144,6 +145,7 @@ func _add_prop(n: Dictionary) -> void:
 	body.position = n["prop_pos"]
 	body.rotation.y = float(n["yaw"])
 	body.set_meta("resource_node", n["id"])
+	body.set_meta("shot_surface", PROP_SURFACES.get(model_id, "Cover"))
 	var path := "res://assets/models/%s.glb" % model_id
 	if ResourceLoader.exists(path):
 		var model := (load(path) as PackedScene).instantiate() as Node3D

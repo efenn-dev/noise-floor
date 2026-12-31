@@ -2459,16 +2459,21 @@ func piece_material(key: String) -> String:
 ## that), "hit" (it took the hit) or "broke" (glass shattered or the piece gave way). Loud: glass breaking can
 ## be heard a long way off.
 func player_hit_piece(key: String, damage: float, by: String) -> String:
+	return damage_piece_at(key, damage, by, build.piece_center(key) if build.pieces.has(key) else Vector3.ZERO)
+
+
+## A projectile hits the contact point. Its flight handles the tap on a surviving piece.
+func damage_piece_at(key: String, damage: float, by: String, at: Vector3, flight_sound := false) -> String:
 	var mat := piece_material(key)
 	if mat == "":
 		return ""
-	var at := build.piece_center(key)
 	var amount := maxi(1, roundi(damage * float(BREAK_FACTOR[mat].get(by, 1.0))))
 	if by != "bullet" and gear.wear_weapon(skills.bonus("wear_cut")) == "broke":
 		add_message("Your weapon broke! Find another weapon", 7.0)
 		noise.emit(player_pos, noise_loudness("weapon_break"), "weapon_break")
 	if not build.damage(key, amount):
-		noise.emit_kind(at, "wood_hit")
+		if not flight_sound:
+			noise.emit_kind(at, "wood_hit")
 		return "hit"
 	noise.emit_kind(at, "glass_break" if mat == "glass" else "wood_break")
 	stats.note("broke a window" if mat == "glass" else "broke down a door")

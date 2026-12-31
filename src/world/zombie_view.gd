@@ -11,7 +11,14 @@ func setup(p_sim: SimWorld, p_player: Node3D) -> void:
 	sim = p_sim
 	player = p_player
 	sim.flight.actors = _trace_shot
+	sim.flight.landed.connect(_on_impact)
 	sync()
+
+
+func _on_impact(event: Dictionary) -> void:
+	var body := body_for(int(event["zombie"]))
+	if body != null:
+		body.react_to_round(event)
 
 
 ## Use the fitted boxes even where the physics areas sleep. Only bodies near a live segment
@@ -40,6 +47,7 @@ func _trace_shot(start: Vector3, finish: Vector3) -> Dictionary:
 			if dist <= nearest:
 				nearest = dist
 				best = {"pos": point, "normal": (start - finish).normalized(),
+						"bone": str(shape.get_parent().get_parent().name),
 						"zombie": id, "zone": shape.get_parent().get_meta("zone")}
 	return best
 

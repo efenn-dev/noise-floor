@@ -2,6 +2,16 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — Ballistics III · Diversion
+
+**Try the Diversion.cmd** starts a solo drill in the private copy. Get through the gate with six living shamblers out of the lane. Shoot the steel shutter with a crossbow, wait for the last one to move, then walk through. Press T and compare the same shot on timber, the pane or a rifle shot into steel. N switches to night. [Controls and two-player test](FOUNDRY_ROADMAP.md).
+
+The normal game uses the same material contacts. The host places the sound where the shot lands. Nearby zombies still weigh it against the launch, other sounds and their sight of a player. A shell can make eight marks but rings the same surface once. Glass breaking uses the existing shatter. A shot passing close to a teammate gives the listener a short crack or a bolt hiss.
+
+Sparks, splinters, masonry dust, ground grit and glass shards start at contact. Surface marks expire after 12 seconds. A surviving bolt follows the bone that was hit. A struck arm can delay a swing for 0.65 seconds, and a leg hit visibly dips before the existing limp. Blood-off still substitutes dust.
+
+Practice uses real movement and hearing with no player damage. Marks, reactions and bolt decorations are temporary. Normal recovery and save formats are unchanged. Both players need the same build for co-op. The next checks are in-person timing, the sound mix and a diversion across two PCs. The railway remains on its own branch.
+
 ## 2026-12-31 — Two-story factory playtest
 
 Claude's upper floors, sloped belts and machine models at 3260773 now share the private build with the workshop and linked shooting. Walls keep their previous shortcut. The machine panel and dismantle receipt still show loose contents. Taking a slab down moves a dropped weapon, a surviving bolt and their interaction points to the surface below. Two turrets directly above one another keep their own ammunition.

@@ -163,6 +163,12 @@ func eye_height() -> float:
 	return float(stats.get("eye_height", EYE_HEIGHT))
 
 
+## Interrupt a swing without shortening an existing wait or changing the target.
+func interrupt_attack(seconds: float) -> void:
+	if state == State.ATTACK:
+		_cooldown = maxf(_cooldown, seconds)
+
+
 ## How fast the body should walk right now (m/s). 0 = stand still.
 func move_speed() -> float:
 	if screaming > 0.0 or pinned > 0.0 or stunned > 0.0 or groaning > 0.0:

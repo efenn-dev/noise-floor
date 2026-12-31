@@ -42,6 +42,7 @@ var _supplies_sent := -1
 var acks: Dictionary = {}  # slot -> the number of the last action done for that joiner
 var _impacts: Array[Dictionary] = []
 var _impact_id := 0
+var _flybys: Array[Dictionary] = []
 var _mine: Dictionary = {}  # slot -> {"bag", "skill"}: what that joiner was last sent of their own things
 var _boxes: Dictionary = {}  # container id -> what was last sent of it
 var _crates: Dictionary = {}  # storage piece key -> what was last sent of it
@@ -67,6 +68,16 @@ func _init(p_sim: SimWorld) -> void:
 	_supplies_sent = sim.supplies.changes
 	sim.container_searched.connect(_container_searched)
 	sim.flight.landed.connect(_impact)
+	sim.flight.passed.connect(_flyby)
+
+
+func _flyby(listener: int, at: Vector3, bolt: bool) -> void:
+	if listener == sim.local:
+		return
+	_impact_id += 1
+	_flybys.append({"serial": _impact_id, "ear": listener, "at": at, "bolt": bolt})
+	if _flybys.size() > 32:
+		_flybys.pop_front()
 
 
 func _impact(event: Dictionary) -> void:
@@ -158,6 +169,9 @@ func refresh(dt: float) -> Dictionary:
 		if shot.base == "crossbow":
 			d["projectiles"].append({"id": shot.id, "pos": shot.pos, "velocity": shot.velocity,
 					"gravity": shot.stats.projectile_gravity})
+	if not _flybys.is_empty():
+		d["flybys"] = _flybys
+		_flybys = []
 	if not _impacts.is_empty():
 		d["impacts"] = _impacts
 		_impacts = []
@@ -649,6 +663,10 @@ static func _lay(p_sim: SimWorld, d: Dictionary, local: int, guest: GuestWorld) 
 		e["tick"] = p_sim.ticks
 		p_sim.projectile_events.append(e)
 	# These are transient effects on the reliable refresh, never damage commands.
+	for flyby: Dictionary in d.get("flybys", []):
+		if int(flyby.ear) == local and int(flyby.serial) > guest.last_flyby:
+			guest.last_flyby = int(flyby.serial)
+			p_sim.flight.passed.emit(local, flyby.at, flyby.bolt)
 	for impact: Dictionary in d.get("impacts", []):
 		if int(impact.serial) > guest.last_impact:
 			guest.last_impact = int(impact.serial)

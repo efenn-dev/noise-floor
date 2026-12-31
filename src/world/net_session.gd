@@ -16,7 +16,7 @@ const STATE_HZ := 20.0
 const BEACON_EVERY := 1.0
 # Legacy builds send damage from the guest. Do not offer them as compatible
 # hosts, even when both checkouts report the generic "dev build" version.
-const GAME_TAG := "noise-floor-flight-1"
+const GAME_TAG := "noise-floor-flight-2"
 const JOIN_FILE := "user://net_join.json"
 const MAX_PEERS := 4
 ## Milliseconds without an answer before the other side counts as gone. A joiner's PC stands still while it builds the

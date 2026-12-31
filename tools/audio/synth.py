@@ -712,6 +712,43 @@ def sting_horde() -> np.ndarray:
     return fade_edges(normalize(out, -1))
 
 
+def impact(surface: str) -> np.ndarray:
+    """A hard leading edge, then the particular object ringing or shedding chips."""
+    n = seconds({"steel": 0.92, "timber": 0.31, "stone": 0.43, "ground": 0.23}[surface])
+    t = t_axis(n)
+    x = oneshot_noise(n, bp(3200, 1.2)) * decay(n, 0.009, 0.0004)
+    if surface == "steel":
+        for hz, amp, tail in [(327, .32, .15), (576, .34, .22), (1313, .24, .16),
+                              (1871, .17, .081), (3347, .11, .074)]:
+            x += amp * np.sin(2 * np.pi * hz * t) * decay(n, tail)
+        x += .36 * oneshot_noise(n, bp(605, .45)) * decay(n, .075)
+    elif surface == "timber":
+        x += 3.8 * oneshot_noise(n, bp(225, .7)) * decay(n, .043)
+        x += .67 * np.sin(2 * np.pi * (182 * t - 230 * t**2)) * decay(n, .036)
+        place(x, .36 * oneshot_noise(n, bp(1800, 1.0)) * decay(n, .02), .026, wrap=False)
+    elif surface == "stone":
+        x += 1.6 * oneshot_noise(n, bp(880, .88)) * decay(n, .028)
+        for offset in (.024, .061, .11, .143, .235, .29):
+            place(x, oneshot_noise(n, bp(rng.uniform(1800, 4800), .57)) *
+                  decay(n, .007) * (.37 - offset), offset, wrap=False)
+    else:
+        x = oneshot_noise(n, lp(940)) * decay(n, .045) + .14 * x
+    return fade_edges(x, 1.0) * (.86 / np.max(np.abs(x)))
+
+
+def pass_by(bolt: bool) -> np.ndarray:
+    """A narrow rush of air or a sharper crack crossing the listener."""
+    n = seconds(.21 if bolt else .115)
+    t = t_axis(n)
+    u = t / t[-1]
+    x = oneshot_noise(n, bp(840 if bolt else 3200, 1.1))
+    x += .27 * np.sin(2 * np.pi * (810 if bolt else 2740) * t * (1 - .35 * u))
+    x *= np.exp(-32 * (u - .41)**2)
+    if not bolt:
+        x += noise(n) * decay(n, .008)
+    return fade_edges(x, 1.0) * (.73 / np.max(np.abs(x)))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--only", nargs="*", default=None, help="make only these sounds (by file name)")
@@ -740,6 +777,8 @@ def main() -> None:
              "weapon_break": weapon_break,  # V9
              "glass_break": glass_break, "wood_break": wood_break,  # W2
              "chop": chop, "tree_fall": tree_fall, "metal_strip": metal_strip,  # P11
+             **{"strike_" + s: lambda s=s: impact(s) for s in ("steel", "timber", "ground", "stone")},
+             "bolt_pass": lambda: pass_by(True), "round_pass": lambda: pass_by(False),
              "sweet_hit": sweet_hit}  # a deposit's glowing spot
     global rng
     for name, make in loops.items():

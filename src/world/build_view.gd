@@ -125,6 +125,7 @@ func _on_added(key: String) -> void:
 	body.collision_layer = Layers.TRAP if info["kind"] in WALK_OVER and not (info["lift"] or info["slope"]) else Layers.BUILT
 	body.collision_mask = 0
 	body.set_meta("piece_key", key)
+	body.set_meta("shot_surface", impact_surface(id, styles.get(key, "")))
 	body.position = grid.piece_center(key)
 	body.rotation_degrees.y = grid.yaw_for(id, piece["cell"], piece.get("side", 0))
 	if MODELS.has(id):
@@ -298,6 +299,22 @@ func _add_ramp(body: StaticBody3D, size: Vector3) -> void:
 		_add_part(deck, Vector3(size.x - 0.5, 0.02, 0.07), Vector3(0, 0.008, length * (0.4 - 0.1 * i)), Color(0.2, 0.2, 0.21))
 	for x: float in [-1.0, 1.0]:
 		_add_part(deck, Vector3(0.08, 0.02, length - 0.1), Vector3(x * (size.x / 2.0 - 0.1), 0.008, 0), Color(0.85, 0.68, 0.2))
+
+
+static func impact_surface(id: String, style: String) -> String:
+	if id in ["town_wall", "window"]:
+		match style:
+			"corrugated": return "Steel"
+			"brick", "park_brick", "factory": return "Brick"
+			"plaster": return "Concrete"
+			_: return "Frame" if id == "window" else "Timber"
+	if id in ["town_floor", "foundation", "soundproof_wall", "ramp", "bathtub", "toilet"]:
+		return "Concrete"
+	if kind_has_wood(id) or id in ["bed", "storage", "workbench", "planter", "table", "shelf", "counter", "power_pole"]:
+		return "Timber"
+	if id == "couch":
+		return "Soft"
+	return "Steel"
 
 
 static func town_material(style: String) -> StandardMaterial3D:

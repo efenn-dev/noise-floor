@@ -123,6 +123,10 @@ var body_variant := ""
 var _anim: AnimationPlayer
 var _last_hp := INF
 var _flinch := 0.0  # seconds left of the hit reaction
+var _impact_tilt := Vector2.ZERO
+var _impact_left := 0.0
+var _knee_left := 0.0
+var _bolts: Array[Node3D] = []
 var _voice: AudioStreamPlayer3D
 var _next_moan := 3.0
 var _was_attacking := false
@@ -724,6 +728,41 @@ func _set_body(index: int) -> void:
 	_anim.play("Idle")
 
 
+## The imported model faces +Z, so its local tilt is turned through PI by _set_body.
+func react_to_round(event: Dictionary) -> void:
+	var incoming: Vector3 = event.direction
+	var local := global_basis.inverse() * incoming
+	var side := signf(to_local(event.pos).x)
+	_impact_tilt = Vector2(-local.z * 0.12, local.x * 0.12 + side * (0.13 if event.zone == "arm" else 0.035))
+	_impact_left = 0.33
+	if event.zone == "leg":
+		_knee_left = 0.65
+	if not event.embedded:
+		return
+	var socket := _model.find_child(str(event.bone), true, false) as Node3D if event.bone != "" else null
+	if socket == null:
+		return
+	# Bolt is purely visual. The host tracks recoverable ammo on the corpse.
+	var bolt := Thrower._bolt_model()
+	socket.add_child(bolt)
+	var up := Vector3.RIGHT if absf(incoming.y) > 0.99 else Vector3.UP
+	bolt.global_transform = Transform3D(Basis.looking_at(incoming, up), event.pos - incoming * 0.18)
+	_bolts.append(bolt)
+	if _bolts.size() > 4:
+		var old: Node3D = _bolts.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
+
+
+func clear_reactions() -> void:
+	for bolt: Node3D in _bolts:
+		if is_instance_valid(bolt):
+			bolt.queue_free()
+	_bolts.clear()
+	_impact_left = 0.0
+	_knee_left = 0.0
+
+
 ## Pick the animation from what the brain is doing and how fast the body really moves.
 func _animate(delta: float) -> void:
 	if brain.hp < _last_hp and not brain.is_dead():
@@ -738,6 +777,15 @@ func _animate(delta: float) -> void:
 	var climb_wave := sin(PI * brain.climb_fraction())
 	_model.rotation.x = deg_to_rad(float(brain.stats.get("climb_tilt_deg", 35.0))) * climb_wave if climbing else 0.0
 	_model.position.y = -float(brain.stats.get("climb_dip", 0.22)) * climb_wave if climbing else 0.0
+	_impact_left = maxf(0.0, _impact_left - delta)
+	_knee_left = maxf(0.0, _knee_left - delta)
+	_model.rotation.z = 0.0
+	if not brain.is_dead() and not climbing:
+		var kick := sin(sqrt(1.0 - _impact_left / 0.33) * PI) if _impact_left > 0.0 else 0.0
+		_model.rotation.x += _impact_tilt.x * kick
+		_model.rotation.z = _impact_tilt.y * kick
+		if _knee_left > 0.0 and not brain.stats.has("crawl_anim_speed"):
+			_model.position.y -= 0.13 * sin(_knee_left / 0.65 * PI)
 	if brain.is_dead() and death_style == "forward":
 		var tip := forward_tilt(_fall)  # V35: over forwards, toward you, about its feet
 		_model.rotation.x = tip

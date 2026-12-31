@@ -62,11 +62,25 @@ func test_bolt_can_reach_the_brutes_actual_head() -> void:
 	var brute := await _target("brute", Vector3(0, 0, -6))
 	eye.look_at(_bone(brute, "Head") + Vector3.UP * 0.055)
 	shooter.fire()
+	sim.flight.flying[0].stats.bolt_survival = 1.0
 	sim.step()
 	near(brute.brain.hp, 1000.0, "still in flight")
 	sim.step()
 	sim.step()
 	near(brute.brain.hp, 800.0, "the actual Brute head gets double damage")
+	eq(brute._bolts.size(), 1, "a surviving bolt remains visible")
+	eq(sim.embedded_bolts.get(brute.brain.id, 0), 1, "one bolt in the existing recovery path")
+	if not brute._bolts.is_empty():
+		var bolt: Node3D = brute._bolts[0]
+		eq(str(bolt.get_parent().name), "Hit_Head", "attached to the moving head")
+		near(bolt.global_basis.z.length(), 1.0, "no inherited scale from the brute")
+		check(bolt.global_position.distance_to(_bone(brute, "Head")) < 0.65, "embedded in the hit")
+		check(bolt.global_basis.z.z > 0.9, "fletching faces back toward the shooter")
+		brute._animate(0.08)
+		check(brute._model.global_basis.y.normalized().dot(Vector3.FORWARD) > 0.08,
+				"leans along the incoming shot, away from the shooter")
+		brute.clear_reactions()
+		check(brute._bolts.is_empty(), "T clears the bolt display")
 	await _stop()
 
 
@@ -383,4 +397,30 @@ func test_level_bolt_lands_on_floor_and_is_recoverable() -> void:
 		var pos: Vector3 = sim.projectile_pickups[key]
 		near(pos.z, -31.9, "the level bolt lands short of 32 m", 0.06)
 		eq(sim.loot.inventory(key).count("bolt"), 1, "the pickup actually holds a bolt")
+	await _stop()
+
+
+func test_marks_have_a_budget_lifespan_and_do_not_float_after_salvage() -> void:
+	_start("pistol")
+	var cell := Vector2i(-2, -2)
+	var key := sim.build.key_for("wall", cell)
+	sim.build.restore(key, {"id": "wall", "cell": cell, "side": 0, "hp": 100})
+	var impact := {"owner": 0, "group": -2, "base": "pistol", "fx": "spark",
+			"pos": Vector3(0, 0, -5), "normal": Vector3.BACK, "zone": "", "zombie": -1,
+			"mobile": false, "broke": false, "piece": key, "plate": -1}
+	for i in 54:
+		shooter._impact(impact)
+	eq(shooter._scars.size(), ImpactFx.MAX_SCARS, "limited to the most recent marks")
+	impact.piece = "right"
+	shooter._impact(impact)
+	eq(sim.build.remove(key, sim.inventory), "", "salvage the wall")
+	eq(shooter._scars.size(), 1, "dismantling removes only its own marks")
+	impact.mobile = true
+	shooter._impact(impact)
+	eq(shooter._scars.size(), 1, "no floating mark after a car moves")
+	shooter._process(ImpactFx.SCAR_TIME - 0.5)
+	if not shooter._scars.is_empty():
+		check(shooter._scars.front().transparency > 0.5, "fades away")
+	shooter._process(0.6)
+	eq(shooter._scars.size(), 0, "old marks expire")
 	await _stop()

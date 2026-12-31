@@ -7,12 +7,13 @@ const NAMES := ["Pistol", "Hunting rifle", "Shotgun", "Crossbow"]
 const GOLD := Color("ffbe67")
 const MINT := Color("8ef3dc")
 const WINDOW := "w:3:-5:n"
+const Yard := preload("res://src/world/range/range_yard.gd")
 
 var sim := SimWorld.new(8.0)
 var player := Player.new()
 var shooter := Shooter.new()
 var view := ZombieView.new()
-var yard := preload("res://src/world/range/range_yard.gd").new()
+var yard: Yard
 var shots := 0
 var hits := 0
 var _group := -1
@@ -36,9 +37,28 @@ var _marks: Array[MeshInstance3D] = []
 var _pellets := 0
 var _summary := ""
 var _runner: ZombieBody
+var _closing := false
+var _handles_close := false
 
 
 func _ready() -> void:
+	yard = Yard.new()
+	_install_kit()
+	for x: float in [5, 9]:
+		yard.block(Vector3(x, 1.42, -10), Vector3(2, 2.84, 0.23), "Brick", "brick")
+	yard.block(Vector3(7, 0.08, -10), Vector3(2, 0.16, 0.25), "Sill", "concrete_floor")
+	var old_debug := ZombieHitboxes.show
+	ZombieHitboxes.show = true
+	_dummy("brute", Vector3(-6.65, 0, -10.5))
+	_runner = _dummy("runner", Vector3(-5, 0, -17))
+	_dummy("shambler", Vector3(8.4, 0, -12))
+	_dummy("crawler", Vector3(5.9, 0, -4.6))
+	ZombieHitboxes.show = old_debug
+	select_gun(1)
+	reset_lane()
+
+
+func _install_kit() -> void:
 	InputSetup.register()
 	add_child(yard)
 	add_child(player)
@@ -64,25 +84,15 @@ func _ready() -> void:
 	add_child(wall)
 	sim.build.restore(WINDOW, {"id": "window", "cell": Vector2i(3, -5), "side": BuildGrid.Side.NORTH, "hp": 40})
 	wall.setup(sim.build)
-	for x: float in [5, 9]:
-		yard.block(Vector3(x, 1.42, -10), Vector3(2, 2.84, 0.23), "Brick", "brick")
-	yard.block(Vector3(7, 0.08, -10), Vector3(2, 0.16, 0.25), "Sill", "concrete_floor")
 	add_child(view)
 	view.setup(sim, player)
-	var old_debug := ZombieHitboxes.show
-	ZombieHitboxes.show = true
-	_dummy("brute", Vector3(-6.65, 0, -10.5))
-	_runner = _dummy("runner", Vector3(-5, 0, -17))
-	_dummy("shambler", Vector3(8.4, 0, -12))
-	_dummy("crawler", Vector3(5.9, 0, -4.6))
-	ZombieHitboxes.show = old_debug
 	_hud()
 	sim.flight.released.connect(_released)
 	sim.flight.landed.connect(_landed)
-	select_gun(1)
-	reset_lane()
 	if DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().has("--range-capture"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_handles_close = get_tree().auto_accept_quit
+		get_tree().auto_accept_quit = false
 
 
 func _stock() -> void:
@@ -128,6 +138,8 @@ func _dummy(kind: String, pos: Vector3) -> ZombieBody:
 
 
 func reset_lane() -> void:
+	shooter._remove_marks()
+	ImpactFx.clear_stains()
 	sim.flight.flying.clear()
 	for key: String in sim.projectile_pickups:
 		sim.loot.containers.erase(key)
@@ -152,6 +164,7 @@ func reset_lane() -> void:
 	sim.build.pieces[WINDOW].erase("shards")
 	sim.build.piece_changed.emit(WINDOW)
 	for target: ZombieBody in _targets:
+		target.clear_reactions()
 		target.brain.hp = 100000.0
 		target.brain.knockback = Vector3.ZERO
 	_elapsed = 0.0
@@ -190,11 +203,33 @@ func _input(event: InputEvent) -> void:
 		KEY_V:
 			shooter.start_inspect()
 		KEY_ESCAPE:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			get_tree().quit()
+			_close_lane()
 		_:
 			return
 	get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and _handles_close:
+		_close_lane()
+
+
+## Allow the audio mixer to release the wind loops and any shot still playing.
+func _close_lane() -> void:
+	if _closing:
+		return
+	_closing = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	for audio in find_children("*", "AudioStreamPlayer", true, false) + find_children("*", "AudioStreamPlayer3D", true, false):
+		audio.stop()
+		audio.stream = null
+	process_mode = Node.PROCESS_MODE_DISABLED
+	var tree := get_tree()
+	# Mixing runs on wall time even if the simulation is using --fixed-fps.
+	var until := Time.get_ticks_msec() + 120
+	while Time.get_ticks_msec() < until:
+		await tree.process_frame
+	tree.quit()
 
 
 func _physics_process(delta: float) -> void:
@@ -240,7 +275,6 @@ func _landed(e: Dictionary) -> void:
 			_scored.erase(_scored.keys()[0])
 		if plate >= 0:
 			yard.ping(plate)
-			SoundView.play_at(self, "metal_strip", player.camera.global_position + Vector3.FORWARD, -13, 1.45)
 	if plate >= 0:
 		_stamp(e)
 	if group != _group or (not good and _scored.has(group)):
@@ -284,6 +318,8 @@ func _hud() -> void:
 	_cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 	hud.add_child(_cross)
 	var title := _label(hud, 0, 0, 22, 20, 24)
+	title.name = "RangeTitle"
+	hud.name = "RangeHUD"
 	title.text = "FOUNDRY   /   RANGE 01"
 	title.modulate = GOLD
 	_mode = _label(hud, 0, 0, 22, 51, 17)
@@ -315,7 +351,7 @@ func _label(parent: CanvasLayer, ax: float, ay: float, x: float, y: float, size_
 	return label
 
 
-func _process(_delta: float) -> void:
+func _update_weapon_hud() -> void:
 	_cross.visible = not shooter.aiming()
 	_scope.show_scope(shooter.scope_weight())
 	_cross.update_from(0.0 if shooter.no_spread else sim.guns.spread_deg(), player.camera)
@@ -329,6 +365,10 @@ func _process(_delta: float) -> void:
 	elif count == 0:
 		status = "R   Reload"
 	_weapon.text = "%d   %s     %s" % [_index + 1, NAMES[_index], status]
+
+
+func _process(_delta: float) -> void:
+	_update_weapon_hud()
 	_mode.text = "%s    /    %s%s" % ["Night" if sim.clock.is_night() else "Day",
 			"No spread" if shooter.no_spread else "Normal spread", "    /    Hitboxes" if _show_zones else ""]
 	_score.text = "%d  %s    /    %d  %s" % [hits, "hit" if hits == 1 else "hits",
@@ -346,6 +386,8 @@ func _process(_delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	if _handles_close:
+		get_tree().auto_accept_quit = true
 	ImpactFx.clear_cache()
 	Surfaces.clear_cache()
 	SoundView.clear_cache()
