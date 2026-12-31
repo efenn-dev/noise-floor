@@ -1,8 +1,8 @@
 """Bake wear into the original Noise Floor meshes, after Blender export.
 
-python tools/art/weather_models.py (NumPy). Repaints in place and folds the
-hidden underside of the hard hat ridge up behind the brim. Never rewrites skin,
-UVs, indices, rig or animation tracks. Reject unexpected formats.
+python tools/art/weather_models.py (NumPy). Repaints in place, folds the underside
+of the hard hat above the eyes and bakes a smooth rifle stock. Leaves the classic
+pistol, skinning, rig and animation tracks alone. Reject unexpected formats.
 """
 from pathlib import Path
 import json
@@ -10,10 +10,11 @@ import struct
 
 import numpy as np
 
+from rifle_stock import sculpt
 
 ROOT = Path(__file__).resolve().parents[2] / "assets" / "models"
 BODIES = ("zombie", "zombie_heavy", "zombie_short", "zombie_slim", "zombie_woman")
-GUNS = ("pistol", "hunting_rifle", "shotgun", "crossbow")
+GUNS = ("hunting_rifle", "shotgun", "crossbow")
 STREAM = "First Light II wear"
 WHITE = np.ones(3)
 
@@ -76,10 +77,19 @@ def equipment(name, material, pos, normals):
     colour = np.ones_like(pos)
     if material == "Gun Metal":
         # Lighter worn bevels against blued steel, with a little tarnish.
-        shade = {"pistol": [.37, .49, .61], "shotgun": [.50, .58, .59],
+        shade = {"shotgun": [.50, .58, .59],
                  "hunting_rifle": [.46, .46, .49], "crossbow": [.33, .43, .36]}
         colour = mix(colour, .98 - edge * 4, shade[name])
         colour = mix(colour, patina * .43, [.89, .53, .35])
+    elif material == "Gun Wood" and name == "hunting_rifle":
+        # Broad patches of oil and age under the fine texture. Keep the grip
+        # darker than the comb, and the thumb-worn lip a lighter honey colour.
+        colour = mix(colour, .72 - .15 * patina, [.97, .79, .61])
+        colour = mix(colour, .84 * stain(z, y, .201, .002, .066, .047), [.54, .48, .43])
+        colour = mix(colour, .38 * stain(z, y, .347, -.018, .043, .013), [.59, .45, .35])
+        colour = mix(colour, .56 * stain(z, y, -.207, .004, .070, .007), [.37, .29, .22])
+        colour = mix(colour, (.006 - y) * 2.5, [.65, .52, .40])
+        colour = mix(colour, (z < -.336).astype(float), [.13, .24, .32])
     elif material == "Gun Wood":
         colour = mix(colour, .75 - .25 * patina, [.95, .62, .37])
         colour = mix(colour, (.035 - y) * 5, [.43, .33, .25])
@@ -101,6 +111,8 @@ def paint(path):
     views, accessors = doc["bufferViews"], doc["accessors"]
     if len(doc["buffers"]) != 1 or len(doc["meshes"]) != 1:
         raise ValueError(path)
+    if path.stem == "hunting_rifle":
+        sculpt(doc, buf)
 
     def read(index):
         a = accessors[index]

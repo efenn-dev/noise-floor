@@ -173,13 +173,19 @@ func test_held_and_ground_weapons() -> void:
 		Hands.attach(held, id, Hands.GUNS)
 		Shooter.apply_textured_materials(held)
 		var all_meshes := held.find_children("*", "MeshInstance3D", true, false)
-		for surface: String in ["Gun Metal", "Gun Polymer" if id == "pistol" else "Gun Wood"]:
+		var model := BagView.make_model(id)
+		if id == "pistol":
+			_check_classic_pistol(held)
+			_check_classic_pistol(model)
+			model.free()
+			held.free()
+			continue
+		for surface: String in ["Gun Metal", "Gun Wood"]:
 			check(all_meshes.any(func(mi: MeshInstance3D) -> bool: return _check_wear(mi, surface)),
 					id + " has painted " + surface)
 		var detail := held.get_node("Fittings") as MeshInstance3D
 		check(detail.mesh.get_surface_count() == 1, "single new material")
 		check(detail.material_override == null, "fittings permit sight fade")
-		var model := BagView.make_model(id)
 		var ground := model.find_child("Fittings", true, false) as MeshInstance3D
 		check(ground != null, "ground weapon keeps its finish")
 		if id == "hunting_rifle":
@@ -196,6 +202,22 @@ func test_held_and_ground_weapons() -> void:
 			_check_webbing(ground)
 		model.free()
 		held.free()
+
+
+func _check_classic_pistol(model: Node3D) -> void:
+	check(model.find_child("Fittings", true, false) == null, "no workshop trim on pistol")
+	var found := {}
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var source := mi.mesh.surface_get_material(i)
+			if not source or source.resource_name not in ["Gun Metal", "Gun Polymer"]:
+				continue
+			var active := mi.get_surface_override_material(i) as StandardMaterial3D
+			check(active != null and active.albedo_texture != null and active.normal_enabled,
+					"original pistol textures are active")
+			check(not active.vertex_color_use_as_albedo, "no workshop tint on pistol")
+			found[source.resource_name] = true
+	check(found.has("Gun Metal") and found.has("Gun Polymer"), "pistol keeps slide and grip")
 
 
 func _wood(node: Node3D) -> StandardMaterial3D:
@@ -223,12 +245,43 @@ func _check_rifle_finish(held: Node3D, model: Node3D) -> void:
 	eq(stock.albedo_color, pickup.albedo_color, "match amber finishes")
 	check(stock.albedo_color.r > before.r, "warm stock")
 	check(stock.albedo_texture != null and stock.vertex_color_use_as_albedo, "keep grain and wear")
-	near(stock.roughness, 0.44, "satin finish")
+	near(stock.roughness, 0.43, "satin finish")
+	check(shared.uv1_triplanar, "ordinary gun wood still uses the shared projection")
+	for mat: StandardMaterial3D in [stock, pickup]:
+		check(not mat.uv1_triplanar and mat.uv1_scale == Vector3.ONE, "follow the unwrapped grain")
+		check(mat.normal_enabled and mat.normal_scale < 0.5, "restrained surface relief")
+	for mi: MeshInstance3D in held.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			if mi.get_active_material(i) != stock:
+				continue
+			var arrays := mi.mesh.surface_get_arrays(i)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			eq(uv.size(), points.size(), "each point has grain coordinates")
+			_check_rifle_geometry(arrays)
+			_check_stock_fade(arrays)
+			return
+	check(false, "no stock surface found")
 
 
-func _check_webbing(detail: MeshInstance3D) -> void:
-	var arrays := detail.mesh.surface_get_arrays(0)
-	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+func _check_stock_fade(arrays: Array) -> void:
+	# Sample the band just below the sights where the near-camera fade
+	# used to reveal metal inside the stock. Only count fully opaque wood.
+	var eye: Vector3 = -Shooter.ADS_POSES["hunting_rifle"][0]
+	var faces := PackedVector3Array()
+	for i: int in arrays[Mesh.ARRAY_INDEX]:
+		faces.append(arrays[Mesh.ARRAY_VERTEX][i])
+	var mesh := TriangleMesh.new()
+	mesh.create_from_faces(faces)
+	for down: float in [0.14, 0.16, 0.18, 0.20]:
+		for across: float in [-0.023, 0.0, 0.023]:
+			var ray := Vector3(across, -down, -1.0).normalized()
+			var start := eye + ray * float(Shooter.ADS_NEAR["hunting_rifle"])
+			var hit := mesh.intersect_segment(start, eye + ray * 0.46)
+			check(not hit.is_empty(), "solid wood below the sights at %s" % ray)
+
+
+func _check_rifle_geometry(arrays: Array) -> void:
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var area := INF
@@ -242,8 +295,15 @@ func _check_webbing(detail: MeshInstance3D) -> void:
 		area = minf(area, (b - v).cross(c - v).length_squared())
 		if Geometry3D.segment_intersects_triangle(eye, front, v, b, c) != null:
 			obstructed = true
-	check(not obstructed, "new wood and strap clear the sight line")
-	check(area > 1e-19, "no collapsed fittings or strap triangles")
+	check(not obstructed, "rifle art clears the sight line")
+	check(area > 1e-19, "no collapsed triangles")
+
+
+func _check_webbing(detail: MeshInstance3D) -> void:
+	var arrays := detail.mesh.surface_get_arrays(0)
+	_check_rifle_geometry(arrays)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 	for paint: Color in [WeaponFinish.WEBBING, WeaponFinish.BINDING, WeaponFinish.HARDWARE] + WeaponFinish.WOODLAND:
 		var found := false
 		var target := paint.srgb_to_linear()

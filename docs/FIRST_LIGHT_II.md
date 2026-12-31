@@ -31,9 +31,11 @@ Crafting takes from pockets first and then nearby crates. These costs and perk c
 
 The five bodies have individual faces and remnants of their working clothes. Look for the apron, radio, glasses, messenger strap and clinic ID. Portraits follow the head within 12 metres. Work clothes follow the chest within 26 metres. Both use cached surfaces without physics. The animated skin and clothes keep their original rig, eye glow and named enemy tints.
 
-The hunting rifle has a worn amber stock, a curved wooden fore-end and a tan sling with a patterned shoulder pad and dark buckles. The sling follows the held pose and lies flat on a dropped rifle. Both poses use a fixed curve without cloth simulation. The finish leaves the original sights, attachment points and weapon stats intact. The shotgun keeps its own shell carrier, the pistol has contrast sights and an inlay, and the crossbow has laminated limbs. The shell carrier is decorative and does not report your ammo count.
+The hunting rifle has a continuous rounded stock. The grain follows the curve of the wood through the grip and over the top. The tan sling has a patterned shoulder pad and dark buckles. It follows the held pose and lies flat on a dropped rifle. Both poses use a fixed curve without cloth simulation. The original sights, attachment points and weapon stats remain intact.
 
-After re-exporting these nine GLBs from Blender, run `python tools/art/weather_models.py` with NumPy to rebake their vertex colours and fold the underside of the hard hat ridge above the eyes. Repeat runs on the same files produce identical bytes. The Godot post-import hook enables the painted surfaces before texture overrides are applied. The near details use the First Light II geometry helper, so apply the street commit first.
+The pistol uses the original dark slide, grip and sights from the build before the workshop. The shotgun keeps its decorative shell carrier and the crossbow keeps its laminated limbs. The shell carrier does not report the ammo count.
+
+After a Blender export, run `python tools/art/weather_models.py` with NumPy. It paints the five residents and three long weapons, folds the underside of the hard hat above the eyes and bakes the stock and soft end pad using `tools/art/rifle_stock.py`. It skips the pistol. Repeating the bake on the same inputs produces identical bytes. The Godot post-import hook enables the paint before texture overrides are applied. Only the rifle stock uses the new grain coordinates. Its held material still fades when aiming. The near details use the First Light II geometry helper, so apply the street commit first.
 
 ## Graphics notes
 
@@ -56,11 +58,15 @@ The focused test loads the real game scene. It checks the side of the street eac
 
 The [local gallery](../.shots/first-light-ii/index.html) lives in this checkout only. All 15 views came from Godot 4.7 Forward+ at 1600 × 900 on the RTX 5070 Ti. Time was paused for the photos. The starting view shows the HUD. The other views hide it for inspection. The camera tour uses a 30 FPS cap and the walking preview uses a 60 FPS cap. A new capture requires its own PC approval.
 
-The separate [workshop gallery](../.shots/first-light-ii/workshop.html) includes the five residents in daylight and by flashlight, the four weapons, iron sights and scope, and the workbench at 1600 × 900 and 1280 × 720. Its 23 game frames predate the amber stock and padded sling. The [current rifle profile](../.shots/first-light-ii/rifle-profile.png) is a CPU projection of the dropped mesh under approximate lighting. Use option 6 and press V for the current model in play.
+The separate [workshop gallery](../.shots/first-light-ii/workshop.html) includes the five residents in daylight and by flashlight, the four weapons, iron sights and scope, and the workbench at 1600 × 900 and 1280 × 720. Its 23 game frames predate the [first amber stock and padded sling](../.shots/first-light-ii/amber-425a36a/index.html). Use option 6 and press V for the current model in play.
 
 The original workshop pass completed 3,824 headless checks across 20 files, with six layout warnings in the existing skills screen. The shotgun keeps its painted wear when an unpainted machined suppressor loads first. That material fix was tested headlessly after the last gallery capture.
 
-After the rifle revision, the isolated held and dropped weapon test passed 75 checks and exited cleanly. It checks both sling poses, sight clearance, the stock fade and isolation of the shared wood material. All 268 checks in the workshop file passed, but Godot reported 33 resources still in use at shutdown. The workbench repair test alone reproduces that report without loading the model. The rifle revision has had no new in-game capture.
+For the first amber stock, the isolated held and dropped weapon test passed 75 checks and exited cleanly. All 268 checks in the workshop file passed, but Godot reported 33 resources still in use at shutdown. The workbench repair test alone reproduced that report without loading the model.
+
+The [current rifle and pistol gallery](../.shots/first-light-ii/walnut/index.html) has 19 in-game views. Press B to compare 14 of them with the earlier weapons. The close view shows the old pistol’s offset grip base and small gaps around its trigger guard. The rifle’s original near-camera fade remains visible in aim. A recessed wood surface now hides the interior under the sights. The morning and afternoon aiming views show the correction.
+
+The latest focused run passed 1,343 checks in seven files, including glove contact and 12 sight-view samples. Both GPU sessions completed their screenshots, then each logged 352 leaked objects and 33 retained resources at shutdown in this private checkout.
 
 `python tools/first_light_ii.py check-models` runs the targeted headless tests under the PC lock. `python tools/first_light_ii.py model-rehearsal` runs the camera script headlessly and checks the item transactions and panel bounds. Neither produces new screenshots.
 
