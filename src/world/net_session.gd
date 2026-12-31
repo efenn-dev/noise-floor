@@ -137,6 +137,7 @@ func attach(p_sim: SimWorld) -> void:
 	sim = p_sim
 	sync = NetSync.new(sim) if role == "host" else null
 	if role == "host" and player_name != "" and not sim.players.is_empty():
+		sim.players[0].look = Settings.survivor
 		sim.players[0].name = player_name  # the host's slot carries the host's name (over its head on the other screen)
 	if role == "joiner":
 		_be_patient(1, LIVE_PATIENCE)
@@ -236,7 +237,7 @@ func _send_refresh(d: Dictionary) -> void:
 func _on_connected() -> void:
 	status = "Connected: asking for a place..."
 	_be_patient(1, LOAD_PATIENCE)
-	rpc_id(1, "rpc_hello", player_name)
+	rpc_id(1, "rpc_hello", player_name, Settings.survivor)
 
 
 func _on_peer_left(id: int) -> void:
@@ -259,13 +260,14 @@ func _fail(why: String) -> void:
 
 ## A joiner says who it is; the host gives it a slot (its old one by name, if free), the world, and tells everyone.
 @rpc("any_peer", "call_remote", "reliable")
-func rpc_hello(p_name: String) -> void:
+func rpc_hello(p_name: String, p_look := "") -> void:
 	if role != "host" or sim == null:
 		return
 	var id := multiplayer.get_remote_sender_id()
 	_drop_old_link(id, p_name)
 	var slot := _slot_for(p_name)
 	sim.players[slot].away = false
+	sim.players[slot].look = p_look if SurvivorBody.MODELS.has(p_look) else ""
 	peers[id] = slot
 	_be_patient(id, LOAD_PATIENCE)
 	rpc_id(id, "rpc_welcome", slot)

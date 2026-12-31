@@ -254,6 +254,7 @@ static func _slot_dict(sim: SimWorld, i: int) -> Dictionary:
 	var p := s.stats
 	return {
 		"name": s.name,
+		"look": s.look,
 		"inventory": _counts(s.inventory),
 		"player": {"health": p.health, "food": p.food, "water": p.water, "energy": p.energy, "stamina": p.stamina,
 				"bleeding": p.bleeding, "deaths": p.deaths, "dead": p.dead, "respawn_timer": p.respawn_timer,
@@ -281,6 +282,7 @@ static func _standing(sim: SimWorld, i: int) -> Vector3:
 static func _load_slot(sim: SimWorld, sd: Dictionary, version: int) -> void:
 	if sd.has("name"):
 		sim.players[sim.active].name = str(sd["name"])  # Co-op B: the host's slot carries the host's name
+	sim.players[sim.active].look = str(sd.get("look", ""))
 	sim.inventory.take_all(_counts(sim.inventory))  # keep the same Inventory object: others hold it
 	sim.inventory.give_all(_ints(sd["inventory"]))
 	var pl: Dictionary = sd["player"]

@@ -49,9 +49,11 @@ static func snapshot(p_sim: SimWorld) -> Dictionary:
 func refresh(dt: float) -> Dictionary:
 	var d := {"clock": [sim.clock.time_of_day, sim.clock.day], "players": [], "zombies": [], "belts": [], "machines": [],
 			"cars": []}
-	for s: PlayerSlot in sim.players:
+	for i in sim.players.size():
+		var s: PlayerSlot = sim.players[i]
 		var p := s.stats
-		d["players"].append({"name": s.name, "pos": s.pos, "facing": s.facing, "lit": s.lit, "sneaking": s.sneaking,
+		s.riding = sim.vehicles.car_of(i)
+		d["players"].append({"name": s.name, "look": s.look, "riding": s.riding, "pos": s.pos, "facing": s.facing, "lit": s.lit, "sneaking": s.sneaking,
 				"health": p.health, "food": p.food, "water": p.water, "energy": p.energy, "stamina": p.stamina,
 				"bleeding": p.bleeding, "dead": p.dead, "asleep": p.asleep, "warmth": p.warmth,
 				"hits": p.hits_taken, "away": s.away})
@@ -125,6 +127,8 @@ static func apply_refresh(p_sim: SimWorld, d: Dictionary, local: int) -> void:
 		var s: PlayerSlot = p_sim.players[i]
 		s.name = str(pd["name"])
 		s.away = bool(pd.get("away", false))
+		s.look = str(pd.get("look", ""))
+		s.riding = str(pd.get("riding", ""))
 		if i != local:
 			s.pos = pd["pos"]
 			s.facing = pd["facing"]

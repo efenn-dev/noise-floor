@@ -20,6 +20,7 @@ var _title: Control
 var _slot_picker: Control
 var _slot_rows: VBoxContainer
 var _slot_heading: Label
+var _host_survivors: Control  # who you look like to the others (survivor_picker), under the slots when hosting
 var _new_profile: Control
 var _new_heading: Label
 var _profile_name: LineEdit
@@ -88,6 +89,8 @@ func _init() -> void:
 	_slot_rows.add_theme_constant_override("separation", 12)
 	_slot_rows.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_slot_picker.get_child(0).add_child(_slot_rows)
+	_host_survivors = survivor_picker("big")
+	_slot_picker.get_child(0).add_child(_host_survivors)
 	_button(_slot_picker, "Back", func() -> void: show_title(_slot_summaries))
 
 	_new_profile = _screen()
@@ -190,6 +193,7 @@ func open_slots(for_new_game: bool = false) -> void:
 	_slot_heading.text = "Choose a slot for a new game" if for_new_game else "Choose a save to continue"
 	_rebuild_slot_rows()
 	hide_all()
+	_host_survivors.visible = false
 	_slot_picker.visible = true
 
 
@@ -547,6 +551,7 @@ func open_slots_host() -> void:
 	_slot_heading.text = "Choose the save to host (an empty slot starts a new game)"
 	_rebuild_slot_rows()
 	hide_all()
+	_host_survivors.visible = true
 	_slot_picker.visible = true
 
 
@@ -575,7 +580,7 @@ func _build_join() -> void:
 	_join_status = _label("Listening for a game...", 20)
 	_join_status.modulate = Color(1, 1, 1, 0.8)
 	box.add_child(_join_status)
-	box.add_child(_spacer())
+	box.add_child(survivor_picker("small"))
 	var name_row := HBoxContainer.new()
 	name_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	name_row.add_theme_constant_override("separation", 12)
@@ -601,6 +606,37 @@ func _build_join() -> void:
 	box.add_child(_spacer())
 	_button(_join, "Join", _join_pressed)
 	_button(_join, "Back", func() -> void: show_title(_slot_summaries))
+
+
+## Who you look like to the other players, as pictures: no reading needed. The choice is kept (Settings.survivor);
+## until there is one, `fallback` shows as picked (what SurvivorBody.look_for gives this side).
+static func survivor_picker(fallback: String) -> Control:
+	var row := HBoxContainer.new()
+	row.name = "Survivors"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	var group := ButtonGroup.new()
+	for look: String in SurvivorBody.PORTRAITS:
+		var b := Button.new()
+		b.name = "Survivor_" + look
+		b.toggle_mode = true
+		b.button_group = group
+		b.icon = load(SurvivorBody.PORTRAITS[look])
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.custom_minimum_size = Vector2(132, 150)
+		b.button_pressed = look == (Settings.survivor if SurvivorBody.MODELS.has(Settings.survivor) else fallback)
+		var ring := StyleBoxFlat.new()
+		ring.bg_color = Color(0.95, 0.8, 0.55, 0.22)
+		ring.border_color = Color(0.95, 0.8, 0.55)
+		ring.set_border_width_all(4)
+		ring.set_corner_radius_all(6)
+		b.add_theme_stylebox_override("pressed", ring)
+		b.pressed.connect(func() -> void:
+			Settings.survivor = look
+			Settings.save_settings())
+		row.add_child(b)
+	return row
 
 
 func _tick_join(delta: float) -> void:
