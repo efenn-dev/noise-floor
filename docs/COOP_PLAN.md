@@ -69,7 +69,7 @@ The sim's one `player` becomes `players[]`, with everything that was one-per-gam
 - The host's save holds both; the kid rejoins by name with his pockets and perks as he left them; drop in and out mid-game.
 - **Downed, not dead:** with the other player within 40 m you go down for 60 s instead of dying; E on you picks you up (half health). Alone, you die as today. Respawn at your own bed, or the other player's.
 - **Where's Dad:** an arrow at the screen's edge toward the other player and the distance, on by default for the joiner.
-- A survivor body from the zombie kit (normal skin, no wounds; it wears the gear you wear; the UAL walk/run/idle clips). The first-person arms stay as they are for your own view.
+- *(Body done 2026-12-30, `SurvivorBody`; showing worn gear is still to do.)* A survivor body from the zombie kit (normal skin, no wounds; it wears the gear you wear; the UAL walk/run/idle clips). The first-person arms stay as they are for your own view.
 - A second session log for the joiner, and the host's log gains a "with the kid: minutes together, who picked whom up" line.
 - The soak gets a scripted second player (a bot that follows the first) so this is tested every time.
 

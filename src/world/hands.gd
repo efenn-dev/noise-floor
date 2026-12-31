@@ -31,7 +31,8 @@ const MELEE := {
 	# 9 cm apart at the foot of the handle, the left's fingers poking out past the right. Now a two-handed hold:
 	# a right-hander's chopping grip, the left hand at the foot and the right 30 cm up the handle (the other way
 	# round, the upper left hand faced you palm-first with its fingers splayed behind the handle).
-	"axe": {"right": [Vector3(0, 0.30, 0), Vector3.ZERO], "left": [Vector3(0, -0.02, 0), Vector3.ZERO]},
+	# 2026-12-30: the handle bows, so each hand closes round its middle there (z), not round the model's axis.
+	"axe": {"right": [Vector3(0, 0.30, -0.008), Vector3.ZERO], "left": [Vector3(0, -0.02, -0.002), Vector3.ZERO]},
 	"machete": {"right": [Vector3.ZERO, Vector3.ZERO]},
 	"knife": {"right": [Vector3.ZERO, Vector3.ZERO]},
 }

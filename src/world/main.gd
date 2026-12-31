@@ -31,6 +31,7 @@ extends Node3D
 ##   --join=ADDR[:PORT]    Co-op B: join the game at that address; the scene reloads into the host's world when it arrives
 ##   --name=NAME           Co-op B: your name over your head in the other player's game
 ##   --join-screen         Co-op B: open the title's Join a game screen, for screenshots
+##   --peers               Co-op: both survivors stand 3 m ahead of you, facing you, for screenshots
 ##   --swing-at=T          V11: freeze the melee swing at fraction T (0-1), for screenshots
 ##   --reload-at=T         V13: freeze a held gun's reload at fraction T (0-1), for screenshots
 ##   --inspect-at=T        V13: freeze the held gun, melee weapon or fists inspecting at T (0-1)
@@ -1764,6 +1765,8 @@ func _build_building(args: Dictionary) -> void:
 	add_child(CartView.new(sim))  # F5: supply carts
 	add_child(SupplyView.new(sim))  # R1b: crashed supply trucks and forage piles
 	add_child(PeerView.new(sim))  # Co-op B: the other players
+	if args.has("peers"):
+		_show_peers.call_deferred()
 	var ports := PortView.new()  # P4: machines' IN/OUT arrows, belt ends' ticks and crosses
 	add_child(ports)
 	ports.setup(sim)
@@ -2402,6 +2405,16 @@ func _net_setup(args: Dictionary) -> void:
 		var target := str(args["join"]).split(":")
 		_start_join(target[0], int(target[1]) if target.size() > 1 and target[1].is_valid_int() else NetSession.PORT,
 				_net_name(args))
+
+
+## --peers: both survivors ahead of the player, looking back.
+func _show_peers() -> void:
+	var ahead := -player.global_basis.z
+	for look: String in SurvivorBody.MODELS:
+		var slot: PlayerSlot = sim.players[sim.add_player("Dad" if look == "big" else "Kid")]
+		slot.look = look
+		slot.pos = player.global_position + ahead * 3.0 + player.global_basis.x * (-0.7 if look == "big" else 0.6)
+		slot.facing = -ahead
 
 
 ## The join screen is up: hear the hosts on the house network.

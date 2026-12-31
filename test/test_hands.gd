@@ -14,6 +14,23 @@ func test_every_weapon_has_its_hands() -> void:
 		check(Hands.GUNS.has(gun) and Hands.GUNS[gun].has("right") and Hands.GUNS[gun].has("left"), "%s held in both hands" % gun)
 
 
+## 2026-12-30 (Emmitt: "arms look crossed holding the axe"): on a two-handed weapon the left hand is left of the right
+## one on screen, at rest and in the guard.
+func test_two_handed_holds_dont_cross() -> void:
+	var data := GameData.load_default()
+	for id: String in Hands.MELEE:
+		if not Hands.MELEE[id].has("left"):
+			continue
+		var rest: Array = Melee.pose_at(String(data.weapons[id]["style"]), 0.0)
+		var guard: Array = Melee.BLOCK_POSES[id]
+		var turn: Vector3 = guard[1]
+		for hold: Array in [["at rest", rest[0], Basis.from_euler(rest[1])],
+				["in the guard", guard[0], Basis.from_euler(Vector3(deg_to_rad(turn.x), deg_to_rad(turn.y), deg_to_rad(turn.z)))]]:
+			var left: Vector3 = hold[1] + (hold[2] as Basis) * (Hands.MELEE[id]["left"][0] as Vector3)
+			var right: Vector3 = hold[1] + (hold[2] as Basis) * (Hands.MELEE[id]["right"][0] as Vector3)
+			check(left.x / -left.z < right.x / -right.z, "%s %s: the left hand is on the left" % [id, hold[0]])
+
+
 func test_forearms_leave_the_bottom_of_the_screen() -> void:
 	var data := GameData.load_default()
 	for id: String in Melee.MODELS:

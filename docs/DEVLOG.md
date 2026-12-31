@@ -2,6 +2,24 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-30 — Survivors in place of the blue capsule, and an axe held right
+
+Emmitt, before Phase C: "can you make the models for the characters before we build it?" And, watching the axe on a stream: "arms look crossed".
+
+**Built:**
+- Two survivors, `survivor_big.glb` (green jacket, backpack) and `survivor_small.glb` (red hoodie, blue cap), by `tools/art/survivor_mpfb.py` on the zombies' MakeHuman base, bones and retarget, with whole clothes, a face, and eleven UAL clips. Swing, Interact, Drive and Death are in the files for Phase C; nothing plays them yet.
+- `SurvivorBody` picks the clip from how fast the body really moves; `PeerView` draws it, flinches it on a blow, and shows only the name of someone in a car.
+- Who's who: the host is the grown-up and the joiner the kid, unless they pick another on the host or join screen, by picture (`Settings.survivor`, sent with the hello, on `PlayerSlot.look`, in the save).
+- The axe and bat: at rest and in the guard the left hand was right of the right one. The head is up on the right now, and the axe's hands close round the bowed handle's middle.
+
+**Try it on the PC:** host a game; the pictures are under the save slots. `play.bat --peers --time=12` shows both, `play.bat --weapon=axe --time=12` the axe.
+
+**Tests:** new `test_survivor_body.gd` and a check in `test_hands.gd` that two-handed holds don't cross. The hands, melee, net, two-player, menu, save and model test files pass (1,323 checks), and `tools/coop_pair.sh --rejoin` is OK. The full suite was not run.
+
+**Known gaps:** what someone holds isn't shown, a crouching player who stops looks as if they stood up, and at a sprint the small one's feet slide a little. Both PCs need this version: the hello carries the pick.
+
+**Next:** Phase C, and the look overhaul in `docs/OVERHAUL.md` if Emmitt says yes.
+
 ## 2026-12-30 — Co-op: you can see each other move, and join again
 
 The first real two-PC try: the joiner got in, then stood still as a blue capsule on the host's screen, and couldn't get back in after leaving.

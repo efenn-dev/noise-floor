@@ -33,8 +33,8 @@ const BLOCK_SWAY_MULT := 0.25
 ## fists bring both hands high. Rotations are degrees here and converted by block_pose().
 const BLOCK_POSES := {
 	"pipe": [Vector3(0.02, -0.06, -0.42), Vector3(0, 8, 88)],
-	"bat": [Vector3(0.02, -0.08, -0.44), Vector3(4, 5, 82)],
-	"axe": [Vector3(0.01, -0.05, -0.43), Vector3(-2, 5, 86)],
+	"bat": [Vector3(-0.1, -0.1, -0.44), Vector3(4, -5, -80)],
+	"axe": [Vector3(-0.17, -0.09, -0.45), Vector3(-2, -5, -84)],
 	"machete": [Vector3(0.03, -0.08, -0.39), Vector3(-18, 4, 62)],
 	"knife": [Vector3(0.08, -0.08, -0.35), Vector3(-34, 5, 48)],
 	"fists": [Vector3(0.17, -0.08, -0.34), Vector3(-5, 0, 8)],
@@ -65,15 +65,17 @@ const STYLES := {
 		[0.52, Vector3(-0.06, -0.4, -0.7), Vector3(-95, 0, 50)],
 		[1.0, Vector3(0.3, -0.34, -0.5), Vector3(-58, 0, 28)]]},
 	"side": {"time": 0.36, "strike": 0.5, "keys": [
-		[0.0, Vector3(0.32, -0.36, -0.5), Vector3(-55, 0, 25)],
+		[0.0, Vector3(0.14, -0.36, -0.5), Vector3(-52, 0, -22)],
 		[0.34, Vector3(0.55, -0.22, -0.32), Vector3(-15, 55, -70)],
 		[0.54, Vector3(-0.3, -0.24, -0.66), Vector3(-15, -45, -80)],
-		[1.0, Vector3(0.32, -0.36, -0.5), Vector3(-55, 0, 25)]]},
+		[1.0, Vector3(0.14, -0.36, -0.5), Vector3(-52, 0, -22)]]},
 	"overhead": {"time": 0.45, "strike": 0.55, "keys": [
-		[0.0, Vector3(0.28, -0.38, -0.5), Vector3(-52, 35, 22)],
-		[0.38, Vector3(0.18, 0.12, -0.34), Vector3(40, 0, -5)],
-		[0.58, Vector3(0.06, -0.48, -0.68), Vector3(-105, 0, 5)],
-		[1.0, Vector3(0.28, -0.38, -0.5), Vector3(-52, 35, 22)]]},
+		# 2026-12-30 (Emmitt: "arms look crossed holding the axe"): the foot of the handle, where the left hand is, lay at
+		# the right of the screen. Now the head is up on the right and the left hand low on the left.
+		[0.0, Vector3(-0.12, -0.32, -0.52), Vector3(5, 46, -56)],
+		[0.38, Vector3(0.1, 0.03, -0.46), Vector3(14, 0, -12)],
+		[0.58, Vector3(-0.03, -0.48, -0.68), Vector3(-105, 0, -5)],
+		[1.0, Vector3(-0.12, -0.32, -0.52), Vector3(5, 46, -56)]]},
 	"slash": {"time": 0.26, "strike": 0.45, "keys": [
 		[0.0, Vector3(0.3, -0.33, -0.48), Vector3(-55, 0, 25)],
 		[0.3, Vector3(0.4, -0.18, -0.42), Vector3(5, 15, -45)],

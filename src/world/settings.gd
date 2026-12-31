@@ -16,6 +16,7 @@ static var blood := true  # V32 (Emmitt): off = no blood sprays or stains; hits 
 ## learns between nights. Takes effect at once (main.gd _apply_settings); a joiner never runs brains.
 static var horde_brains := false
 static var graphics := Atmosphere.DEFAULT_QUALITY  # V1: "low", "medium" or "high" (Atmosphere.PRESETS)
+static var survivor := ""  # co-op: the body the others see ("big" / "small"); "" = the grown-up hosts, the kid joins
 static var _loaded := false
 
 
@@ -36,6 +37,7 @@ static func load_settings() -> void:
 	show_objectives = bool(cfg.get_value("game", "show_objectives", true))
 	blood = bool(cfg.get_value("game", "blood", true))
 	horde_brains = bool(cfg.get_value("game", "horde_brains", false))
+	survivor = str(cfg.get_value("game", "survivor", ""))
 	graphics = Atmosphere.valid_quality(str(cfg.get_value("video", "graphics", Atmosphere.DEFAULT_QUALITY)))
 
 
@@ -50,6 +52,7 @@ static func save_settings() -> void:
 	cfg.set_value("game", "show_objectives", show_objectives)
 	cfg.set_value("game", "blood", blood)
 	cfg.set_value("game", "horde_brains", horde_brains)
+	cfg.set_value("game", "survivor", survivor)
 	cfg.save(PATH)
 
 
