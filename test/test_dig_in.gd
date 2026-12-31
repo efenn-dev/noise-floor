@@ -56,6 +56,23 @@ func test_a_scrap_heap_and_a_timber_stand_sit_by_the_start() -> void:
 			check((c - n["cell"]).length() > 1.5, "%s's spot is clear of %s" % [id, key])
 
 
+## 2026-12-31 (Emmitt, watching the kid: "he is going to run out of materials before he builds his factory"): the first
+## miners cost nothing a factory has to make, dig at least as fast as you do by hand, and a rich deposit keeps up with
+## the machine it feeds.
+func test_a_miner_can_be_built_before_the_factory_and_feeds_it() -> void:
+	var data := GameData.load_default()
+	for kind: String in ["scrap_heap", "timber"]:
+		var id := str(data.resources["kinds"][kind]["extractor"])
+		var piece: Dictionary = data.buildables[id]
+		for item: String in piece["cost"]:
+			check(item in ["plank", "scrap_metal"], "%s costs only what you can gather by hand, not %s" % [id, item])
+		check(float(data.recipes[piece["recipe"]]["time"]) <= float(data.resources["kinds"][kind]["hand"]["seconds"]),
+				"%s is no slower than your hands" % id)
+	var rich := float(data.resources["purity"]["rich"])
+	check(float(data.recipes["salvage_scrap"]["time"]) / rich <= float(data.recipes["smelt_plate"]["time"]),
+			"a Salvager on a rich heap keeps a Smelter busy")
+
+
 func test_dig_in_runs_from_a_hub_to_a_salvager_digging_on_its_own() -> void:
 	var sim := _sim()
 	sim.milestones.done.clear()  # a real new game
@@ -74,6 +91,9 @@ func test_dig_in_runs_from_a_hub_to_a_salvager_digging_on_its_own() -> void:
 	sim.milestones.deliver("salvage_rig", inv)
 	check(sim.milestones.is_done("salvage_rig"), "handed in")
 	eq(g.tick_dig(sim.clock, sim.build, sim.factory, sim.milestones), Guidance.DIG_HOWTO[2], "rig done: build the Salvager")
+	sim.build.remove(sim.build.first_of_kind("hub"), inv)  # the kid's Hub came down after the rig: it asked for another
+	eq(sim.build.first_of_kind("hub"), "", "no Hub any more")
+	eq(g.dig_step(sim.build, sim.factory, sim.milestones), 2, "still the Salvager, not a second Hub")
 	var heap := _node(sim, "town_scrap")
 	eq(sim.build.place("salvager", heap["cell"], N, inv), "", "a Salvager on the town heap")
 	eq(g.tick_dig(sim.clock, sim.build, sim.factory, sim.milestones), Guidance.DIG_HOWTO[3], "built: power it")
@@ -155,6 +175,35 @@ func test_wave_zombies_carry_fuller_pockets() -> void:
 		else:
 			plain += 1
 	check(fuller > 0 and plain == 0, "every zombie of the wave carries the fuller pockets (%d fuller, %d plain)" % [fuller, plain])
+
+
+## 2026-12-31 (Emmitt: "trees he chopped down came back floating several feet above the ground"): the street's saplings
+## were shrunk about their middle. The foot stays on the ground at every stage.
+func test_a_street_tree_grows_back_on_the_ground() -> void:
+	var sim := _sim()
+	var view := StreetView.new()
+	tree.root.add_child(view)
+	var at := Vector3(4, 0, 4)
+	view.setup(sim, {"items": [{"kind": "tree", "pos": at, "yaw": 30.0, "scale": 1.2}], "markings": StreetPlan.generate(sim.seed_value, TownPlan.generate(sim.seed_value))["markings"]})
+	var body: StaticBody3D = view.bodies[0]
+	var full := CountryView.bounds(body)
+	near(full.position.y, 0.0, "a standing tree's foot is on the ground", 0.05)
+	sim.salvage.felled[Salvage.tree_id(at)] = sim.clock.day
+	sim.salvage.changes += 1
+	view._process(0.016)
+	check(not body.visible, "felled: out of the picture")
+	sim.salvage.new_day(sim.clock.day + Salvage.SAPLING_DAYS)
+	view._process(0.016)
+	var small := CountryView.bounds(body)
+	check(body.visible, "three days on it's back")
+	near(small.size.y, full.size.y * CountryView.SAPLING_SCALE, "as a sapling", 0.05)
+	near(small.position.y, 0.0, "with its foot on the ground", 0.05)
+	sim.salvage.new_day(sim.clock.day + Salvage.GROWN_DAYS)
+	view._process(0.016)
+	var grown := CountryView.bounds(body)
+	near(grown.size.y, full.size.y, "a full tree a week on", 0.05)
+	near(grown.position.y, 0.0, "still on the ground", 0.05)
+	view.free()
 
 
 func test_felled_trees_grow_back() -> void:

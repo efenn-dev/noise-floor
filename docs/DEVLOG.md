@@ -2,6 +2,24 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — Miners you can build before the factory, and saplings on the ground
+
+From Emmitt watching the kid play (see `docs/PLAYTESTS.md`).
+
+**Built:**
+- The Salvager and the Sawmill cost 8 planks and 10 scrap metal each. They cost plates and nails before, so you needed the factory to build the machine that feeds it. The Hub milestones that unlock them are unchanged.
+- Both dig once every 4 s on a normal deposit (scrap was 8 s, planks 6 s), so the town's poor deposits give 7.5 a minute and a rich heap keeps one Smelter busy (30 a minute). A can of gas digs twice as much scrap as before.
+- The "Dig in" goal says what the Salvager costs, and no longer asks for a second Hub if yours came down after the Salvage rig was handed in (the kid's had).
+- Street trees grow back with their foot on the ground: the sapling was shrunk about its middle and hung in the air. Countryside trees were right already.
+
+**Try it on the PC:** `play.bat --tree=sapling --time=12` for the tree. For the miner: the Salvage rig milestone at the Hub, then a Salvager on the yellow spot just east of Main Street.
+
+**Tests:** new checks in `test_dig_in.gd` (miner costs and speed, saplings on the ground, no second Hub). The files for goals, deposits, supplies, milestones, streets, data and the build menu pass. On a copy of the kid's save, a Salvager could be placed on the town heap with what was in stock (8 planks, 26 scrap) and dug 7 scrap in its first minute, with power free. The full suite was not run.
+
+**Known gaps:** deposits are hard to spot and few near the start, and a miner still needs a generator, a pole and gas.
+
+**Next:** deposits you can see and hit, if Emmitt says yes.
+
 ## 2026-12-30 — Survivors in place of the blue capsule, and an axe held right
 
 Emmitt, before Phase C: "can you make the models for the characters before we build it?" And, watching the axe on a stream: "arms look crossed".

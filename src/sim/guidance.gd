@@ -234,10 +234,8 @@ func tick_dig(clock: GameClock, build: BuildGrid, factory: Factory, milestones: 
 
 ## R1a: which "Dig in" goal is next (DIG_STEPS when they're all done).
 func dig_step(build: BuildGrid, factory: Factory, milestones: Milestones) -> int:
-	if build.first_of_kind("hub") == "":
-		return 0
-	if not milestones.is_done("salvage_rig"):
-		return 1
+	if not milestones.is_done("salvage_rig"):  # 2026-12-31: a Hub taken down after the rig was handed in isn't needed again
+		return 0 if build.first_of_kind("hub") == "" else 1
 	var dug := 0
 	var any := false
 	for m: Factory.Machine in factory.machines.values():

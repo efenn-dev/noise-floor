@@ -209,7 +209,7 @@
 		"size": [1.8, 1.9, 1.8],
 		"recipe": "salvage_scrap",
 		"needs_node": "scrap_heap",
-		"cost": { "metal_plate": 12, "nails": 10, "scrap_metal": 6 }
+		"cost": { "plank": 8, "scrap_metal": 10 }
 	},
 	"water_pump": {
 		"name": "Water pump",
@@ -242,7 +242,7 @@
 		"size": [1.9, 1.5, 1.9],
 		"recipe": "saw_planks",
 		"needs_node": "timber",
-		"cost": { "metal_plate": 14, "nails": 12, "scrap_metal": 8 }
+		"cost": { "plank": 8, "scrap_metal": 10 }
 	},
 	"hub": {
 		"name": "Hub",
