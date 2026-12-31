@@ -663,6 +663,8 @@ func _tick_join(delta: float) -> void:
 		var g: Dictionary = net.games[key]
 		var b := Button.new()
 		b.text = "%s's game  —  %s" % [g["name"], g["address"]]
+		if not GameSession.same_version(str(g.get("version", ""))):
+			b.text += "\nNot the same version as yours: close and open both games to update"
 		b.custom_minimum_size = Vector2(560, 60)
 		b.add_theme_font_size_override("font_size", 22)
 		b.pressed.connect(_pick_game.bind(str(g["address"]), int(g["port"])))

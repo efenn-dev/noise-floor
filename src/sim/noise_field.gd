@@ -23,6 +23,8 @@ var build: BuildGrid
 var continuous: Array = []
 var recent: Array = []  # one-offs, each with an extra "age" in seconds
 var _pending: Array = []
+var actor := 0  # co-op C: the player whose doing a new one-off is (SimWorld's active player); kept on it as "by"
+var told := -1  # co-op C: the joiner who already heard a new one-off on their own PC (-1 = nobody); kept as "told"
 ## M16: dB every sound carries farther by right now: on cold, still nights (autumn +3, winter +6 in
 ## data/seasons.json "hearing_night"), 0 otherwise. Set by SimWorld every tick. level() adds it, and every
 ## listener (zombies, the Director's heat, noise sensors, the overlay's rings) goes through level().
@@ -55,7 +57,7 @@ func level(loudness: float, distance: float, walls: int) -> float:
 
 ## Queues a one-off sound; it becomes audible on the next tick.
 func emit(pos: Vector3, loudness: float, kind: String, key: String = "") -> void:
-	_pending.append({"pos": pos, "loudness": loudness, "key": key, "kind": kind, "age": 0.0})
+	_pending.append({"pos": pos, "loudness": loudness, "key": key, "kind": kind, "age": 0.0, "by": actor, "told": told})
 
 
 func emit_kind(pos: Vector3, kind: String) -> void:

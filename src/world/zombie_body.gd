@@ -75,6 +75,8 @@ const LOOKS := {
 const LOOPED := ["Idle", "Walk", "Run", "Punch", "Crawl"]
 const MOANS := 13  # assets/sounds/zombie/moan_NN.wav (CC0, assets/CREDITS.md)
 const GRUNTS := 11  # assets/sounds/zombie/grunt_NN.wav
+static var others: Array[Vector3] = []  # co-op C: where the other living players stand (main.gd, each frame, on the host)
+static var player_dead := false  # and whether this PC's player isn't one of the living
 static var puppet_all := false  # Co-op B: on a joiner every body follows the brain the host refreshes (_puppet)
 
 var brain: ZombieBrain
@@ -414,7 +416,7 @@ func _physics_process(delta: float) -> void:
 		brain.climb_landing = Vector3.INF
 		_end_climb_collision()
 	if (_frame + brain.id) % 10 == 0:
-		_far = player != null and global_position.distance_to(player.global_position) > REST_BEYOND
+		_far = player != null and global_position.distance_to(_nearest_feet()) > REST_BEYOND
 	_rest(_far and not brain.is_dead() and (brain.state == ZombieBrain.State.IDLE or brain.state == ZombieBrain.State.WANDER)
 			and brain.knockback == Vector3.ZERO and brain.hp >= _last_hp and brain.screaming <= 0.0)
 	if resting:
@@ -557,11 +559,25 @@ func _steer() -> Vector3:
 	return dir if dir.length() > 0.3 else Vector3.ZERO
 
 
+## The player it minds (co-op C): the nearest living one, as Horde.nearest_player picks.
+func _nearest_feet() -> Vector3:
+	var best := player.global_position
+	if others.is_empty():
+		return best
+	var best_d := _flat(best - global_position).length_squared() if not player_dead else INF
+	for at: Vector3 in others:
+		var d := _flat(at - global_position).length_squared()
+		if d < best_d:
+			best_d = d
+			best = at
+	return best
+
+
 func _has_line_of_sight() -> bool:
 	if player == null:
 		return false
 	var from := global_position + Vector3.UP * brain.eye_height()
-	var to := player.global_position + Vector3.UP * 1.5
+	var to := _nearest_feet() + Vector3.UP * 1.5
 	var query := PhysicsRayQueryParameters3D.create(from, to, Layers.WORLD | Layers.BUILT, [get_rid()])
 	if player is CollisionObject3D:
 		query.exclude = [get_rid(), player.get_rid()]

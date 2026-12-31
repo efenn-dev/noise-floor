@@ -33,6 +33,9 @@ var active := 0:
 			loot.actor = v
 		if vehicles != null:
 			vehicles.actor = v
+		if noise != null:
+			noise.actor = v
+var _to_all := false  # co-op C: what the world itself says (a horde is coming) goes to every player, not only the host
 var player: PlayerStats:
 	get: return players[active].stats
 var inventory: Inventory:
@@ -293,13 +296,29 @@ func add_player(p_name: String) -> int:
 	return i
 
 
+## Co-op C: the active player's PC has gone: they let go of what they were in the middle of. Their things stay theirs.
+func leave_game() -> void:
+	exit_car()
+	loot.active = ""
+	gathering = ""
+	ready_throw = ""
+	player_vault = {}
+	clearing_glass = {}
+	player.set_blocking(false)
+	player.sprinting = false
+	player.wake()
+
+
 ## Co-op A: runs `what` as player `i`: every player_* rule reads and writes that player meanwhile. Returns what it
 ## returned. (The host runs a joined player's actions this way.)
 func as_player(i: int, what: Callable) -> Variant:
 	var was := active
+	var was_to_all := _to_all
 	active = i
+	_to_all = false
 	var out: Variant = what.call()
 	active = was
+	_to_all = was_to_all
 	return out
 
 
@@ -340,6 +359,7 @@ func update(real_delta: float) -> int:
 ## One fixed tick of every rule. New systems (machines, noise, zombies) hook in here.
 func step() -> void:
 	ticks += 1
+	_to_all = players.size() > 1
 	clock.advance(TICK)
 	base_log.now = when_text()
 	stats.tick(TICK, clock.seconds_per_day)
@@ -371,12 +391,15 @@ func step() -> void:
 	_note_noise()
 	_tick_first_night()
 	var was_active := active
+	var was_to_all := _to_all
+	_to_all = false
 	for i in players.size():  # co-op A: the rules that are one-per-player, for each player in turn
 		if players[i].away:
 			continue
 		active = i
 		_tick_player(season, night_now)
 	active = was_active
+	_to_all = was_to_all
 	_tick_ballistics(TICK)
 	var night := clock.is_night()
 	var roster := []  # co-op A: every player; each zombie minds the nearest living one (Horde.nearest_player)
@@ -456,9 +479,17 @@ func step() -> void:
 			if t.fed > 0:
 				stats.turret_fed = true
 				break
-	for m: Dictionary in messages:
-		m["time_left"] -= TICK
-	messages = messages.filter(func(m: Dictionary) -> bool: return m["time_left"] > 0.0)
+	_to_all = false
+	for s: PlayerSlot in players:
+		_age_messages(s, TICK)
+
+
+static func _age_messages(s: PlayerSlot, dt: float) -> void:
+	if s.messages.is_empty():
+		return
+	for m: Dictionary in s.messages:
+		m["time_left"] -= dt
+	s.messages = s.messages.filter(func(m: Dictionary) -> bool: return m["time_left"] > 0.0)
 
 
 ## M17a: the projects' work, their rewards (rain collectors, water taps) and what they say.
@@ -568,6 +599,7 @@ func stove_interact(key: String) -> String:
 	if not climate.stoves.has(key):
 		return ""
 	var n := climate.load_fuel(key, stock_at(build.piece_center(key)))
+	_show_act("use")
 	if n > 0:
 		return "Loaded %d plank%s" % [n, "s" if n > 1 else ""]
 	if climate.stoves[key]["planks"] >= int(data.seasons["stove"]["cap"]):
@@ -686,7 +718,18 @@ func _zombie_reaches(z: ZombieBrain) -> void:
 
 
 func add_message(text: String, seconds: float = 6.0) -> void:
+	if _to_all:
+		for s: PlayerSlot in players:
+			if not s.away:
+				s.messages.append({"text": text, "time_left": seconds})
+		return
 	messages.append({"text": text, "time_left": seconds})
+
+
+## Co-op C: the active player did something the others should see their body do.
+func _show_act(what: String) -> void:
+	players[active].act = what
+	players[active].acts += 1
 
 
 ## "day 2 21:40": game time, for the session log.
@@ -1852,6 +1895,9 @@ func sleep_in(key: String) -> String:
 	if player.bleeding:
 		return "You're bleeding. Bandage first (H)"  # Q5: bleeding would wake you the same tick
 	player.sleep()
+	for s: PlayerSlot in players:
+		if not s.away and not s.stats.asleep:
+			return "The night goes by fast once %s is in bed too" % (s.name if s.name != "" else "everyone")
 	return ""
 
 
@@ -1887,6 +1933,7 @@ func toggle_door(key: String, from: Vector3 = Vector3.INF) -> String:
 	if automation.is_locked(key):
 		return "Locked by a sensor until it clears"
 	var open := build.toggle_door(key, from)
+	_show_act("use")
 	noise.emit_kind(build.piece_center(key), "door")
 	return "Door opened" if open else "Door closed"
 
@@ -1917,6 +1964,7 @@ func turret_interact(cell: Vector2i, at: Vector3) -> String:
 		return ""
 	var said := PackedStringArray()
 	var moved := factory.hand_interact(cell, stock_at(at))
+	_show_act("use")
 	if not moved["fed"].is_empty():
 		said.append("Loaded " + _list(moved["fed"]))
 	for slot: String in data.defense["turret_parts"]:
@@ -1964,6 +2012,7 @@ func reset_trap(key: String) -> String:
 ## Taking a planter's vegetables trains Farming.
 func machine_interact(cell: Vector2i, at: Vector3) -> Dictionary:
 	var moved := factory.hand_interact(cell, stock_at(at))
+	_show_act("use")
 	var m: Factory.Machine = factory.machines.get(cell)
 	if m != null and m.id == "planter" and not moved["took"].is_empty():
 		_practice("farming", "harvest")
@@ -2104,6 +2153,66 @@ func car_moved(pos: Vector3, yaw: float, speed: float) -> void:
 		loot.containers[id]["pos"] = vehicles.trunk_pos(id)
 
 
+## Co-op C: the things below used to be done by the drawing code straight on the build grid, the generators, the hotbar
+## and so on. They're here so everything a player does goes through one SimWorld method, which a joiner's copy
+## (GuestWorld) sends to the host.
+
+## Builds piece `id`, paid from your pockets and the crates near `at`. Returns "" or why not.
+func place_piece(id: String, cell: Vector2i, side: int, at: Vector3) -> String:
+	return build.place(id, cell, side, stock_at(at))
+
+
+## Takes piece `key` down; its materials go into the nearest crate, else your pockets. Returns {"why": "" or why not,
+## "id", "back": the materials, "to_crate"}.
+func take_down(key: String) -> Dictionary:
+	if not build.pieces.has(key):
+		return {"why": "It's already gone", "id": "", "back": {}, "to_crate": false}
+	var piece: Dictionary = build.pieces[key]
+	var back := {} if build.is_broken(key) else build.refund_for(piece)
+	var refund := stock_at(build.piece_center(key))
+	refund.refund_to_storage = true  # refunds go back in the crate, not your back
+	var why := build.remove(key, refund)
+	if why == "":
+		stats.note_removed(piece["id"])  # P12
+	return {"why": why, "id": piece["id"], "back": back, "to_crate": not refund.crates.is_empty()}
+
+
+## Loads gas cans into generator `key`; returns how many went in.
+func load_generator(key: String) -> int:
+	if not build.pieces.has(key):
+		return 0
+	_show_act("use")
+	return power.load_fuel(key, stock_at(build.piece_center(key)))
+
+
+## You looked at piece `id` in the build menu: its NEW badge goes.
+func seen_piece(id: String) -> void:
+	learning.seen(id)
+
+
+## Puts piece `id` on number key `i` of the build bar.
+func assign_build_piece(i: int, id: String) -> String:
+	return hotbar.assign(i, Hotbar.build_entry(id))
+
+
+func wake_up() -> void:
+	player.wake()
+
+
+## Time runs fast only once every player in the game is asleep (co-op C: one still up would live through it).
+func all_asleep() -> bool:
+	for s: PlayerSlot in players:
+		if not s.away and not s.stats.asleep:
+			return false
+	return true
+
+
+## The headlights of the car you're in.
+func toggle_car_lights() -> void:
+	if vehicles.driving != "":
+		vehicles.cars[vehicles.driving]["lights"] = not vehicles.cars[vehicles.driving]["lights"]
+
+
 func honk() -> void:
 	if vehicles.driving != "":
 		noise.emit_kind(vehicles.cars[vehicles.driving]["pos"], "horn")
@@ -2147,6 +2256,7 @@ func search(id: String) -> String:
 	var reason := loot.start(id, player_pos)
 	if reason == "" and loot.progress == 0.0:
 		noise.emit(loot.containers[id]["pos"], float(data.survival["search_noise"]), "search")
+		_show_act("use")
 		stats.note("searched " + id.replace("_", " "))
 	return reason
 
@@ -2234,6 +2344,7 @@ func swing() -> bool:
 	if not player_vault.is_empty() or not player.try_swing(swing_cooldown()):
 		return false
 	note_combat()  # P12
+	_show_act("swing")
 	_practice("strength", "swing")
 	return true
 
@@ -2515,6 +2626,7 @@ func fire() -> String:
 	for piece: Dictionary in guns.fire():
 		add_message("Your %s is worn out: its bonuses stop until you repair it" % piece["name"], 5.0)
 	noise.emit(player_pos, maxf(0.0, loud - skills.bonus("quiet_all")), kind)
+	_show_act("shoot")
 	_practice("firearms", "shot")
 	stats.note("fired a firearm")
 	stats.note_shot(str(guns.gun().get("name", "firearm")))
@@ -2581,6 +2693,14 @@ func fire_shotgun_pellets(from: Vector3, forward: Vector3) -> Array:
 	return hits
 
 
+## The damage of pellets that met zombies, each [zombie id, distance]: a joiner's PC works out what its shot met
+## (fire_shotgun_pellets there) and the host does the damage.
+func pellets_hit(from: Vector3, met: Array) -> void:
+	for pellet: Array in met:
+		_damage_zombie(int(pellet[0]), guns.damage(float(pellet[1])), float(guns.stats()["knockback"]), from,
+				str(guns.gun().get("name", "Pump shotgun")), true)
+
+
 static func _segment_sphere_t(origin: Vector3, direction: Vector3, center: Vector3, radius: float,
 		max_distance: float) -> float:
 	var to_center := center - origin
@@ -2595,11 +2715,20 @@ static func _segment_sphere_t(origin: Vector3, direction: Vector3, center: Vecto
 
 ## Crossbow bolts keep position and velocity in the sim; ProjectileView only mirrors this list.
 func launch_bolt(from: Vector3, forward: Vector3, from_fired_shot: bool = false) -> int:
+	return launch_along(from, bolt_direction(forward, from_fired_shot))
+
+
+## Which way a bolt really goes: your aim and the crossbow's spread.
+func bolt_direction(forward: Vector3, from_fired_shot: bool) -> Vector3:
 	var directions := guns.shot_directions(forward, from_fired_shot)
-	var direction: Vector3 = directions[0] if not directions.is_empty() else forward.normalized()
+	return directions[0] if not directions.is_empty() else forward.normalized()
+
+
+## A bolt off along `direction` exactly.
+func launch_along(from: Vector3, direction: Vector3) -> int:
 	var id := _next_projectile
 	_next_projectile += 1
-	projectiles.append({"id": id, "kind": "bolt", "pos": from, "previous": from,
+	projectiles.append({"id": id, "kind": "bolt", "by": active, "pos": from, "previous": from,
 			"velocity": direction * float(guns.stats().get("projectile_speed", 55.0)), "age": 0.0,
 			"damage": guns.damage(), "knockback": float(guns.stats().get("knockback", 2.0)),
 			"gravity": float(guns.stats().get("projectile_gravity", 9.8)),
@@ -2662,8 +2791,9 @@ func throw_ready_item(origin: Vector3, velocity: Vector3) -> String:
 	inventory.remove(item, 1)
 	var id := _next_projectile
 	_next_projectile += 1
-	thrown.append({"id": id, "kind": kind, "item": item, "pos": origin, "previous": origin,
+	thrown.append({"id": id, "kind": kind, "item": item, "by": active, "pos": origin, "previous": origin,
 			"velocity": velocity, "fuse": 3.0 if kind == "pipe_bomb" else -1.0, "bounces": 0})
+	_show_act("throw")
 	stats.note_throw(data.item_name(item))
 	stats.note("threw a %s" % data.item_name(item).to_lower())
 	ready_throw = ""
@@ -2674,7 +2804,7 @@ func _tick_ballistics(dt: float) -> void:
 	projectile_events = projectile_events.filter(func(e: Dictionary) -> bool:
 		return ticks - int(e.get("tick", ticks)) <= TICK_RATE * 3)
 	for bolt: Dictionary in projectiles.duplicate():
-		_tick_bolt(bolt, dt)
+		as_player(int(bolt.get("by", active)), _tick_bolt.bind(bolt, dt))  # co-op C: the hit is its shooter's practice
 	for throwable: Dictionary in thrown.duplicate():
 		_tick_throwable(throwable, dt)
 
@@ -2742,7 +2872,7 @@ func _tick_throwable(body: Dictionary, dt: float) -> void:
 	if float(body["fuse"]) >= 0.0:
 		body["fuse"] = float(body["fuse"]) - dt
 		if float(body["fuse"]) <= 0.0:
-			_explode_pipe_bomb(body["pos"])
+			as_player(int(body.get("by", active)), _explode_pipe_bomb.bind(body["pos"]))  # co-op C: it hurts who threw it, no other player
 			thrown.erase(body)
 			return
 	if (body["pos"] as Vector3).y > 0.08:
@@ -2954,6 +3084,7 @@ func take_bag(id: int) -> Dictionary:
 		if bags[i]["id"] == id:
 			var items: Dictionary = bags[i]["items"].duplicate()
 			inventory.give_all(items)
+			_show_act("use")
 			for piece: Dictionary in bags[i].get("gear", []):
 				gear.pieces.append(piece)
 				_consider_better_gear(piece)
@@ -3162,6 +3293,7 @@ func gather_start(id: String) -> String:
 	if _node_dist(n) > GATHER_REACH:
 		return "Get closer to the %s" % String(n["name"]).to_lower()
 	gathering = id
+	_show_act("use")
 	gather_progress = 0.0
 	return "You %s by hand: %s every %.0f s while you stay here (E stops)" % [hand["verb"], data.item_name(hand["item"]).to_lower(),
 			gather_seconds(n)]

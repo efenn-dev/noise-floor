@@ -200,6 +200,16 @@ static func migrate_legacy_save() -> String:
 
 ## The build being played, for the title screen, the session log and the console. "dev build" when
 ## play.bat didn't write one (running from the editor, a test, a cloud session).
+## Whether another copy's version line names the same build as this one's (its first word is the commit; two PCs may
+## write it at different lengths). A copy without one can't be told apart, so it passes.
+static func same_version(other: String) -> bool:
+	var mine := version_line().get_slice(" ", 0)
+	var theirs := other.get_slice(" ", 0)
+	if other in ["", "dev build"] or version_line() == "dev build":
+		return true
+	return mine.begins_with(theirs) or theirs.begins_with(mine)
+
+
 static func version_line() -> String:
 	if not FileAccess.file_exists(version_path):
 		return "dev build"

@@ -341,7 +341,7 @@ func _tick_sweet() -> void:
 
 ## The deposit within reach that a swing can take from, or null: only on foot, with no gun, throwable or piece up.
 func _deposit_at_hand() -> StaticBody3D:
-	if NetSession.is_joiner() or sim.player.dead or sim.player.asleep or sim.vehicles.driving != "" or sim.guns.in_hand() \
+	if sim.player.dead or sim.player.asleep or sim.vehicles.driving != "" or sim.guns.in_hand() \
 			or sim.ready_throw != "":
 		return null
 	for body: StaticBody3D in props:

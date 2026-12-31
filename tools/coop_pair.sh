@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Two real copies of the game on this PC (headless, 127.0.0.1): does each see the other move? See test/stress/coop_pair.gd.
-# Saves go to a throwaway folder, never the player's own. Usage: tools/coop_pair.sh [port] [--fail-first] [--rejoin]
+# Saves go to a throwaway folder, never the player's own. Usage: tools/coop_pair.sh [port] [--fail-first] [--rejoin] [--reload]
 set -uo pipefail
 cd "$(dirname "$0")/.."
 port=40799

@@ -230,8 +230,8 @@ func _ready() -> void:
 		save = SaveGame.read(GameSession.pending_load)
 		GameSession.pending_load = ""
 		_loaded = not save.is_empty()
-	sim = SimWorld.new(float(args.get("time", "8.0")), null, int(save.get("seed", 1)),
-			GameSession.current_difficulty)
+	var world: GDScript = GuestWorld if NetSession.is_joiner() else SimWorld  # Co-op C: a joiner's copy sends what it does
+	sim = world.new(float(args.get("time", "8.0")), null, int(save.get("seed", 1)), GameSession.current_difficulty)
 	sim.clock.seconds_per_day = Settings.day_minutes * 60.0
 	if not _demo_run(args):
 		sim.milestones.done.clear()  # F2: a real game starts with every Hub milestone ahead (a save brings its own)
@@ -644,7 +644,7 @@ func _open_project(id: String) -> void:
 
 
 func _open_loot_container(id: String) -> void:
-	if not sim.container_exists(id):
+	if not sim.container_exists(id) or sim.active != sim.local:  # co-op C: a joiner's search opens it on their screen
 		return
 	if skills_screen.is_open():
 		skills_screen.close()
@@ -787,7 +787,9 @@ func _process(delta: float) -> void:
 		if sim.update(delta) > 0:
 			_apply_time()
 		if NetSession.is_joiner():
-			_joiner_tick(delta)
+			_joiner_tick()
+		_follow_cars(delta)
+		_tell_zombies()
 		return
 	_frames += 1
 	if _frames == SHOT_DELAY_FRAMES:
@@ -970,7 +972,7 @@ func _sync_player() -> void:
 	player.can_sprint = p.can_sprint()
 	p.sprinting = Vector2(player.velocity.x, player.velocity.z).length() > Player.WALK_SPEED + 0.5
 	if _shot_path == "" and not NetSession.is_joiner():  # Co-op B: the host's sleep speeds the host's clock, not a joiner's walking
-		Engine.time_scale = float(sim.data.survival["sleep_time_scale"]) if p.asleep else 1.0
+		Engine.time_scale = float(sim.data.survival["sleep_time_scale"]) if sim.all_asleep() else 1.0
 	if driving != null and p.dead:
 		_exit_car()
 	if not sim.player.dead and driving == null and not vault_active and not player.vaulting:
@@ -1026,7 +1028,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if sim.player.asleep:
 		if event is InputEventKey and event.pressed and not event.echo:
-			sim.player.wake()  # any key wakes you
+			sim.wake_up()  # any key wakes you
 		return
 	if driving != null:
 		if event.is_action_pressed("interact"):
@@ -1252,6 +1254,8 @@ func load_game() -> void:
 
 
 func _reload_with(path: String) -> void:
+	if NetSession.is_host():
+		NetSession.current.say_loading()
 	GameSession.pending_load = path
 	if path != "":
 		GameSession.started = true
@@ -1769,7 +1773,7 @@ func _build_building(args: Dictionary) -> void:
 	add_child(SupplyView.new(sim))  # R1b: crashed supply trucks and forage piles
 	add_child(PeerView.new(sim))  # Co-op B: the other players
 	if args.has("peers"):
-		_show_peers.call_deferred()
+		_show_peers.call_deferred(str(args["peers"]))
 	var ports := PortView.new()  # P4: machines' IN/OUT arrows, belt ends' ticks and crosses
 	add_child(ports)
 	ports.setup(sim)
@@ -2391,7 +2395,7 @@ func _stand_before_guardian(type: String) -> void:
 ## (--join=ADDR[:PORT], the title's "Join a game"), once the world is built. A joiner's scene attaches the copy it
 ## just loaded; a first --join run starts the link and reloads when the world arrives.
 func _net_setup(args: Dictionary) -> void:
-	if args.has("host") or GameSession.net_role == "host":
+	if args.has("host") or GameSession.net_role == "host" or NetSession.is_host():  # (a load keeps the link)
 		var net := NetSession.start(get_tree().root)
 		if net.role == "":
 			var port := int(str(args["host"])) if args.has("host") and str(args["host"]) != "" else NetSession.PORT
@@ -2401,22 +2405,32 @@ func _net_setup(args: Dictionary) -> void:
 			net.attach(sim)
 	elif NetSession.is_joiner():
 		NetSession.current.attach(sim)
-		add_child(NetGate.new(sim))  # last, so it sees the actions first
+		var gate := NetGate.new(sim)
+		add_child(gate)  # last, so it sees the actions first
 		NetSession.current.link_failed.connect(func(why: String) -> void:
+			gate.shut = true
+			sim.players[0].away = true
 			sim.add_message("%s. This world has stopped: Esc, then quit to the title and join again" % why, 600.0))
-		sim.add_message("You're in %s's world. Walk about; doing things comes in the next update" % sim.players[0].name, 8.0)
+		NetSession.current.snapshot_arrived.connect(_reload_with.bind(NetSession.JOIN_FILE), CONNECT_ONE_SHOT)  # the host loaded a save
+		(sim as GuestWorld).host_spoke.connect(_on_host_spoke)
+		sim.add_message("You're in %s's world" % sim.players[0].name, 8.0)
 	elif args.has("join"):
 		var target := str(args["join"]).split(":")
 		_start_join(target[0], int(target[1]) if target.size() > 1 and target[1].is_valid_int() else NetSession.PORT,
 				_net_name(args))
 
 
-## --peers: both survivors ahead of the player, looking back.
-func _show_peers() -> void:
+## --peers[=WEAPON]: both survivors ahead of the player, looking back, with that weapon in hand (an axe, a pistol...).
+func _show_peers(weapon: String) -> void:
 	var ahead := -player.global_basis.z
 	for look: String in SurvivorBody.MODELS:
 		var slot: PlayerSlot = sim.players[sim.add_player("Dad" if look == "big" else "Kid")]
 		slot.look = look
+		if weapon != "":
+			var piece: Dictionary = slot.gear.make(weapon, "civilian", "white")
+			slot.gear.pieces.append(piece)
+			slot.gear.equip(piece["uid"])
+			slot.guns.hands = "melee" if Melee.MODELS.has(weapon) else ("sidearm" if weapon == "pistol" else "primary")
 		slot.pos = player.global_position + ahead * 3.0 + player.global_basis.x * (-0.7 if look == "big" else 0.6)
 		slot.facing = -ahead
 
@@ -2467,17 +2481,39 @@ func _host_now() -> void:
 	menus.set_status("Hosting: others pick Join a game on their title screen" if why == "" else why)
 
 
-## Co-op B: what a joiner's frame does in place of the sim's step: the HUD's messages age, the sky follows the host's
-## clock, the cars stand where the host says.
-func _joiner_tick(delta: float) -> void:
-	for m: Dictionary in sim.messages:
-		m["time_left"] -= delta
-	sim.messages = sim.messages.filter(func(m: Dictionary) -> bool: return m["time_left"] > 0.0)
+## Co-op B: a joiner's frame: the sky follows the host's clock, and the host may say I'm not in that car after all.
+func _joiner_tick() -> void:
 	_apply_time()
+	if driving != null and sim.vehicles.driving != driving.id:
+		_exit_car()
+
+
+## Co-op C: the zombies here mind every living player, not only the one on this PC.
+func _tell_zombies() -> void:
+	ZombieBody.player_dead = sim.players[sim.local].stats.dead
+	ZombieBody.others.clear()
+	for i in sim.players.size():
+		var s: PlayerSlot = sim.players[i]
+		if i != sim.local and not s.away and not s.stats.dead:
+			ZombieBody.others.append(s.pos)
+
+
+## Co-op: cars somebody else drives (and on a joiner's PC every car but its own) go where the sim says they are.
+func _follow_cars(delta: float) -> void:
+	if sim.players.size() < 2:
+		return
 	for id: String in cars:
-		var car: CarBody = cars[id]
-		if sim.vehicles.cars.has(id) and car.position.distance_to(sim.vehicles.cars[id]["pos"]) > 0.3:
-			car.place_from_sim()
+		if cars[id] != driving and sim.vehicles.cars.has(id):  # parked ones too: one just left glides the last bit
+			cars[id].follow(delta)
+
+
+## Co-op C: the host said something new of my pockets, a crate or a container: the open screen shows it.
+func _on_host_spoke() -> void:
+	if get_viewport().gui_is_dragging():
+		return  # not from under the mouse
+	for screen: Node in [inventory_screen, skills_screen, workbench_screen, build_menu]:
+		if screen.is_open():
+			screen.refresh()
 
 
 func _parse_user_args() -> Dictionary:

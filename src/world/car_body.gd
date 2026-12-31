@@ -83,6 +83,22 @@ func place_from_sim() -> void:
 	_last_good = transform
 
 
+## Co-op: somebody else drives this car (on another PC): it glides to where the sim says it is.
+func follow(delta: float) -> void:
+	var car: Dictionary = sim.vehicles.cars[id]
+	var to: Vector3 = car["pos"]
+	_set_lights(bool(car["lights"]))
+	if position.distance_squared_to(to) < 1e-4 and absf(angle_difference(sim_yaw(), float(car["yaw"]))) < 0.005:
+		return
+	if position.distance_to(to) > 8.0:
+		place_from_sim()
+		return
+	var k := clampf(10.0 * delta, 0.0, 1.0)
+	position = position.lerp(to, k)
+	rotation = Vector3(0, lerp_angle(rotation.y, float(car["yaw"]) + PI, k), 0)
+	_last_good = transform
+
+
 ## The car's facing in the game's convention (front = -Z), as the sim stores it.
 func sim_yaw() -> float:
 	return wrapf(rotation.y - PI, -PI, PI)
@@ -242,8 +258,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func toggle_lights() -> void:
-	var car: Dictionary = sim.vehicles.cars[id]
-	car["lights"] = not car["lights"]
+	sim.toggle_car_lights()
 	SoundView.play_at(self, "click", camera.global_position, -6.0)
 
 

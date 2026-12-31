@@ -163,7 +163,7 @@ func pick(id: String) -> void:
 func highlight(id: String) -> void:
 	if _buttons.has(id):
 		highlighted = id
-		sim.learning.seen(id)  # P10: NEW goes once you've looked at it
+		sim.seen_piece(id)  # P10: NEW goes once you've looked at it
 		refresh()
 
 
@@ -185,7 +185,7 @@ static func group_of(id: String) -> String:
 func assign_slot(i: int) -> String:
 	if highlighted == "":
 		return "Point at a piece first"
-	var why := sim.hotbar.assign(i, Hotbar.build_entry(highlighted))
+	var why := sim.assign_build_piece(i, highlighted)
 	var text := why if why != "" else "%s is on key %s" % [sim.data.buildables[highlighted]["name"], Hotbar.key_name(i)]
 	message.emit(text)
 	refresh()

@@ -31,6 +31,9 @@ var ready_throw := ""  # V30: a throwable readied in the right hand
 var perk_snooze_until := 0.0  # P12: no perk pick before this absolute game hour
 var combat_at := -100.0  # P12: the game hour of their last swing, shot or hit taken
 var perk_reset_day := -1  # P13: the game day they last took a tree's points back
+var act := ""  # Co-op C: what they last did that others see ("swing", "shoot", "throw", "use"), and...
+var held := ""  # what's in their hand, for the other screens (NetSync fills it on a joiner's copy)
+var acts := 0  # ...how many such things so far: the other screens play it when this goes up
 
 
 func _init(data: GameData, difficulty: Difficulty, p_name: String) -> void:

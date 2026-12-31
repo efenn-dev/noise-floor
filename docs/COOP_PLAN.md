@@ -57,7 +57,7 @@ The sim's one `player` becomes `players[]`, with everything that was one-per-gam
 - The joiner receives the world as the host has it (seed, every piece, machines, containers' searched flags, zombies) and builds it with the same code a save-load uses today; then a steady stream of small refreshes: players, zombies within view, belt items, machine states, pieces changed, the clock. Order of magnitude on a home network: a few dozen kilobytes a second. Fine.
 - The other player is drawn as a capsule with a name tag for now; the local player walks and looks as today. No actions yet.
 
-### Phase C — the kid can play (2 sessions)
+### Phase C — the kid can play (2 sessions) — DONE 2026-12-31 (see the devlog)
 
 - Every action the drawing code asks the sim for (E, swing, fire, build, take down, loot moves, equip, use, hotbar, car, workbench, hub, sensors) goes through one small gate: run locally, send to the host. The host runs it and the refresh carries the result. Messages come back to the player who acted.
 - HUD, screens and the build menu read the local player. The objectives panel shows the shared chapters.

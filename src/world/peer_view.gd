@@ -2,7 +2,8 @@ class_name PeerView
 extends Node3D
 ## Co-op B: the other players, drawn where the sim says they are (SimWorld.players, all but `local`): the survivor each
 ## of them picked (SurvivorBody) with their name over its head, eased toward each refresh. Hidden while that player is
-## dead or has left the game; inside a car only the name shows. No rules live here.
+## dead or has left the game; inside a car only the name shows. Co-op C: it holds what they hold and swings, reaches
+## and fires when they do (PlayerSlot.act). No rules live here.
 
 const EASE := 12.0
 const SPEED_EASE := 9.0  # how fast the measured walking speed settles (refreshes come in steps)
@@ -10,6 +11,7 @@ const SPEED_EASE := 9.0  # how fast the measured walking speed settles (refreshe
 var sim: SimWorld
 var bodies: Dictionary = {}  # slot -> Node3D
 var _speeds: Dictionary = {}  # slot -> m/s its body is moving on screen
+var _acts: Dictionary = {}  # slot -> things it had done when last drawn (PlayerSlot.acts)
 var _hits: Dictionary = {}  # slot -> blows it had taken when last drawn
 
 
@@ -35,9 +37,10 @@ func _process(delta: float) -> void:
 			bodies[i] = body
 			_speeds[i] = 0.0
 			_hits[i] = s.stats.hits_taken
+			_acts[i] = s.acts
 		body.visible = not s.stats.dead and not s.away
 		(body.get_node("Model") as Node3D).visible = s.riding == ""
-		(body.get_node("Tag") as Label3D).text = s.name
+		(body.get_node("Tag") as Label3D).text = s.name + (" (asleep)" if s.stats.asleep else "")
 		var k := clampf(EASE * delta, 0.0, 1.0)
 		var was := body.position
 		var jumped := body.position.distance_to(s.pos) >= 8.0
@@ -51,6 +54,10 @@ func _process(delta: float) -> void:
 		if s.stats.hits_taken > int(_hits[i]):
 			body.flinch()
 		_hits[i] = s.stats.hits_taken
+		body.hold(s.held if NetSession.is_joiner() else NetSync.held_look(s))
+		if s.acts != int(_acts[i]):
+			body.act(s.act, _speeds[i])
+		_acts[i] = s.acts
 		body.move(delta, _speeds[i], s.sneaking)
 	for i: int in bodies.keys():
 		if i >= sim.players.size() or i == sim.local:

@@ -231,7 +231,7 @@ func interact() -> String:
 			last_message = why if why != "" else "Sleeping... (any key wakes you)"
 			return last_message
 		"generator":
-			var n := sim.power.load_fuel(target_key, sim.stock_at(sim.build.piece_center(target_key)))
+			var n := sim.load_generator(target_key)
 			last_message = ("Loaded %d gas can%s" % [n, "s" if n > 1 else ""]) if n > 0 else "No gas cans (G on a car siphons some)"
 			return last_message
 		"stove":

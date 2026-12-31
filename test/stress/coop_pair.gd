@@ -1,7 +1,10 @@
 extends SceneTree
 ## One half of a two-process co-op check (tools/coop_pair.sh runs both): the real main scene as the host or the joiner,
 ## over 127.0.0.1. Each walks its own player and prints whether it saw the other one move on screen (PeerView).
+## Co-op C: then the joiner builds a floor, searches a container, takes what's in it, swings and drops something, and the
+## host checks that all of it happened in its world, the joiner that its copy still agrees with the host's.
 ## -- --role=host|joiner --link-port=N [--fail-first] (a join to a dead port before the real one) [--rejoin] (leave, come back)
+## [--reload] (then the host saves and loads with the joiner in the game: the joiner must land in the loaded world)
 
 var opts := {}
 var role := ""
@@ -82,6 +85,10 @@ func _run() -> void:
 			var far := await _watch(6.0)
 			print("PAIR host round %d: the joiner's body moved %.1f m" % [r + 1, far])
 			ok = ok and far > 3.0
+			ok = await _see_things_done(r) and ok
+			if opts.has("reload"):
+				ok = await _load_while_in() and ok
+			_time_refreshes()
 			await _until(func() -> bool: return NetSession.current.peers.is_empty(), 30.0)
 			await _wait(1.0)
 			var view: PeerView = current_scene.find_children("*", "PeerView", true, false)[0]
@@ -103,6 +110,9 @@ func _run() -> void:
 				var far := await _watch(6.0)
 				print("PAIR joiner round %d: the host's body moved %.1f m" % [r + 1, far])
 				ok = ok and far > 3.0
+				ok = await _do_things(r) and ok
+				if opts.has("reload"):
+					ok = await _follow_the_load(r) and ok
 			if NetSession.current != null:
 				NetSession.current.close()
 			current_scene._reload_with("")
@@ -111,6 +121,122 @@ func _run() -> void:
 			paused = false
 	print("PAIR %s: %s" % [role, "OK" if ok else "FAILED"])
 	quit(0 if ok else 1)
+
+
+## A floor's cell for each round, clear of the start.
+func _cell(r: int) -> Vector2i:
+	return Vector2i(3 + r, 3)
+
+
+func _floor(sim: SimWorld, r: int) -> bool:
+	return sim.build.pieces.has(sim.build.key_for("foundation", _cell(r), BuildGrid.Side.NORTH))
+
+
+## The joiner plays: through the same SimWorld methods the keys call.
+func _do_things(r: int) -> bool:
+	var main := current_scene
+	var g: GuestWorld = main.sim
+	var ok := true
+	await _until(func() -> bool: return g.inventory.count("plank") >= 20, 10.0)  # the host hands some over
+	var at: Vector3 = g.player_pos
+	var why := g.place_piece("foundation", _cell(r), BuildGrid.Side.NORTH, at)
+	print("PAIR joiner: builds a floor: '%s'" % why)
+	ok = ok and why == ""
+	var box := "pair_%d" % r
+	ok = await _until(func() -> bool: return g.loot.containers.has(box), 10.0) and ok
+	if ok:
+		main.player.global_position = g.loot.containers[box]["pos"] + Vector3(0.6, 0.05, 0)
+		await _wait(0.4)
+		g.take_all(box)
+		await _until(func() -> bool: return g.acked >= g.seq, 5.0)
+		await _wait(0.3)
+		print("PAIR joiner: took from the box: %d nails" % g.inventory.count("nails"))
+		ok = ok and g.inventory.count("nails") == 7 * (r + 1)  # and what they had when they left
+	for i in 3:
+		g.player.swing_cooldown = 0.0
+		g.swing()
+		await _wait(0.4)
+	g.drop_items("plank", 1)
+	ok = await _until(func() -> bool: return g.acked >= g.seq and g.held.is_empty(), 5.0) and ok
+	await _wait(1.0)
+	print("PAIR joiner: %d actions done, %d planks and %d nails left, %d bags about, the floor stands: %s" % [g.acked,
+			g.inventory.count("plank"), g.inventory.count("nails"), g.bags.size(), _floor(g, r)])
+	return ok and _floor(g, r) and g.bags.size() >= 1
+
+
+## The host hands the joiner a few things and sees what they do with them.
+func _see_things_done(r: int) -> bool:
+	var sim: SimWorld = current_scene.sim
+	var kid: PlayerSlot = sim.players[1]
+	kid.inventory.give_all({"plank": 20 - kid.inventory.count("plank")})  # no more: full pockets take nothing
+	var box := "pair_%d" % r
+	sim.loot.add(box, "fridge", kid.pos + Vector3(0, 0, 1.0))
+	sim.loot.reveal(box)
+	sim.loot.inventory(box).take_all(NetSync.counts(sim.loot.inventory(box)))
+	sim.loot.inventory(box).give_all({"nails": 7})
+	var before := kid.acts
+	var ok := await _until(func() -> bool: return _floor(sim, r), 20.0)
+	print("PAIR host: the joiner's floor stands: %s" % ok)
+	ok = await _until(func() -> bool: return sim.loot.inventory(box).count("nails") == 0, 10.0) and ok
+	print("PAIR host: the joiner emptied the box: %s, has %d nails" % [ok, kid.inventory.count("nails")])
+	ok = await _until(func() -> bool: return kid.acts >= before + 3 and not sim.bags.is_empty(), 10.0) and ok
+	print("PAIR host: saw %d swings, %d bag(s) dropped; actions got %d" % [kid.acts - before, sim.bags.size(),
+			NetSession.current.counts["actions_got"]])
+	return ok
+
+
+func _load_while_in() -> bool:
+	await _wait(3.0)
+	var was := current_scene
+	GameSession.save_path = "user://pair_save.json"
+	var why: String = was.save_game()
+	was.load_game()
+	var ok := await _until(func() -> bool: return current_scene != was and current_scene.sim != null \
+			and NetSession.current.sim == current_scene.sim and not NetSession.current._live.is_empty(), 60.0)
+	print("PAIR host: saved ('%s') and loaded; the joiner is back in: %s" % [why, ok])
+	if not ok:
+		return false
+	var sim: SimWorld = current_scene.sim
+	ok = await _until(func() -> bool: return sim.players[1].acts >= 1, 20.0)
+	print("PAIR host: and swings in the loaded world: %s" % ok)
+	return ok
+
+
+func _follow_the_load(r: int) -> bool:
+	var was := current_scene
+	var ok := await _until(func() -> bool: return current_scene != was and _in(), 60.0)
+	await _wait(1.0)
+	var g: GuestWorld = current_scene.sim
+	ok = ok and _floor(g, r) and not g.players[g.local].stats.dead
+	var swung := g.swing()
+	var t0 := Time.get_ticks_msec()
+	await _until(func() -> bool: return g.acked >= g.seq, 15.0)
+	print("PAIR joiner: in the loaded world, floor there: %s, swung %s, %d of %d actions done after %d ms" % [ok, swung, g.acked, g.seq,
+			Time.get_ticks_msec() - t0])
+	return ok and g.acked == g.seq
+
+
+## What a refresh costs the host with everything in it: a new NetSync's first (everything) and the ones after.
+func _time_refreshes() -> void:
+	var sim: SimWorld = current_scene.sim
+	var s := NetSync.new(sim)
+	s.forget()
+	var worst := 0
+	var total := 0
+	var bytes := 0
+	var first := 0
+	for i in 41:
+		var t0 := Time.get_ticks_usec()
+		var packed := NetSession.pack(s.refresh(0.1))
+		var took := Time.get_ticks_usec() - t0
+		if i == 0:
+			first = took
+			continue
+		total += took
+		worst = maxi(worst, took)
+		bytes = maxi(bytes, packed.size())
+	print("PAIR host: a refresh takes %.1f ms on average, %.1f at worst (the first %.1f), %d bytes at most" % [total / 40000.0,
+			worst / 1000.0, first / 1000.0, bytes])
 
 
 func _host() -> void:

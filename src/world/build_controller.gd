@@ -233,7 +233,7 @@ func try_place() -> String:
 	elif aim_reason != "":
 		last_message = aim_reason
 	else:
-		last_message = sim.build.place(piece(), aim_cell, aim_side, _stock())
+		last_message = sim.place_piece(piece(), aim_cell, aim_side, _stock_at())
 		if last_message == "":
 			SoundView.play_at(self, "build_place", sim.build.center_for(piece(), aim_cell, aim_side), -4.0, randf_range(0.9, 1.1))
 		update_aim()
@@ -266,7 +266,7 @@ func finish_drag() -> String:
 		if reason == "" and placement_blocked(piece(), c, side):
 			reason = "Something's in the way"
 		if reason == "":
-			reason = sim.build.place(piece(), c, side, _stock())
+			reason = sim.place_piece(piece(), c, side, _stock_at())
 		if reason == "":
 			placed += 1
 		elif why == "":
@@ -350,15 +350,10 @@ func try_remove() -> String:
 	if aim_remove_key == "":
 		last_message = "Look at something you built"
 	else:
-		var key := aim_remove_key
-		var piece: Dictionary = sim.build.pieces[key]
-		var back := {} if sim.build.is_broken(key) else sim.build.refund_for(piece)
-		var refund := sim.stock_at(sim.build.piece_center(key))
-		refund.refund_to_storage = true  # refunds go back in the crate, not your back
-		last_message = sim.build.remove(key, refund)
+		var down := sim.take_down(aim_remove_key)
+		last_message = down["why"]
 		if last_message == "":
-			sim.stats.note_removed(piece["id"])  # P12
-			sim.add_message(removed_words(String(sim.data.buildables[piece["id"]]["name"]), back, not refund.crates.is_empty()), 5.0)
+			sim.add_message(removed_words(String(sim.data.buildables[down["id"]]["name"]), down["back"], down["to_crate"]), 5.0)
 		update_aim()
 	return last_message
 
@@ -588,8 +583,12 @@ func materials_text() -> String:
 
 
 func _stock() -> Stock:
-	var at := sim.build.center_for(piece(), aim_cell, aim_side) if aim_valid else camera.global_position
-	return sim.stock_at(at)
+	return sim.stock_at(_stock_at())
+
+
+## Whose crates pay: those near the spot you aim at.
+func _stock_at() -> Vector3:
+	return sim.build.center_for(piece(), aim_cell, aim_side) if aim_valid else camera.global_position
 
 
 func _cost_text(cost: Dictionary) -> String:

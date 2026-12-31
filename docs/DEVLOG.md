@@ -2,6 +2,29 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — Co-op C: whoever joins can play
+
+Emmitt: "we can't actually see each other move or interact in the game", "will I be able to interact in his world?", then "Start on co-op".
+
+**Built:**
+- **A joiner can do everything the host can**, in the host's world: search and take, eat and drink, wear gear and use number keys, swing, block, shoot, reload and throw, build and take down, feed machines, hand in at the Hub, gather, chop and hit deposits, climb through windows, drive, sleep, spend perks. It works whichever of you hosts.
+- **It feels immediate.** What you do happens on your own screen at once and in the host's world a moment later. If the host's world says otherwise (somebody took the last can first), yours is put right.
+- **Zombies go for whoever is nearer and can be seen**, for both of you. You can't hurt each other: a pipe bomb hurts its thrower and nobody else.
+- **You see what the other does:** the weapon in their hand, their swings, a flash when they fire, "(asleep)" over their head, their car moving, and you hear them. A horde warning reaches both of you; "Found 2 soda" only whoever searched.
+- **Sleeping:** the night goes by fast once you're both in bed.
+- When the host opens the pause menu, the joiner is told the game is paused. When the host loads a save, the joiner comes along into it. When the joiner's PC drops out in the middle of something, they let go of it (the car stops, the climb ends).
+- The Join screen says when the two copies aren't the same version. **Both PCs need this update**: an older copy can't join a newer one.
+
+**How it works:** `GuestWorld` (src/sim/guest_world.gd), `NetSync.run_action` and the notes in CLAUDE.md under "Co-op C".
+
+**Try it:** on one PC, *Host a game*; on the other, *Join a game* and pick it.
+
+**Tests:** new `test_guest_world.gd` (every action above as a joiner, the host's word winning, and a check that a new action can't be forgotten), more in `test_net_session.gd`. `tools/coop_pair.sh` links two real copies: the joiner builds, takes, swings and drops, and the host sees it; also after leaving and coming back, and (`--reload`) after the host loads a save. A refresh costs the host about 1 ms and 2 KB, ten times a second. Every test file in `test/` passes, run in groups, and so do all three `coop_pair.sh` checks (`--fail-first`, `--rejoin`, `--reload`).
+
+**Known gaps:** the joiner's pause menu doesn't pause anything (the host's world goes on). A sleeping or driving player isn't posed as such on the other screen. Worn gear doesn't show on the other player. Nobody has played it on two PCs yet.
+
+**Next:** Phase D (downed instead of dead, an arrow to the other player), then ramps and upper floors.
+
 ## 2026-12-31 — Deposits you can see and hit, and a key for every weapon
 
 Emmitt: "We might need to do a rust system where there are nodes to mine", then "Start on the deposits", and "we couldn't bind the pistol to 3 or 2".
