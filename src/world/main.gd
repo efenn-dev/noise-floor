@@ -107,6 +107,7 @@ var sound_view: SoundView
 var inventory_screen: InventoryScreen
 var skills_screen: SkillsScreen
 var interactor: Interactor
+var factory_screen: FactoryScreen
 var nav: NavBaker
 var zombie_view: ZombieView
 var melee: Melee
@@ -159,6 +160,8 @@ var driving: CarBody = null  # the car you're in, or null when walking
 var _sun: DirectionalLight3D
 var _moon: DirectionalLight3D
 var _env: Environment
+var _first_light: FirstLight
+var _main_road: MeshInstance3D
 var _sky_mat: ProceduralSkyMaterial  # V1: its colours follow the sun (Atmosphere.sky_colors)
 var _ground_mesh: MeshInstance3D
 var season_shown := ""  # M16: the season whose look is applied (ground, trees, roofs, fog)
@@ -268,6 +271,7 @@ func _ready() -> void:
 	_build_country()  # W3a: the bigger map round the town (nothing in it is saved: the same land every game)
 	_build_player(args)
 	_build_building(args)
+	_dress_world()
 	_build_zombies(args)
 	_build_hud()
 	inventory_screen = InventoryScreen.new()
@@ -629,6 +633,8 @@ func _open_sensor(key: String) -> void:
 
 
 func _m15_screen_open() -> bool:
+	if factory_screen.is_open():
+		return true
 	return sensor_screen.is_open() or base_log_screen.is_open() or help_screen.is_open() or map_screen.is_open() \
 			or project_screen.is_open() or (hub_screen != null and hub_screen.is_open())  # P3: help; M17a: project; F2: Hub
 
@@ -794,6 +800,13 @@ func _process(delta: float) -> void:
 		_save_screenshot()
 
 
+func _dress_world() -> void:
+	_first_light = FirstLight.new()
+	_first_light.name = "FirstLight"
+	add_child(_first_light)
+	_first_light.setup(_env, _main_road, build_view, town, suburbs, rural, street_view)
+
+
 func _apply_time() -> void:
 	if _title_camera != null:
 		return  # the title screen keeps its own dusk look
@@ -821,6 +834,8 @@ func _apply_time() -> void:
 	var fog_day := Atmosphere.fog_tint(elev, SeasonLook.fog_day(season_shown))  # M16: colder in winter; V1: warm at dusk
 	_env.fog_light_color = Color(0.05, 0.06, 0.09).lerp(fog_day, sky_l)
 	_vol_fog_density = lerpf(0.022, 0.002, sky_l)
+	if _first_light != null:
+		_first_light.light(_env, _sun, _moon, arc, elev)
 	_apply_fog()
 	_hud.text = "Day %d · %s %s" % [clock.day, clock.season_name(), clock.clock_text()]
 
@@ -828,6 +843,8 @@ func _apply_time() -> void:
 ## M16: the season's look: ground, tree leaves, roofs (the fog colour follows in _apply_time).
 func apply_season(season: String) -> void:
 	season_shown = season
+	if _first_light != null:
+		_first_light.season(season)
 	if _ground_mesh != null:
 		_ground_mesh.material_override = SeasonLook.ground_material(season)
 	if street_view != null:
@@ -1228,6 +1245,8 @@ func _apply_settings() -> void:
 		sim.enable_horde_brains(Settings.horde_brains or _horde_flag)
 	Settings.apply_engine()
 	Atmosphere.apply_quality(_env, _sun, Settings.graphics)
+	if _first_light != null:
+		_first_light.quality(_env, _sun, Settings.graphics)
 
 
 ## Saves the game (sim state plus where you're looking). Returns "" or what went wrong.
@@ -1405,7 +1424,13 @@ func _build_town(lay_houses: bool = true, lay_factory: bool = true, lay_props: b
 	# if built (so they muffle, break and save like the player's own), plus a roof drawn by TownView.
 	# Searchable things: fridges and cabinets inside the houses, every car's trunk, crates in the factory.
 	# The factory (W1b) is a hall of the same pieces: brick walls, a wide open doorway on the road, windows.
-	_add_block(Vector3(0, 0.01, -55), Vector3(8, 0.02, 130), Color(0.17, 0.17, 0.19), false, Surfaces.material("asphalt", 4.0, Color(0.55, 0.55, 0.55)))
+	_main_road = MeshInstance3D.new()
+	var slab := BoxMesh.new()
+	slab.size = Vector3(8, 0.02, 130)
+	_main_road.mesh = slab
+	_main_road.position = Vector3(0, 0.01, -55)
+	_main_road.material_override = Surfaces.material("asphalt", 4.0, Color(0.55, 0.55, 0.55))
+	add_child(_main_road)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	for i in 48:
@@ -1782,6 +1807,9 @@ func _build_building(args: Dictionary) -> void:
 	interactor = Interactor.new()
 	add_child(interactor)
 	interactor.setup(sim, player.camera, builder, [player.get_rid()])
+	factory_screen = FactoryScreen.new()
+	add_child(factory_screen)
+	interactor.opened_factory.connect(func(key: String) -> void: factory_screen.open(sim, key))
 	interactor.entered_car.connect(_enter_car)
 	interactor.opened_workbench.connect(_open_workbench)
 	interactor.opened_hub.connect(func(_key: String) -> void: hub_screen.open())  # F2
@@ -2519,6 +2547,8 @@ func _title_view(on: bool) -> void:
 	_env.fog_light_color = Color(0.36, 0.33, 0.4)
 	_env.fog_light_energy = 0.6
 	_env.volumetric_fog_density = 0.012
+	if _first_light != null:
+		_first_light.light(_env, _sun, _moon, 7.0, 10.0)
 
 
 func _exit_tree() -> void:

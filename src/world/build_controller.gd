@@ -353,22 +353,28 @@ func try_remove() -> String:
 		var key := aim_remove_key
 		var piece: Dictionary = sim.build.pieces[key]
 		var back := {} if sim.build.is_broken(key) else sim.build.refund_for(piece)
+		var held := {}
+		if sim.build.kind_of(piece["id"]) in FactoryAccess.KINDS + ["belt"]:
+			held = sim.factory.contents_at(piece["cell"])
 		var refund := sim.stock_at(sim.build.piece_center(key))
 		refund.refund_to_storage = true  # refunds go back in the crate, not your back
 		last_message = sim.build.remove(key, refund)
 		if last_message == "":
 			sim.stats.note_removed(piece["id"])  # P12
-			sim.add_message(removed_words(String(sim.data.buildables[piece["id"]]["name"]), back, not refund.crates.is_empty()), 5.0)
+			sim.add_message(removed_words(String(sim.data.buildables[piece["id"]]["name"]), back, not refund.crates.is_empty(), held), 5.0)
 		update_aim()
 	return last_message
 
 
 ## P6 (playtest: a door "disappeared"): right-click in build mode takes a piece down without a word, so say
 ## what came down and where its materials went.
-func removed_words(name: String, back: Dictionary, to_crate: bool) -> String:
-	if back.is_empty():
-		return "Took down the %s" % name
-	return "Took down the %s: %s back %s" % [name, _cost_text(back), "in the crate" if to_crate else "in your pockets"]
+func removed_words(name: String, back: Dictionary, to_crate: bool, held := {}) -> String:
+	var words := "Took down the %s" % name
+	if not back.is_empty():
+		words += ": %s back %s" % [_cost_text(back), "in the crate" if to_crate else "in your pockets"]
+	if not held.is_empty():
+		words += "\nContents returned to your pockets  ·  %s" % _cost_text(held)
+	return words
 
 
 ## Raycasts from the camera and works out the snapped cell/edge, whether it's buildable, and the ghost.

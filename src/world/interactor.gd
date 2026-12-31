@@ -1,11 +1,11 @@
 class_name Interactor
 extends Node3D
-## Looking at a machine or belt (outside build mode) shows what's in it. E takes a machine's output
-## and loads it with any recipe inputs you carry, or picks up everything on a belt.
+## E inspects machines, turrets and bins without moving stock. Belts still have quick pickup.
 ## Cars: E at the back searches the trunk, E anywhere else gets in (main does the switch when
 ## entered_car fires), G siphons, R pours in gas cans, T repairs.
 
 signal entered_car(id: String)
+signal opened_factory(key: String)
 signal opened_workbench(key: String)  # M14: E on a workbench (main opens the screen)
 signal opened_hub(key: String)  # F2: E on the Hub (main opens the milestones screen)
 signal opened_project(id: String)  # M17a: E on the water tower (main opens the project screen)
@@ -249,9 +249,10 @@ func interact() -> String:
 			last_message = sim.start_broadcast(target_key)
 			return last_message
 		# M15: automated defense
-		"turret":
-			last_message = sim.turret_interact(target_cell, sim.build.piece_center(target_key))
-			return last_message
+		"turret", "machine", "hopper", "repair_station":
+			last_message = ""
+			opened_factory.emit(target_key)
+			return ""
 		"sensor":
 			opened_sensor.emit(target_key)
 			return ""
@@ -267,7 +268,7 @@ func interact() -> String:
 		"bear_trap":
 			last_message = sim.reset_trap(target_key)
 			return last_message
-	# Machines load from your pockets and nearby crates; what they made goes in your pockets.
+	# Loose belt cargo still goes directly into the player's pockets.
 	var moved: Dictionary = sim.machine_interact(target_cell, sim.build.piece_center(target_key))
 	var parts := PackedStringArray()
 	if not moved["took"].is_empty():
@@ -402,19 +403,19 @@ func status_text() -> String:
 			parts.append("%s (%d%%)" % [t.parts[slot]["name"], roundi(100.0 * float(t.parts[slot]["condition"]))])
 		if not parts.is_empty():
 			lines.append("fitted: " + ", ".join(parts))
-		lines.append("[E] load %s, fit a suppressor or scope from your pockets · or feed it with a belt or a hopper" % ammo_name)
+		lines.append("[E] manage ammo · load or take %s and change attachments" % ammo_name)
 	elif kind == "hopper":
 		var bin: Factory.Bin = f.bins[target_cell]
 		lines.append("Ammo hopper · %s · feeds the turret in front of it" % ("empty" if bin.count == 0
 				else "%d/%d %s" % [bin.count, bin.cap, String(sim.data.item_name(bin.item)).to_lower()]))
-		lines.append("[E] load ammo from your pockets · or feed it with a belt")
+		lines.append("[E] manage ammo · load or take rounds")
 	elif kind == "repair_station":
 		var rs: Factory.Bin = f.bins[target_cell]
 		var rb: Dictionary = sim.data.buildables["repair_station"]
 		lines.append("Repair station · %d/%d wall panels · every %d s fixes the most damaged wall within %d m · %s" % [
 				rs.count, rs.cap, int(rb["interval"]), int(rb["range"]),
 				"powered" if sim.power.is_powered(target_key) else "NO POWER (%d W)" % roundi(rb["watts"])])
-		lines.append("[E] load wall panels (the Press makes them) · or feed it with a belt")
+		lines.append("[E] manage panels · load or take wall panels")
 	elif kind == "sensor":
 		var sen: Dictionary = sim.automation.sensors[target_key]
 		var sb: Dictionary = sim.data.buildables[sim.build.pieces[target_key]["id"]]
@@ -498,10 +499,7 @@ func status_text() -> String:
 			lines.append("Fed straight from the machine behind it: %d%% faster" % roundi(Factory.CHAIN_BONUS * 100.0))
 		if m.watts > 0.0:
 			lines.append("needs %d W · %s" % [roundi(m.watts), _network_line(sim.power.network_of(target_key))])
-		var names := PackedStringArray()
-		for item: String in m.recipe["in"]:
-			names.append(sim.data.item_name(item))
-		var hint := "[E] take output, load %s" % ", ".join(names)
+		var hint := "[E] manage stock · take output or move inputs"
 		if sim.data.buildables[m.id]["recipes"].size() > 1:
 			hint += "   [R] make something else"
 		hint += _muffle_hint(m.muffled, m.boxed)

@@ -2,6 +2,16 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — First Light and factory controls
+
+The old nail turret could swallow all the nails you were saving to build with. Press **E** to check a turret, hopper, repair station or production machine. The panel shows live counts and lets you load or take one, five or all. Loading starts with your pockets. Turn on Nearby crates to draw from nearby storage too. Taking always sends items to your pockets. You can fit and remove turret parts separately. Production and attacks continue while you decide.
+
+Try loading five nails. Take one back and dismantle the turret beside a crate. The receipt separates the building materials returned to storage from the unfired nails in your pockets. Enemy destruction still costs you the ammunition. A hopper or belt can refill an emptied turret.
+
+**B** shows how many pieces in a category you can afford with your current materials and unlocks. On Main Street, look for pitched roofs, different window divisions, walkways, wires and the twin stacks of the foundry. Inside the hall, follow the lit doors under the crane. Try sunrise, late afternoon and winter. Low graphics keeps the silhouettes and drops the extra lights, grass, cloud shader and reflective road.
+
+This is a private branch. The controls follow the existing host and solo rules. Joining players still have the same limits. There are no changes to save formats or the network. Next, check movement through the new menu with a player under attack, then compare frame times on the second PC before extending the street details into more districts.
+
 ## 2026-12-31 — Deposits you can see and hit, and a key for every weapon
 
 Emmitt: "We might need to do a rust system where there are nodes to mine", then "Start on the deposits", and "we couldn't bind the pistol to 3 or 2".
