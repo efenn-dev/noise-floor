@@ -159,6 +159,8 @@ var projectile_events: Array = []
 var projectile_pickups: Dictionary = {}  # container id -> world position for the world pickup view
 var embedded_bolts: Dictionary = {}      # zombie id -> recoverable bolts added to its corpse
 var _next_projectile := 1
+## Offline gunfire. Co-op actions and thrown items retain their own protocol.
+var flight := preload("res://src/sim/shot_flight.gd").new()
 var _ballistic_rng := RandomNumberGenerator.new()
 ## For the stats screen: zombies killed (by you, your turrets, traps or your car) and your deaths.
 var tally := {"kills": 0, "deaths": 0}  # saved; `stats` below is the per-sitting session log
@@ -401,6 +403,7 @@ func step() -> void:
 	active = was_active
 	_to_all = was_to_all
 	_tick_ballistics(TICK)
+	flight.advance(self, TICK)
 	var night := clock.is_night()
 	var roster := []  # co-op A: every player; each zombie minds the nearest living one (Horde.nearest_player)
 	for i in players.size():

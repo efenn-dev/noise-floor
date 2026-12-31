@@ -302,9 +302,9 @@ func _shoot() -> String:
 		var id: int = main.shooter.fire()
 		if id != -2:
 			shots += 1
-		if id >= 0:
-			hits += 1
 		await _frames(45)
+		if id >= 0 or (id != -2 and main.shooter.last_hit_id >= 0):
+			hits += 1
 	return "gun %s; %d shots, %d met a zombie" % ["found" if had else "given (--gun path)", shots, hits]
 
 

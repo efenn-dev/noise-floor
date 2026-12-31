@@ -136,7 +136,11 @@ func _draw_arc(visible_now: bool) -> void:
 
 func _sync_projectiles() -> void:
 	var live := {}
-	for bolt: Dictionary in sim.projectiles:
+	var bolts := sim.projectiles.duplicate()
+	for shot: Dictionary in sim.flight.flying:
+		if shot["base"] == "crossbow":
+			bolts.append(shot)
+	for bolt: Dictionary in bolts:
 		var id := int(bolt["id"])
 		live[id] = true
 		if not _flying.has(id):

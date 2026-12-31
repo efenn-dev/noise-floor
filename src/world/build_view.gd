@@ -273,6 +273,7 @@ func _add_window(body: StaticBody3D, key: String, size: Vector3) -> void:
 	var h := size.y / 2.0
 	var sill := 0.9
 	var top := 0.5
+	var frame: Array[AABB] = []
 	for part: Array in [[Vector3(size.x, sill, size.z), Vector3(0, -h + sill / 2.0, 0)],
 			[Vector3(size.x, top, size.z), Vector3(0, h - top / 2.0, 0)],
 			[Vector3(0.3, size.y - sill - top, size.z), Vector3(-size.x / 2.0 + 0.15, -h + sill + (size.y - sill - top) / 2.0, 0)],
@@ -284,6 +285,8 @@ func _add_window(body: StaticBody3D, key: String, size: Vector3) -> void:
 		m.position = part[1]
 		m.material_override = mat
 		body.add_child(m)
+		frame.append(AABB(part[1] - part[0] * 0.5, part[0]))
+	body.set_meta("frame_boxes", frame)
 	var glass := _add_part(body, Vector3(size.x - 0.6, size.y - sill - top, 0.03),
 			Vector3(0, -h + sill + (size.y - sill - top) / 2.0, 0), Color(0.6, 0.75, 0.85, 0.25))
 	glass.name = "Glass"

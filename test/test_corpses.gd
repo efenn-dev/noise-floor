@@ -60,7 +60,7 @@ func test_loot_table_and_what_it_carried() -> void:
 			empties += 1
 		sim.horde.zombies.erase(z.id)
 		sim.loot.remove(cid)
-	check(found.size() >= 3, "corpses give a few different things (%s)" % found.keys())
+	check(found.size() >= 3, "corpses give a few different things (%s)" % [found.keys()])
 	check(empties > 3 and empties < 37, "some corpses have nothing on them (%d of 40)" % empties)
 	for item: String in found:
 		check(sim.data.loot["zombie"]["items"].any(func(e: Dictionary) -> bool: return e["item"] == item), "%s is on the zombie table" % item)

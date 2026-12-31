@@ -10,7 +10,38 @@ var _bodies: Dictionary = {}  # id -> ZombieBody
 func setup(p_sim: SimWorld, p_player: Node3D) -> void:
 	sim = p_sim
 	player = p_player
+	sim.flight.actors = _trace_shot
 	sync()
+
+
+## Use the fitted boxes even where the physics areas sleep. Only bodies near a live segment
+## need a bone query. A shot through the gap beside an arm continues to the next target.
+func _trace_shot(start: Vector3, finish: Vector3) -> Dictionary:
+	var best := {}
+	if start.is_equal_approx(finish):
+		return best
+	var nearest := start.distance_squared_to(finish)
+	for id: int in _bodies:
+		var body: ZombieBody = _bodies[id]
+		if body.brain.is_dead() or not sim.horde.zombies.has(id):
+			continue
+		var root := body.global_position
+		if Geometry3D.get_closest_point_to_segment(root, start, finish).distance_squared_to(root) > 9.0:
+			continue
+		for shape: CollisionShape3D in body._hit_shapes:
+			var size := (shape.shape as BoxShape3D).size
+			var box := AABB(-size * 0.5, size)
+			var local := shape.to_local(start)
+			var contact: Variant = local if box.has_point(local) else box.intersects_segment(local, shape.to_local(finish))
+			if contact == null:
+				continue
+			var point := shape.to_global(contact)
+			var dist := start.distance_squared_to(point)
+			if dist <= nearest:
+				nearest = dist
+				best = {"pos": point, "normal": (start - finish).normalized(),
+						"zombie": id, "zone": shape.get_parent().get_meta("zone")}
+	return best
 
 
 func body_for(id: int) -> ZombieBody:
