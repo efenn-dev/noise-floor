@@ -20,7 +20,14 @@ STOPS = {
     "3": ["--park", "--time=7.8", "--zombies=0"],
     "4": ["--cam=1,0,-6,0,2", "--time=22", "--zombies=0", "--flashlight"],
     "5": ["--day=16", "--time=9", "--zombies=0"],
+    "6": ["--time=8", "--gun=rifle", "--zombies=0", "--zombie=-2,-4,-1,-5,0,-4,1,-6,2,-5",
+          "--zombie-body=heavy,slim,default,woman,short"],
+    "7": ["--zombies=0", "--gun=rifle", "--workbench", "--bench-demo"],
 }
+MODEL_TESTS = ("model_workshop", "art_models", "textured_looks", "zombie_types_world", "hitboxes",
+               "hands", "hand_poses", "gun_mods", "guns", "guns_world", "new_weapons", "gear",
+               "inventory_screen", "first_light", "items_in_world", "build_menu", "learning", "skills",
+               "skills_screen", "factory_world")
 
 
 def clear_pc(own=None):
@@ -77,22 +84,28 @@ def run(env, tag, args, limit=None):
     errors = [line for line in lines if "ERROR:" in line or "Parse Error" in line]
     if tag == "check" and not any("ok  " in line and "test_first_light.gd" in line for line in lines):
         errors.extend([line for line in lines if line.startswith("FAIL")] or ["The requested test didn't complete."])
+    if tag == "check-models":
+        for case in MODEL_TESTS:
+            if not any("ok  " in line and f"test_{case}.gd" in line for line in lines):
+                errors.append("Missing successful run of " + case)
     if tag == "photos" and not any(line.startswith("Saved low ") for line in lines):
         errors.append("The camera pass didn't finish.")
+    if tag in ("model-photos", "model-rehearsal") and "Workshop tour complete" not in lines:
+        errors.append("The workshop tour didn't finish.")
     if p.returncode or errors:
         print("\n".join(errors[:8]))
         raise SystemExit(f"Godot stopped ({p.returncode}). See {log}")
-    if tag in ("check", "photos"):
+    if tag in ("check", "photos", "check-models", "model-photos", "model-rehearsal"):
         print("\n".join(lines[-16:]))
 
 
 def main(mode):
-    if mode not in (*STOPS, "check", "photos"):
-        raise SystemExit("Choose a stop from 1 to 5.")
+    if mode not in (*STOPS, "check", "photos", "check-models", "model-photos", "model-rehearsal", "model-smoke"):
+        raise SystemExit("Choose a stop from 1 to 7.")
     if not ENGINE.is_file() or not (ROOT / "project.godot").is_file():
         raise SystemExit("Missing Godot or the private worktree.")
     token = "Noise Floor | First Light II | " + mode + " | " + uuid.uuid4().hex
-    deadline = time.monotonic() + (180 if mode in ("check", "photos") else 0)
+    deadline = time.monotonic() + (0 if mode in STOPS else 180)
     while True:
         if not fair_lock.LOCK.exists() and clear_pc():
             try:
@@ -114,6 +127,17 @@ def main(mode):
                                       "res://tools/first_light_photos.gd"], 30)
             run(env, mode, ["--headless", "--fixed-fps", "60", "--script", "res://test/run_tests.gd",
                             "--", "--only=test_first_light.gd"], 120)
+        elif mode in ("check-models", "model-smoke"):
+            selection = "|".join(f"test_{case}.gd" for case in MODEL_TESTS) if mode == "check-models" else "test_model_workshop.gd"
+            run(env, mode, ["--headless", "--fixed-fps", "60", "--script", "res://test/run_tests.gd",
+                            "--", "--only=" + selection], 200)
+        elif mode in ("model-photos", "model-rehearsal"):
+            engine = ["--headless", "--fixed-fps", "60"] if mode == "model-rehearsal" else ["--max-fps", "30"]
+            run(env, mode, [*engine, "--audio-driver", "Dummy", "--script", "res://tools/model_photos.gd",
+                            "--", "--no-hints", "--time=8", "--graphics=high", "--zombies=0"], 150)
+        elif mode == "7":
+            run(env, "walk", ["--max-fps", "60", "--script", "res://tools/model_photos.gd",
+                              "--", "--no-hints", *STOPS[mode]])
         elif mode == "photos":
             run(env, mode, ["--max-fps", "30", "--audio-driver", "Dummy", "--script",
                             "res://tools/first_light_photos.gd", "--", "--no-hints", "--time=6.45",

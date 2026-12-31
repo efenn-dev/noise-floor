@@ -117,7 +117,7 @@
 		"shove": {"name": "Shove", "row": 2, "needs": "heavy_swing", "icon": "bat", "text": "Hits knock zombies 10% further back per rank", "effects": {"knockback": 0.1}},
 		"field_medic": {"name": "Field Medic", "row": 2, "needs": "thick_skin", "icon": "bandage", "text": "Bandages heal 4 more and you heal 10% faster per rank", "effects": {"bandage_heal": 4, "heal_rate": 0.1}},
 		"quick_hands": {"name": "Quick Hands", "row": 3, "needs": "steady_hands", "icon": "ammo_standard", "text": "Reloads 10% faster per rank", "effects": {"reload_speed": 0.1}},
-		"gunsmith": {"name": "Gunsmith", "row": 3, "needs": "steady_hands", "icon": "machined_suppressor", "text": "Rank 1: machined suppressor and subsonic rounds at the workbench. Suppressed shots 2 quieter per rank", "effects": {"suppressed_quiet": 2}},
+		"gunsmith": {"name": "Gunsmith", "row": 3, "needs": "steady_hands", "icon": "machined_suppressor", "text": "Rank 1 unlocks the hunting rifle, shotgun, machined suppressor and subsonic rounds at the workbench. Suppressed shots 2 quieter per rank", "effects": {"suppressed_quiet": 2}},
 		"iron_hide": {"name": "Iron Hide", "row": 3, "needs": "thick_skin", "icon": "jacket", "text": "Take 4% less and bleed 3% less often per rank", "effects": {"damage_cut": 0.04, "bleed_cut": 0.03}}
 	},
 	"hotwire_level": 2,
