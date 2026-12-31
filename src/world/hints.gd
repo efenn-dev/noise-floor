@@ -14,7 +14,7 @@ const STEPS := [
 	"Press 1 and click the ground to lay a foundation, then B and pick a Smelter to put on it",
 	"A smelter needs power: press B and build a Generator and a Power pole beside it",
 	"Press E on the generator to load gas cans (your crate has some; G siphons more from cars)",
-	"Press E on the smelter: it loads scrap metal and makes metal plates (E again takes them)",
+	"Press E on the smelter. Turn on Nearby crates, load scrap metal and take the finished plates.",
 	"It's loud. Zombies hear it. Press N to see how far",
 	"Wall it in, or press U on it to fit a muffler",
 	# F2: the Hub

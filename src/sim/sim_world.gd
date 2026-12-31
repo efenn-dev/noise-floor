@@ -2166,15 +2166,19 @@ func place_piece(id: String, cell: Vector2i, side: int, at: Vector3) -> String:
 ## "id", "back": the materials, "to_crate"}.
 func take_down(key: String) -> Dictionary:
 	if not build.pieces.has(key):
-		return {"why": "It's already gone", "id": "", "back": {}, "to_crate": false}
+		return {"why": "It's already gone", "id": "", "back": {}, "to_crate": false, "held": {}}
 	var piece: Dictionary = build.pieces[key]
 	var back := {} if build.is_broken(key) else build.refund_for(piece)
+	var held := {}
+	if build.kind_of(piece["id"]) in FactoryAccess.KINDS + ["belt"]:
+		held = factory.contents_at(piece["cell"])
 	var refund := stock_at(build.piece_center(key))
 	refund.refund_to_storage = true  # refunds go back in the crate, not your back
 	var why := build.remove(key, refund)
 	if why == "":
 		stats.note_removed(piece["id"])  # P12
-	return {"why": why, "id": piece["id"], "back": back, "to_crate": not refund.crates.is_empty()}
+	return {"why": why, "id": piece["id"], "back": back, "to_crate": not refund.crates.is_empty(),
+			"held": held if why == "" else {}}
 
 
 ## Loads gas cans into generator `key`; returns how many went in.

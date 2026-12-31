@@ -353,17 +353,21 @@ func try_remove() -> String:
 		var down := sim.take_down(aim_remove_key)
 		last_message = down["why"]
 		if last_message == "":
-			sim.add_message(removed_words(String(sim.data.buildables[down["id"]]["name"]), down["back"], down["to_crate"]), 5.0)
+			sim.add_message(removed_words(String(sim.data.buildables[down["id"]]["name"]),
+					down["back"], down["to_crate"], down["held"]), 5.0)
 		update_aim()
 	return last_message
 
 
 ## P6 (playtest: a door "disappeared"): right-click in build mode takes a piece down without a word, so say
 ## what came down and where its materials went.
-func removed_words(name: String, back: Dictionary, to_crate: bool) -> String:
-	if back.is_empty():
-		return "Took down the %s" % name
-	return "Took down the %s: %s back %s" % [name, _cost_text(back), "in the crate" if to_crate else "in your pockets"]
+func removed_words(name: String, back: Dictionary, to_crate: bool, held := {}) -> String:
+	var words := "Took down the %s" % name
+	if not back.is_empty():
+		words += ": %s back %s" % [_cost_text(back), "in the crate" if to_crate else "in your pockets"]
+	if not held.is_empty():
+		words += "\nContents returned to your pockets  ·  %s" % _cost_text(held)
+	return words
 
 
 ## Raycasts from the camera and works out the snapped cell/edge, whether it's buildable, and the ghost.

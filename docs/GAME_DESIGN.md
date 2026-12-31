@@ -169,6 +169,9 @@ One real minute = one in-game hour, so a full day is 24 real minutes. The sun is
 ## Milestones
 
 Each milestone is one cloud session or branch, sized to finish. Check the box when it's merged.
+
+- [ ] **First Light and factory controls.** Follow the foundry stacks home, recognize streets by their rooflines and see the weather reflected in the road. Press E to check a machine, turret or supply bin before deciding what to move. Unused ammunition can come back out in the field.
+
 **First playable = M1–M5:** walk a dark town, build a noisy machine line, and defend it from the zombies it attracts.
 
 - [x] **M0 — Skeleton.** Godot 4.7 project, greybox town, day/night sun, headless tests, screenshot tool, cloud bootstrap.
