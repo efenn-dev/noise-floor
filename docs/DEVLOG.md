@@ -2,6 +2,26 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — Deposits you can see and hit, and a key for every weapon
+
+Emmitt: "We might need to do a rust system where there are nodes to mine", then "Start on the deposits", and "we couldn't bind the pistol to 3 or 2".
+
+**Built:**
+- **A tall sign in every deposit**, seen over the roofs: a picture box of what's there on all four sides (framed in its colour on the map), orange flags for how rich it is (one, two or three) and a lamp that blinks at night. The spot for the machine is painted in thick yellow corners with a picture of the machine that goes there, for someone who can't read yet.
+- **Hit a scrap heap or a timber stand** with a melee weapon for scrap or planks. A normal deposit pays per swing like a wreck or a tree does, a poor one half, a rich one double, and it never runs out. A **glowing spot** shows on the side facing you: a swing that meets it counts double, doesn't wear the weapon, rings, and the spot moves on. Forage piles can be hit too. Wells and tankers point you to E.
+- A minute at the town's poor heap with a pipe gives about 10 scrap, or about 21 on the glowing spot; at a normal one 21 and 43. Stamina sets the pace. A miner on the poor heap gives 7.5 a minute with nobody there.
+- **Four more near the start**, all normal: scrap south (-17, 43) and west (-29, -35), timber east (31, -35) and south (-35, 43). An older save gets them too, but not where you already have something standing or parked; that is saved, so a joiner sees the same ones. No tree outside those spots moves.
+- **Weapons on number keys:** drag any weapon onto a number in the pockets screen, or click it and press the number; one you weren't wearing is put on. A weapon never loses its key: if food takes it, the weapon moves to an empty one. The kid's save had soda on 3 and the pistol on nothing; it gets a key when loaded.
+- A joined game stops sending once the host has closed theirs (it filled the log with errors).
+
+**Try it on the PC:** `play.bat --cam=26,0,11,180,-14 --time=12` stands you at the town heap.
+
+**Tests:** new `test_deposits.gd`, more in `test_hotbar.gd`, `test_loot_screen.gd` and `test_resource_nodes.gd`. The files for deposits, gathering, miners, supplies, the hotbar, pockets, the loot screen, the network link, saves, melee, trees and wrecks, the map and the data pass, and `tools/coop_pair.sh` links two copies. The full suite was not run.
+
+**Known gaps:** a joined player still can't swing, so no hitting deposits in somebody else's world until Phase C.
+
+**Next:** Phase C (the joiner can loot, build and fight).
+
 ## 2026-12-31 — Miners you can build before the factory, and saplings on the ground
 
 From Emmitt watching the kid play (see `docs/PLAYTESTS.md`).

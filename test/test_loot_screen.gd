@@ -130,6 +130,20 @@ func test_drag_items_gear_slots_and_hotbar() -> void:
 	sim.inventory.add("plank", 1)
 	var plank := screen.drag_data("plank", InventoryScreen.POCKETS)
 	check(not screen.can_drop(plank, "hotbar:3"), "building material is invalid on the item hotbar")
+	# Playtest 2026-12-31: a pistol dragged onto a number was refused.
+	var pistol := sim.gear.make("pistol", "civilian", "white")
+	sim.gear.pieces.append(pistol)
+	var gun := screen.drag_data(InventoryScreen.GEAR + str(pistol["uid"]), InventoryScreen.POCKETS)
+	check(screen.can_drop(gun, "hotbar:1"), "a pistol can drop on key 2")
+	eq(screen.drop_data(gun, "hotbar:1"), "%s is on key 2" % pistol["name"], "it says so")
+	eq(sim.hotbar.entry(1), "slot:sidearm", "key 2 draws the pistol")
+	check(sim.gear.is_equipped(int(pistol["uid"])), "and it's worn")
+	var worn_gun := screen.drag_data(InventoryScreen.GEAR + str(pistol["uid"]), InventoryScreen.WORN)
+	check(screen.can_drop(worn_gun, "hotbar:2"), "worn, it can drop on key 3 too")
+	screen.drop_data(worn_gun, "hotbar:2")
+	eq(sim.hotbar.entry(2), "slot:sidearm", "key 3 draws it")
+	var hat_again := screen.drag_data(InventoryScreen.GEAR + str(hat["uid"]), InventoryScreen.POCKETS)
+	check(not screen.can_drop(hat_again, "hotbar:2"), "a hat can't")
 	screen.free()
 
 

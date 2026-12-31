@@ -1295,6 +1295,7 @@ func _apply_save(save: Dictionary) -> void:
 		var to: Vector3 = sim.players[0].pos - player.position
 		if Vector2(to.x, to.z).length() > 0.5:
 			player.set_look(rad_to_deg(atan2(-to.x, -to.z)), 0.0)
+	node_view.drop_missing()  # a deposit new to the map stays out of your base
 	nav.bake_now()  # the saved base changes where zombies can walk
 	_apply_time()
 	sim.add_message("Loaded: day %d, %s" % [sim.clock.day, sim.clock.clock_text()], 3.0)
@@ -1458,12 +1459,14 @@ func _build_country() -> void:
 	road_view.name = "RoadView"
 	add_child(road_view)
 	var keep_out: Array = []  # F1: nothing grows on the resource nodes
+	var later: Array = []  # nor on those added to the map since, without moving any other tree
 	for n: Dictionary in sim.resource_nodes:
-		keep_out.append(Vector2(n["pos"].x, n["pos"].z))
-		keep_out.append(Vector2(n["prop_pos"].x, n["prop_pos"].z))
+		var list := later if n["added"] else keep_out
+		list.append(Vector2(n["pos"].x, n["pos"].z))
+		list.append(Vector2(n["prop_pos"].x, n["prop_pos"].z))
 	for sp: Dictionary in sim.supplies.truck_cfg().get("spots", []):  # R1b: nor where a supply truck may land
 		keep_out.append(Vector2(float(sp["pos"][0]), float(sp["pos"][1])))
-	country = CountryPlan.generate(sim.seed_value, keep_out)
+	country = CountryPlan.generate(sim.seed_value, keep_out, later)
 	sim.place_country(country)  # W3d: the wrecks' trunks can be searched
 	country_view = CountryView.new()
 	country_view.name = "CountryView"
@@ -1953,6 +1956,7 @@ func _build_zombies(args: Dictionary) -> void:
 	add_child(view_feel)
 	view_feel.setup(sim, player)
 	melee.feel = view_feel
+	melee.nodes = node_view
 	shooter.feel = view_feel
 	thrower.feel = view_feel
 	bag_view = BagView.new()

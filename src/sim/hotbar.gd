@@ -95,7 +95,9 @@ func _bar(bar: String) -> Array:
 
 
 ## Puts `entry` on slot `i` (0-9) of the bar its kind belongs on, clearing it from that bar's other slots so a
-## thing is on one key. Returns "" or why not.
+## thing is on one key. A weapon never falls off the bar: whatever takes its key, the weapon moves to the key that
+## came free, or the first empty one (playtest 2026-12-31: a soda on key 3 left the pistol on no key at all).
+## Returns "" or why not.
 func assign(i: int, entry: String) -> String:
 	if i < 0 or i >= SLOTS:
 		return "No such slot"
@@ -103,11 +105,29 @@ func assign(i: int, entry: String) -> String:
 	if why != "":
 		return why
 	var bar := _bar(bar_for(entry))
+	var was := String(bar[i])
+	var from := -1
 	for j in SLOTS:
 		if bar[j] == entry:
 			bar[j] = ""
+			from = j
 	bar[i] = entry
+	if was.begins_with(SLOT) and was != entry:
+		var to := from if from != -1 else bar.find("")
+		if to != -1:
+			bar[to] = was
 	return ""
+
+
+## Makes sure weapon slot `slot` is on some key, taking the first empty one if it's on none. Returns the key it was
+## just given, or -1 (it already had one, every key is taken, or it isn't a weapon slot).
+func give_key(slot: String) -> int:
+	if not WEAPON_SLOTS.has(slot) or find(slot_entry(slot)) != -1:
+		return -1
+	var i := slots.find("")
+	if i != -1:
+		slots[i] = slot_entry(slot)
+	return i
 
 
 func clear(i: int, bar: String = HANDS_BAR) -> void:

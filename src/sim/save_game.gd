@@ -217,6 +217,8 @@ static func to_dict(sim: SimWorld) -> Dictionary:
 		"perk_snooze": sim.players[0].perk_snooze_until,  # P12
 		"perk_reset_day": sim.players[0].perk_reset_day,  # P13
 		"salvage": sim.salvage.to_dict(),  # P11: felled trees, stripped wrecks
+		"nodes": sim.resource_nodes.map(func(n: Dictionary) -> String: return n["id"]),  # which deposits this game has...
+		"nodes_off": sim.nodes_off.duplicate(),  # ...and which it does without (SimWorld.settle_nodes)
 		"supplies": sim.supplies.to_dict(),  # R1b: trucks, piles, the guardians put out
 		"rescue": {"state": sim.rescue_state, "day": sim.rescue_day, "hours": sim.broadcast_hours, "due": sim.rescue_due},
 		"zombies": zombies,
@@ -316,6 +318,9 @@ static func _load_slot(sim: SimWorld, sd: Dictionary, version: int) -> void:
 		sim.gear.give_start()
 	if version < 15:
 		_wear_best_legacy_bag(sim)
+	for slot: String in Hotbar.WEAPON_SLOTS:  # a weapon worn but on no number key (an item took it) gets an empty one
+		if sim.gear.equipped.get(slot) is Dictionary:
+			sim.hotbar.give_key(slot)
 	var saved_hands := str(sd.get("hands", "melee"))
 	if version < 15 and saved_hands == "gun":
 		saved_hands = sim.gear.gun_slot()
@@ -493,6 +498,7 @@ static func apply(sim: SimWorld, d: Dictionary) -> String:
 				"kind": str(b.get("kind", SimWorld.BAG)), "yaw": float(b.get("yaw", 0.0))})  # V34: older saves: bags
 	sim._next_bag = int(d["next_bag"])
 	sim._rng.state = int(d["rng_state"])
+	sim.settle_nodes(Array(d.get("nodes", [])), Array(d.get("nodes_off", [])))  # after your pieces and cars are back
 	return ""
 
 

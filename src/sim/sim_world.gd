@@ -1108,8 +1108,8 @@ func equip_from_container(id: String, uid: int, slot: String = "") -> String:
 		var taken := gear.take(int((old as Dictionary)["uid"]))
 		held.append(taken)
 		return "Equipped %s (your %s stayed in the %s: too heavy to carry)" % [piece["name"], taken["name"],
-				container_name(id).to_lower()]
-	return "Equipped " + String(piece["name"])
+				container_name(id).to_lower()] + _new_key(own)
+	return "Equipped " + String(piece["name"]) + _new_key(own)
 
 
 func can_take_container_gear(id: String, uid: int) -> String:
@@ -1576,7 +1576,41 @@ func equip_gear(uid: int) -> String:
 	stats.note_gear_equipped("%s (%s)" % [piece["name"], piece["rarity"]])
 	if guidance.better_gear_uid == uid:
 		guidance.clear_better_gear()
-	return "Equipped " + piece["name"]
+	return "Equipped " + piece["name"] + _new_key(gear.slot_of(piece))
+
+
+## A weapon you put on must be on a number key: if its slot is on none, it takes the first empty one. " (key 8)" or "".
+func _new_key(slot: String) -> String:
+	var i := hotbar.give_key(slot)
+	return " (key %s)" % Hotbar.key_name(i) if i != -1 else ""
+
+
+## Puts a weapon you wear, carry, or see in the open container `container_id` on hands key `i`: its slot goes on the
+## key, and a weapon you weren't wearing is put on, so the key draws the one you picked. Returns the message.
+func key_weapon(i: int, uid: int, container_id: String = "") -> String:
+	var piece := gear.find(uid)
+	var boxed := false
+	if piece.is_empty():
+		for held: Dictionary in container_gear(container_id):
+			if int(held["uid"]) == uid:
+				piece = held
+				boxed = true
+	var slot := gear.slot_of(piece) if not piece.is_empty() else ""
+	if not Hotbar.WEAPON_SLOTS.has(slot):
+		return "Only weapons, food, drink and bandages go on the hotbar"
+	if not gear.is_equipped(uid):
+		var why := can_equip_from_container(container_id, uid, slot) if boxed else can_equip_gear(uid, slot)
+		if why != "":
+			return why
+	var why_key := hotbar.assign(i, Hotbar.slot_entry(slot))
+	if why_key != "":
+		return why_key
+	if not gear.is_equipped(uid):
+		if boxed:
+			equip_from_container(container_id, uid, slot)
+		else:
+			equip_gear(uid)
+	return "%s is on key %s" % [piece["name"], Hotbar.key_name(i)]
 
 
 ## Y: wear the last acquired piece that was an upgrade. It is compared again, so changing gear cannot
@@ -2294,6 +2328,44 @@ func player_hit_wreck(id: String, at: Vector3) -> String:
 	return "%s (%d left in it)" % [_give_or_lay("scrap_metal", int(r["scrap"]), at), int(r["left"])]
 
 
+## A melee hit on a deposit or a forage pile (Emmitt: "a rust system where there are nodes to mine"): one of its
+## material for every so much damage (resources.json kinds.<kind>.hit), at the deposit's purity. `sweet`: the swing met
+## the glowing spot (NodeView.strike): it counts for more and doesn't wear the weapon. Loud. Returns the HUD line.
+func player_hit_node(id: String, at: Vector3, sweet: bool = false) -> String:
+	var n := resource_node(id)
+	if n.is_empty():
+		return ""
+	var hand := hand_gather(n)
+	var hit := node_hit(n)
+	if hit.is_empty():
+		return "Hitting it does nothing: press E to %s" % hand["verb"] if not hand.is_empty() else ""
+	if carry_ratio() >= 1.0:
+		return "Your pockets are full: put some in a crate"
+	var r := salvage.hit_deposit(id, hit, melee_damage(), gear.weapon_class(), float(n["rate"]), sweet)
+	if not sweet:
+		_wear_melee(float(data.resources.get("hit", {}).get("wear", 1.0)))
+	noise.emit_kind(at, "chop" if hit["material"] == "wood" else "metal_strip")
+	var gave := int(r["gave"])
+	if n.get("pile", false):
+		gave = mini(gave, int(n["left"]))
+	if gave <= 0:
+		return "%s %d%%" % ["Glowing spot!" if sweet else String(n["name"]) + ":", roundi(float(r["done"]) * 100.0)]
+	inventory.add(hand["item"], gave)
+	stats.gathered += gave
+	_practice("scavenging", "search")
+	var text := "+%d %s" % [gave, data.item_name(hand["item"])]
+	if n.get("pile", false):  # a forage pile runs out
+		stats.pile_items += gave
+		if supplies.take_from_pile(id, gave) <= 0:
+			text += ": the pile's picked clean"
+	return text
+
+
+## What a swing knocks out of `node`: its kind's {"material", "per"}, or {} (a well, a tanker: by hand or machine only).
+func node_hit(node: Dictionary) -> Dictionary:
+	return (data.resources.get("kinds", {}).get(node.get("kind", ""), {}) as Dictionary).get("hit", {})
+
+
 ## P11: `n` of `item` into your pockets, as many as fit under your carry limit; the rest lies at `at`. Returns "+6 Plank".
 func _give_or_lay(item: String, n: int, at: Vector3) -> String:
 	var kg := maxf(0.001, float(data.items[item].get("weight", 1.0)))
@@ -2308,8 +2380,9 @@ func _give_or_lay(item: String, n: int, at: Vector3) -> String:
 
 
 ## P11: a hit on the world wears the weapon in hand like a hit on a door does.
-func _wear_melee() -> void:
-	if gear.wear_weapon(skills.bonus("wear_cut")) == "broke":
+## `part`: how much of a normal hit's wear.
+func _wear_melee(part: float = 1.0) -> void:
+	if gear.wear_weapon(skills.bonus("wear_cut"), part) == "broke":
 		add_message("Your weapon broke! Find another weapon", 7.0)
 		noise.emit(player_pos, noise_loudness("weapon_break"), "weapon_break")
 
@@ -2948,8 +3021,40 @@ func _setup_resource_nodes() -> void:
 		resource_nodes.append({"id": n["id"], "kind": n["kind"], "name": kind["name"], "purity": n["purity"],
 				"rate": float(data.resources["purity"][n["purity"]]), "cell": cell, "pos": centre,
 				"prop_pos": centre + Vector3(float(off[0]), 0, float(off[1])), "yaw": deg_to_rad(float(n.get("yaw", 0))),
-				"extractor": kind["extractor"], "model": kind.get("model", n["kind"])})
+				"extractor": kind["extractor"], "model": kind.get("model", n["kind"]), "added": n.has("added")})
 		build.nodes[cell] = n["kind"]
+
+
+## Deposits added to the map after a save was made (data "added") that this game does without: ids, saved.
+var nodes_off: Array = []
+
+
+## Called once a save is laid over the world. `known`: the deposits the save already had; `off`: those it does without.
+## A deposit new to the save stays out if you have something standing (or parked) there, and that is settled for good,
+## so a co-op joiner loading the host's snapshot gets the same ones.
+func settle_nodes(known: Array, off: Array) -> void:
+	nodes_off = []
+	for n: Dictionary in resource_nodes.duplicate():
+		if not off.has(n["id"]) and (not n["added"] or known.has(n["id"]) or not _node_crowded(n)):
+			continue
+		nodes_off.append(n["id"])
+		resource_nodes.erase(n)
+		build.nodes.erase(n["cell"])
+
+
+func _node_crowded(n: Dictionary) -> bool:
+	for key: String in build.pieces:
+		if not build.pieces[key].get("town", false):
+			var at := build.piece_center(key)
+			if _flat_dist(at, n["pos"]) < 3.5 or _flat_dist(at, n["prop_pos"]) < 4.5:
+				return true
+	for id: String in vehicles.cars:
+		if _flat_dist(vehicles.cars[id]["pos"], n["prop_pos"]) < 6.0 or _flat_dist(vehicles.cars[id]["pos"], n["pos"]) < 4.0:
+			return true
+	for s: PlayerSlot in players:
+		if _flat_dist(s.pos, n["prop_pos"]) < 3.5:
+			return true  # you'd wake up inside it
+	return false
 
 
 ## F1: the resource node whose spot is `cell` ({} if none).

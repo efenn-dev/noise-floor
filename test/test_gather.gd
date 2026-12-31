@@ -99,7 +99,11 @@ func test_the_node_says_how() -> void:
 	var it := Interactor.new()
 	it.sim = sim
 	var text := it.node_status(heap["id"])
-	check(text.contains("[E] pull scrap from the heap by hand"), "looking at a heap: E gathers by hand ('%s')" % text)
+	check(text.contains("[E] by hand"), "looking at a heap: E gathers by hand ('%s')" % text)
+	check(text.contains("Hit it for scrap metal"), "and so does hitting it ('%s')" % text)
+	var well := it.node_status(_node(sim, "well")["id"])
+	check(well.contains("[E] ") and well.contains(" by hand: a ") and not well.contains("Hit it"),
+			"a well is E only, and says how fast ('%s')" % well)
 	check(text.contains("Or build a Salvager"), "or build its machine")
 	_at(sim, heap)
 	sim.gather_start(heap["id"])

@@ -547,6 +547,15 @@ def metal_strip() -> np.ndarray:
     return fade_edges(normalize(out, -3))
 
 
+def sweet_hit() -> np.ndarray:
+    """A swing meeting a deposit's glowing spot: a clean, bright double ring, so you hear you got it."""
+    n = seconds(0.55)
+    out = np.zeros(n)
+    place(out, clank(0.4, [(1568, 1.0, 0.09), (3136, 0.35, 0.05)]), 0.0, wrap=False)
+    place(out, clank(0.45, [(2349, 1.0, 0.13), (4698, 0.25, 0.06)]), 0.07, wrap=False)
+    return fade_edges(normalize(out, -5))
+
+
 def reload_click() -> np.ndarray:
     """A magazine going in and the slide racking: two metal clicks."""
     n = seconds(0.45)
@@ -730,7 +739,8 @@ def main() -> None:
              "headshot": headshot,  # V7
              "weapon_break": weapon_break,  # V9
              "glass_break": glass_break, "wood_break": wood_break,  # W2
-             "chop": chop, "tree_fall": tree_fall, "metal_strip": metal_strip}  # P11
+             "chop": chop, "tree_fall": tree_fall, "metal_strip": metal_strip,  # P11
+             "sweet_hit": sweet_hit}  # a deposit's glowing spot
     global rng
     for name, make in loops.items():
         if only is not None and name not in only:
