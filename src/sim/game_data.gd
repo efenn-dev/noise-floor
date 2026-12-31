@@ -14,7 +14,9 @@ const KINDS := ["foundation", "wall", "door", "barricade", "window", "belt", "ma
 		# F3: belt routing
 		"splitter", "merger",
 		# F5: supply carts
-		"cart_stop"]
+		"cart_stop",
+		# Upper floors
+		"ramp"]
 
 var items: Dictionary = {}       # id -> {name}
 var buildables: Dictionary = {}  # id -> {name, kind, size: Vector3, cost: {item: int}}
@@ -118,6 +120,8 @@ func load_from(raw_items: Dictionary, raw_buildables: Dictionary, raw_kit: Dicti
 			"ammo_cap": int(b.get("ammo_cap", 0)),
 			"sense": str(b.get("sense", "")),  # M15: a sensor's kind ("motion" or "noise"; F5: "night", the dusk timer)
 			"action": str(b.get("action", "")),  # F5: a sensor's action when built ("" = the first in action_order)
+			"lift": bool(b.get("lift", false)),  # a belt that goes straight up a floor
+			"slope": bool(b.get("slope", false)),  # a belt that goes up a floor over two squares
 			"sound": int(b.get("sound", 1)),
 			"cap": int(b.get("cap", 0)),          # F5: a cart stop's cart: how many items it carries
 			"speed": float(b.get("speed", 0.0)),  # F5: and how fast it drives (m/s)  # F5: how many walls' worth of sound an edge piece stops (a soundproof wall: 2)

@@ -9,6 +9,8 @@ const DIRS := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 ## Belt speed in cells per second (1 cell = 2 m). Items keep SPACING (in cells) between them.
 const BELT_SPEED := 1.0
 const SPACING := 0.25
+const SLOPE_SPAN := 2.5  # a sloped belt is this many cells of belt long: 4 m along and a floor up
+const LIFT_SPAN := 2.4    # and a belt lift this many: 2 m along and a floor up
 const INPUT_CAP := 20   # per input item
 const OUTPUT_CAP := 50  # per output item
 const ROUTER_CAP := 2   # F3: items a splitter or merger holds while its outputs are blocked
@@ -112,12 +114,48 @@ class Belt:
 	## Front-most first. Each: {item: String, pos: float 0..1 along the belt, prev: pos last tick}.
 	## A blocked belt holds 5: one waiting at each end and three between, SPACING apart.
 	var items: Array = []
+	## A belt lift: carries what it's handed at the bottom up to the floor above, or what it's handed at the top down,
+	## and gives it out in front there. One way at a time: it turns round once it's empty (`down`).
+	var lift := false
+	## A sloped belt: the same over two squares, `cell` the low one and `top` the square over the high one. It faces
+	## uphill, and only its two ends take and give.
+	var slope := false
+	var down := false
+	var top := Vector2i.ZERO  # lifts and slopes: the square upstairs their high end is on
+	var span := 1.0  # how many cells of belt it's long
+
+	func climbs() -> bool:
+		return lift or slope
 
 	func can_accept() -> bool:
-		return items.is_empty() or items.back()["pos"] >= SPACING
+		return items.is_empty() or items.back()["pos"] >= SPACING / span
 
-	func accept(item: String) -> void:
-		items.append({"item": item, "pos": 0.0, "prev": 0.0})
+	## Whether it takes something at its top (`at_top`) or bottom end now.
+	func can_accept_at(at_top: bool) -> bool:
+		return can_accept() and (not climbs() or items.is_empty() or down == at_top)
+
+	## Does it take things on its square `to` from the square `from` beside it? Never at its front; a slope only at its ends.
+	func takes_from(to: Vector2i, from: Vector2i) -> bool:
+		if slope:
+			return from == (to + DIRS[facing] if to == top else to - DIRS[facing])
+		return from != to + DIRS[facing]
+
+	## The square its front end is on, and the one it hands items to (a lift going up: both upstairs).
+	func end_cell() -> Vector2i:
+		return top if climbs() and not down else cell
+
+	func out_dir() -> int:
+		return (facing + 2) % 4 if slope and down else facing
+
+	func out_cell() -> Vector2i:
+		return end_cell() + DIRS[out_dir()]
+
+	## `from`: the side (N, E, S, W) it came in on, kept when that isn't straight in from behind, to draw its turn.
+	func accept(item: String, from: int = -1) -> void:
+		var entry := {"item": item, "pos": 0.0, "prev": 0.0}
+		if from >= 0 and from != (facing + 2) % 4 and not climbs():
+			entry["from"] = from
+		items.append(entry)
 
 
 ## F3: a splitter or a merger. A splitter takes items at its back and hands them out front, left and right in
@@ -158,6 +196,7 @@ var data: GameData
 var machines: Dictionary = {}  # Vector2i -> Machine
 var turrets: Dictionary = {}   # Vector2i -> Turret
 var belts: Dictionary = {}     # Vector2i -> Belt
+var lift_tops: Dictionary = {}  # the square a belt lift comes up through -> the lift's own square
 var bins: Dictionary = {}      # Vector2i -> Bin (M15: hoppers and repair stations)
 var routers: Dictionary = {}   # Vector2i -> Router (F3: splitters and mergers)
 ## F6: everything machines have made, ever: item -> count (SimWorld turns it into "made yesterday / today").
@@ -241,12 +280,69 @@ func set_recipe(m: Machine, recipe_id: String) -> void:
 	m.recipe = data.recipes[recipe_id]
 
 
-func add_belt(cell: Vector2i, facing: int) -> Belt:
+func add_belt(cell: Vector2i, facing: int, id: String = "belt") -> Belt:
 	var b := Belt.new()
 	b.cell = cell
 	b.facing = facing
+	b.lift = data.buildables[id]["lift"]
+	b.slope = data.buildables[id]["slope"]
 	belts[cell] = b
+	if b.climbs():
+		b.span = SLOPE_SPAN if b.slope else LIFT_SPAN
+		b.top = cell + BuildGrid.UPSTAIRS + (DIRS[facing] if b.slope else Vector2i.ZERO)
+		lift_tops[b.top] = cell
 	return b
+
+
+## Which way the empty lifts and slopes run: down if it's the top that something feeds, up if it's the bottom. Called
+## whenever a piece comes or goes, so they point the right way before the first item (a loaded one keeps going).
+func settle() -> void:
+	for again in 4:  # one may feed the next
+		var changed := false
+		for cell: Vector2i in lift_tops.values():
+			var b: Belt = belts[cell]
+			var high := _fed(b, b.top)
+			if b.items.is_empty() and high != _fed(b, b.cell) and b.down != high:
+				b.down = high
+				changed = true
+		if not changed:
+			return
+
+
+func _fed(b: Belt, at: Vector2i) -> bool:
+	return DIRS.any(func(d: Vector2i) -> bool: return b.takes_from(at, at + d) and hands_to(at + d, at))
+
+
+## Does what stands on `from` put its items on the square `to` beside it?
+func hands_to(from: Vector2i, to: Vector2i) -> bool:
+	var b := belt_on(from)
+	if b != null:
+		return b.end_cell() == from and b.out_cell() == to
+	if machines.has(from):
+		return output_cell(machines[from]) == to
+	if routers.has(from):
+		var r: Router = routers[from]
+		var side := DIRS.find(to - from)
+		return side == r.facing if r.kind == "merger" else side != (r.facing + 2) % 4
+	return false
+
+
+## The side (N, E, S, W) the belt on `cell` curves from: the one side that feeds it while nothing does from behind.
+## -1: it runs straight.
+func bend(cell: Vector2i) -> int:
+	var b: Belt = belts.get(cell)
+	if b == null or b.climbs() or hands_to(cell - DIRS[b.facing], cell):
+		return -1
+	var left := hands_to(cell + DIRS[(b.facing + 3) % 4], cell)
+	var right := hands_to(cell + DIRS[(b.facing + 1) % 4], cell)
+	if left == right:
+		return -1
+	return (b.facing + 3) % 4 if left else (b.facing + 1) % 4
+
+
+## The belt, lift or slope that takes items on `cell`, or null: a lift also stands on the square above its own.
+func belt_on(cell: Vector2i) -> Belt:
+	return belts.get(lift_tops.get(cell, cell))
 
 
 func add_turret(id: String, cell: Vector2i) -> Turret:
@@ -281,6 +377,8 @@ func remove_at(cell: Vector2i) -> Dictionary:
 		held[item] = int(held.get(item, 0)) + 1
 	routers.erase(cell)
 	machines.erase(cell)
+	if belts.has(cell) and belts[cell].climbs():
+		lift_tops.erase(belts[cell].top)
 	belts.erase(cell)
 	turrets.erase(cell)
 	bins.erase(cell)
@@ -317,7 +415,7 @@ func tick(dt: float) -> void:
 	for cell: Vector2i in belt_cells:
 		var belt: Belt = belts[cell]
 		if not belt.items.is_empty() and belt.items[0]["pos"] >= 1.0:
-			if _give(cell + DIRS[belt.facing], cell, belt.items[0]["item"]):
+			if _give(belt.out_cell(), belt.end_cell(), belt.items[0]["item"]):
 				belt.items.pop_front()
 	var craft_dt := dt * (1.0 + _bonus("craft_speed"))
 	var extra := floori(_bonus("planter_extra"))
@@ -421,8 +519,8 @@ func _move_belt(belt: Belt, dt: float) -> void:
 	for i in belt.items.size():
 		var entry: Dictionary = belt.items[i]
 		entry["prev"] = entry["pos"]
-		var limit: float = 1.0 if i == 0 else belt.items[i - 1]["pos"] - SPACING
-		entry["pos"] = maxf(entry["pos"], minf(entry["pos"] + speed * dt, limit))
+		var limit: float = 1.0 if i == 0 else belt.items[i - 1]["pos"] - SPACING / belt.span
+		entry["pos"] = maxf(entry["pos"], minf(entry["pos"] + speed / belt.span * dt, limit))
 
 
 ## F3: adds a splitter or merger.
@@ -460,11 +558,14 @@ func _give(to: Vector2i, from: Vector2i, item: String) -> bool:
 			return false
 		r.items.append(item)
 		return true
-	if belts.has(to):
-		var b: Belt = belts[to]
-		if to + DIRS[b.facing] == from or not b.can_accept():
+	var b := belt_on(to)
+	if b != null:
+		var top := to != b.cell
+		if not b.takes_from(to, from) or not b.can_accept_at(top):
 			return false  # can't feed a belt from its front end
-		b.accept(item)
+		if b.items.is_empty():
+			b.down = top
+		b.accept(item, DIRS.find(from - to))
 		return true
 	if turrets.has(to):
 		var t: Turret = turrets[to]
@@ -509,13 +610,14 @@ static func output_cell(m: Machine) -> Vector2i:
 
 ## P4: what the front end of the belt at `cell` hands its items to: {kind, cell}, kind one of
 ## "machine" (a machine's IN: it goes in), "machine_side" (a machine's side or front: it doesn't),
-## "belt" (the next belt of the line), "belt_backwards" (a belt pointing back at this one: stuck),
+## "belt" (the next belt of the line), "belt_backwards" (a belt pointing back at this one: stuck), "belt_side" (a
+## sloped belt anywhere but at its ends: stuck too),
 ## "router" / "router_side" (a splitter or merger side that takes it / doesn't), "turret", "bin" (a hopper or
 ## repair station: any side) or "open" (nothing the factory knows: SimWorld adds crates and the Hub).
 func belt_link(cell: Vector2i) -> Dictionary:
 	if not belts.has(cell):
 		return {"kind": "open", "cell": cell}
-	return link_from(cell, belts[cell].facing)
+	return link_from(belts[cell].end_cell(), belts[cell].out_dir())
 
 
 ## P4: the same for a belt that isn't built yet: one at `cell` facing `facing` (the build ghost asks this).
@@ -523,8 +625,11 @@ func link_from(cell: Vector2i, facing: int) -> Dictionary:
 	var to: Vector2i = cell + DIRS[facing]
 	if machines.has(to):
 		return {"kind": "machine" if input_cell(machines[to]) == cell else "machine_side", "cell": to}
-	if belts.has(to):
-		return {"kind": "belt_backwards" if to + DIRS[belts[to].facing] == cell else "belt", "cell": to}
+	if belt_on(to) != null:
+		var b := belt_on(to)
+		if not b.takes_from(to, cell):
+			return {"kind": "belt_side" if b.slope else "belt_backwards", "cell": to}
+		return {"kind": "belt_backwards" if b.slope and not b.items.is_empty() and hands_to(to, cell) else "belt", "cell": to}
 	if routers.has(to):
 		var r: Router = routers[to]
 		var side := DIRS.find(cell - to)
@@ -539,20 +644,30 @@ func link_from(cell: Vector2i, facing: int) -> Dictionary:
 
 ## P4: which way a belt placed at `cell` should face to join what's next to it, the way Satisfactory belts snap:
 ## into a machine whose IN is this cell; else on from a machine whose OUT is this cell (carrying its output away);
-## else on from a belt that ends here (continuing the line). -1 if nothing to join.
-func snap_belt_facing(cell: Vector2i) -> int:
+## else on from a belt that ends here (continuing the line); else into the foot of a slope or the back of a lift. -1 if
+## nothing to join. A `slope` faces uphill, so in front of a machine's IN it turns its foot to it.
+func snap_belt_facing(cell: Vector2i, id: String = "belt") -> int:
+	var slope: bool = data.buildables[id]["slope"]
 	for d in 4:
 		var m: Machine = machines.get(cell + DIRS[d])
 		if m != null and input_cell(m) == cell:
-			return d
+			return (d + 2) % 4 if slope else d
 	for d in 4:
 		var m: Machine = machines.get(cell + DIRS[d])
 		if m != null and output_cell(m) == cell:
 			return m.facing
 	for d in 4:
-		var b: Belt = belts.get(cell + DIRS[d])
-		if b != null and cell + DIRS[d] + DIRS[b.facing] == cell:
+		var b := belt_on(cell + DIRS[d])
+		if b != null and hands_to(cell + DIRS[d], cell):
 			return (d + 2) % 4  # the belt behind points here: carry on the same way
+	for d in (4 if id != "belt" else 0):  # a belt upstairs ends where its top would be: carry on down
+		var top: Vector2i = cell + BuildGrid.UPSTAIRS + (DIRS[d] if slope else Vector2i.ZERO)
+		if belt_on(top + DIRS[d]) != null and hands_to(top + DIRS[d], top):
+			return d if slope else (d + 2) % 4
+	for d in 4:
+		var b := belt_on(cell + DIRS[d])
+		if b != null and b.climbs() and b.takes_from(cell + DIRS[d], cell) and (b.slope or d == b.facing):
+			return d
 	return -1
 
 

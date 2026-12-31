@@ -44,9 +44,9 @@
 		},
 		"logistics": {
 			"name": "Logistics", "tier": 2,
-			"blurb": "Splitters and mergers: share one belt between machines, or join belts into one.",
+			"blurb": "Splitters and mergers: share one belt between machines, join belts into one, and lift items to another floor.",
 			"cost": { "metal_plate": 15, "nails": 15, "plank": 10 },
-			"unlocks": ["splitter", "merger"]
+			"unlocks": ["splitter", "merger", "belt_lift"]
 		},
 		"heavy_defense": {
 			"name": "Heavy defense", "tier": 3,

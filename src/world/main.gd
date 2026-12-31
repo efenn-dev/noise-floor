@@ -10,6 +10,9 @@ extends Node3D
 ##   --mast                F2: a radio mast built ahead (the final milestone done) with a fuelled generator beside it
 ##                         (F4: it needs power); after 18:00 it starts broadcasting
 ##   --demo-outpost        F1: an extractor on the first node of each kind (salvager, water pump, fuel pump, sawmill), power free
+##   --demo-floors         upper floors: a two-storey factory ahead: ramp, belt lift, a smelter down and a press up
+##   --demo-belts          every kind of belt ahead: a loop up a sloped belt and down another, a splitter, a belt lift
+##   --slab=N              with --build=foundation: lay N x N squares at a time (1, 2 or 4)
 ##   --demo-logistics      F3: a loaded belt line on bare ground ahead, through a splitter into three crates
 ##   --demo-carts          F5: a home cart stop ahead-left and a pickup 30 m up the road with a crate of scrap
 ##   --zoop=N              F3: with --build, hold a drag preview: a run of N pieces ending where you aim
@@ -77,7 +80,7 @@ const STASH_CELL := Vector2i(1, 3)  # just east of the spawn point
 const ROADSIDE_ZOMBIES := 8  # W3e: wandering the roads between the places (a new game)
 const PERK_PICK_CLOSE := 12.0  # F4: a zombie this close (m) closes the perk pick (P13: the prompted skill tree)
 ## The area the zombie navmesh covers. W3a: the whole bigger map (WorldMap.EXTENT), in NavBaker tiles.
-const NAV_BOUNDS := AABB(Vector3(-360, -1, -460), Vector3(720, 8, 760))
+const NAV_BOUNDS := AABB(Vector3(-360, -1, -460), Vector3(720, 13, 760))
 const GROUND_SIZE := Vector2(840, 880)  # W3a: x -420..420, z -520..360 (centred at GROUND_Z), past the map's edge
 const GROUND_Z := -80.0
 ## W3a: --at=PLACE spots: [feet position, yaw, pitch] (yaw 0 = north, +90 = west).
@@ -214,6 +217,8 @@ func _ready() -> void:
 	InputSetup.register()
 	Settings.load_settings()
 	var args := _parse_user_args()
+	if _from_flags(args):
+		GameSession.keep_off_slots()
 	if not GameSession.skip_menu:
 		var migration_error := GameSession.migrate_legacy_save()
 		if migration_error != "":
@@ -1167,8 +1172,7 @@ func _build_menus(args: Dictionary) -> void:
 		elif from == "pause":
 			menus.show_pause(FileAccess.file_exists(GameSession.save_path)))
 	var has_save := FileAccess.file_exists(GameSession.save_path)
-	var title_only := args.size() == 1 and (args.has("title") or args.has("slots") or args.has("new-game") or args.has("join-screen"))
-	var flags := not args.is_empty() and not title_only
+	var flags := _from_flags(args)
 	if args.has("title") or args.has("slots") or args.has("new-game") or args.has("join-screen") or (not flags and not GameSession.skip_menu and not GameSession.started and not _loaded):
 		menus.show_title(GameSession.slot_summaries())
 		if args.has("slots"):
@@ -1780,6 +1784,7 @@ func _build_building(args: Dictionary) -> void:
 	factory_view = FactoryView.new()
 	add_child(factory_view)
 	factory_view.setup(sim, build_view)
+	factory_view.ports = ports
 	sound_view = SoundView.new()
 	add_child(sound_view)
 	sound_view.setup(sim)
@@ -1808,11 +1813,16 @@ func _build_building(args: Dictionary) -> void:
 		_place_demo_stove()
 	if args.has("demo-logistics"):
 		_place_demo_logistics()
+	if args.has("demo-floors"):
+		_place_demo_floors()
+	if args.has("demo-belts"):
+		_place_demo_belts()
 	if args.has("demo-carts"):
 		_place_demo_carts()
 	if args.has("build"):
 		builder.set_active(true)
 		builder.select_id(args["build"])
+		builder.slab = clampi(int(str(args.get("slab", "1"))), 1, 4)
 		if args.has("zoop"):  # F3: a drag in progress, for screenshots
 			var ahead := player.global_position - player.global_basis.z * 3.5
 			var right := player.global_basis.x
@@ -1841,6 +1851,88 @@ func _place_demo_logistics() -> void:
 		sim.build.place("belt", at + d, out[1], stock)
 		sim.build.place("foundation", at + d * 2, n, stock)
 		sim.build.place("storage", at + d * 2, n, stock)
+
+
+## Upper floors --demo-floors: a two-storey factory just north of spawn, open to the south: a smelter feeds a belt and a belt lift,
+## which hands its plates to a belt and a press upstairs; a ramp inside goes up. Built from a stock, power free.
+func _place_demo_floors() -> void:
+	var stock := Inventory.new()
+	stock.give_all({"plank": 900, "scrap_metal": 900, "nails": 900, "metal_plate": 900})
+	var c0 := Vector2i(-2, -1)
+	var up := BuildGrid.UPSTAIRS
+	var S := BuildGrid.Side
+	sim.power.free = true
+	for x in 4:
+		for z in 4:
+			sim.build.place("foundation", c0 + Vector2i(x, -z), 0, stock)
+	for i in 4:
+		sim.build.place("wall", c0 + Vector2i(i, -3), S.NORTH, stock)
+		sim.build.place("wall", c0 + Vector2i(0, -i), S.WEST, stock)
+		sim.build.place("wall", c0 + Vector2i(3, -i), S.EAST, stock)
+	sim.build.place("ramp", c0 + Vector2i(3, 0), S.NORTH, stock)
+	var ceiling := []
+	for x in 4:
+		for z in 4:
+			if x < 3 or z > 1:
+				ceiling.append(c0 + Vector2i(x, -z) + up)
+	for again in 3:  # each hangs on one nearer a wall
+		for c: Vector2i in ceiling:
+			sim.build.place("foundation", c, 0, stock)
+	sim.build.place("smelter", c0 + Vector2i(0, -1), S.EAST, stock)
+	sim.build.place("belt", c0 + Vector2i(1, -1), S.EAST, stock)
+	sim.build.place("belt_lift", c0 + Vector2i(2, -1), S.NORTH, stock)
+	sim.build.place("belt", c0 + Vector2i(2, -2) + up, S.WEST, stock)
+	sim.build.place("belt", c0 + Vector2i(1, -2) + up, S.WEST, stock)
+	sim.build.place("press", c0 + Vector2i(0, -2) + up, S.WEST, stock)
+	for i in 3:
+		sim.build.place("barricade", c0 + Vector2i(0, -i) + up, S.WEST, stock)
+	var m: Variant = sim.factory.machines.get(c0 + Vector2i(0, -1))
+	if m != null:
+		(m as Factory.Machine).input["scrap_metal"] = 20
+
+
+## --demo-belts: just north of spawn, a loop of things riding up a sloped belt, across a floor and down another, round
+## four corners for ever; to its right a smelter, a splitter, crates and a belt lift. Built from a stock, power free.
+func _place_demo_belts() -> void:
+	var stock := Inventory.new()
+	stock.give_all({"plank": 900, "scrap_metal": 900, "nails": 900, "metal_plate": 900})
+	var up := BuildGrid.UPSTAIRS
+	var S := BuildGrid.Side
+	sim.power.free = true
+	for x in range(-3, 1):
+		sim.build.place("foundation", Vector2i(x, -6), 0, stock)
+		sim.build.place("wall", Vector2i(x, -6), S.NORTH, stock)
+		sim.build.place("foundation", Vector2i(x, -6) + up, 0, stock)
+		sim.build.place("foundation", Vector2i(x, -5) + up, 0, stock)
+	for x in [3, 4]:
+		sim.build.place("foundation", Vector2i(x, 1), 0, stock)
+		sim.build.place("wall", Vector2i(x, 1), S.SOUTH, stock)
+		sim.build.place("foundation", Vector2i(x, 1) + up, 0, stock)
+		sim.build.place("foundation", Vector2i(x, 0) + up, 0, stock)
+	sim.build.place("storage", Vector2i(4, 1) + up, S.NORTH, stock)
+	for c: Vector2i in [Vector2i(3, -4), Vector2i(1, -2), Vector2i(3, 0)]:
+		sim.build.place("foundation", c, 0, stock)
+	for p: Array in [["belt", Vector2i(-3, -2), S.EAST], ["belt", Vector2i(-2, -2), S.EAST], ["belt", Vector2i(-1, -2), S.EAST],
+			["belt", Vector2i(0, -2), S.NORTH], ["belt_slope", Vector2i(0, -3), S.NORTH], ["belt", Vector2i(0, -5) + up, S.WEST],
+			["belt", Vector2i(-1, -5) + up, S.WEST], ["belt", Vector2i(-2, -5) + up, S.WEST], ["belt", Vector2i(-3, -5) + up, S.SOUTH],
+			["belt_slope", Vector2i(-3, -3), S.NORTH], ["smelter", Vector2i(3, -4), S.SOUTH], ["belt", Vector2i(3, -3), S.SOUTH],
+			["splitter", Vector2i(3, -2), S.SOUTH], ["belt", Vector2i(2, -2), S.WEST], ["storage", Vector2i(1, -2), S.EAST],
+			["belt", Vector2i(3, -1), S.SOUTH], ["storage", Vector2i(3, 0), S.SOUTH], ["belt", Vector2i(4, -2), S.SOUTH],
+			["belt_lift", Vector2i(4, -1), S.SOUTH], ["belt", Vector2i(4, 0) + up, S.SOUTH]]:
+		var why := sim.build.place(p[0], p[1], p[2], stock)
+		if why != "":
+			push_warning("--demo-belts: %s at %s: %s" % [p[0], p[1], why])
+	var riders := ["plank", "metal_plate", "nails", "canned_food", "scrap_metal", "clean_water", "cotton", "wall_panel",
+			"ammo_casing", "vegetable", "shells", "gas_can", "gunpowder", "repair_kit", "medkit"]
+	var i := 0
+	for c: Vector2i in sim.factory.belts:
+		if c.x <= 0 and not sim.factory.belts[c].climbs():
+			for at: float in [0.75, 0.25]:
+				sim.factory.belts[c].items.append({"item": riders[i % riders.size()], "pos": at, "prev": at})
+				i += 1
+	var smelter: Factory.Machine = sim.factory.machines.get(Vector2i(3, -4))
+	if smelter != null:
+		smelter.input["scrap_metal"] = 20
 
 
 ## F5 --demo-carts: a home cart stop and crate just ahead-left, and a pickup stop 30 m up the road with a crate of
@@ -2213,6 +2305,12 @@ func _lay_for_shot(look: String, at: Vector3, yaw: float) -> void:
 
 ## F2: a run that shows something built (a --demo-*, an outpost, the hit zones...) keeps the test world's unlocked
 ## pieces, so its turrets, panels and extractors can go up.
+## Started with flags, so there's no title screen (unless the one flag asks for a title screen).
+func _from_flags(args: Dictionary) -> bool:
+	var title_only := args.size() == 1 and (args.has("title") or args.has("slots") or args.has("new-game") or args.has("join-screen"))
+	return not args.is_empty() and not title_only
+
+
 func _demo_run(args: Dictionary) -> bool:
 	for key: String in args:
 		if key.begins_with("demo") or key in ["workbench", "sensor-screen", "mast"]:
@@ -2559,6 +2657,8 @@ func _title_view(on: bool) -> void:
 
 func _exit_tree() -> void:
 	Surfaces.clear_cache()
+	BeltLook.clear_cache()
+	MachineLook.clear_cache()
 	ImpactFx.clear_cache()
 	InventoryScreen.clear_cache()
 	SoundView.clear_cache()

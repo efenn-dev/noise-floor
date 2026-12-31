@@ -229,3 +229,23 @@ func test_continue_and_f5_f9_use_the_current_slot() -> void:
 	tree.current_scene = null
 	await tree.process_frame
 	_restore_slots()
+
+
+## play.bat --demo-belts and the like: no slot was picked, so none may be written over.
+func test_a_game_started_by_flags_keeps_off_the_slots() -> void:
+	var was := [GameSession.skip_menu, GameSession.started, GameSession.save_path, GameSession.current_slot_name]
+	GameSession.skip_menu = false
+	GameSession.started = false
+	GameSession.save_path = GameSession.SAVE_PATH
+	GameSession.keep_off_slots()
+	eq(GameSession.save_path, GameSession.TRY_OUT_PATH, "it saves to a file of its own")
+	for slot in range(1, GameSession.SLOT_COUNT + 1):
+		check(GameSession.save_path != GameSession.slot_path(slot), "not slot %d" % slot)
+	GameSession.started = true
+	GameSession.save_path = GameSession.SAVE_PATH
+	GameSession.keep_off_slots()
+	eq(GameSession.save_path, GameSession.SAVE_PATH, "a slot picked on the title screen is still yours")
+	GameSession.skip_menu = was[0]
+	GameSession.started = was[1]
+	GameSession.save_path = was[2]
+	GameSession.current_slot_name = was[3]

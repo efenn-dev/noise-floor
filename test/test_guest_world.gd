@@ -207,6 +207,55 @@ func test_building_and_taking_down() -> void:
 	check(host.build.pieces[wall].get("open", false), "for both")
 
 
+func test_a_whole_upper_floor_goes_up_and_comes_down_for_both() -> void:
+	_start()
+	_give({"plank": 200, "nails": 200, "metal_plate": 30})
+	var up := BuildGrid.UPSTAIRS
+	var at := Vector3(4, 0, 4)
+	guest.place_piece("foundation", Vector2i(1, 1), N, at)
+	guest.place_piece("wall", Vector2i(1, 1), N, at)
+	var cells := [Vector2i(1, 2) + up, Vector2i(1, 1) + up]  # the far one first: it hangs on the other
+	eq(guest.place_pieces("foundation", cells, 0, at)["built"].size(), 2, "both squares go up at once here")
+	eq(guest.place_piece("ramp", Vector2i(3, 6), N, at), "", "and a ramp")
+	_pass()
+	check(host.build.has_floor(cells[0]) and host.build.has_floor(cells[1]), "then on the host")
+	eq(host.build.can_place("bed", Vector2i(3, 5), N, _rich_bag()), "The ramp is in the way", "the ramp too, both squares")
+	_same_bag("paid once")
+	guest.place_piece("foundation", Vector2i(2, 1), N, at)
+	guest.place_piece("belt_lift", Vector2i(2, 1), N, at)
+	_pass()
+	host.factory.belts[Vector2i(2, 1)].down = true
+	host.factory.belts[Vector2i(2, 1)].accept("nails")
+	_refresh()
+	check(guest.factory.belts[Vector2i(2, 1)].down, "a lift going down there goes down here")
+	eq(guest.place_piece("belt_slope", Vector2i(5, 1), N, at), "", "a sloped belt")
+	check(guest.factory.belts[Vector2i(5, 1)].slope, "is one here at once")
+	_pass()
+	var slope: Factory.Belt = host.factory.belts[Vector2i(5, 1)]
+	eq(slope.top, Vector2i(5, 0) + up, "and on the host")
+	slope.down = true
+	slope.accept("nails")
+	_refresh()
+	check(guest.factory.belts[Vector2i(5, 1)].down and guest.factory.belts[Vector2i(5, 1)].items.size() == 1, "what rides it down there rides it down here")
+	var keys := cells.map(func(c: Vector2i) -> String: return "f:%d:%d" % [c.x, c.y])
+	eq(guest.take_down_all(keys)["taken"], 2, "both down at once here")
+	_pass()
+	check(not host.build.has_floor(cells[0]) and not host.build.has_floor(cells[1]), "and there")
+	_same_bag("the planks are back")
+	# the wall under a floor goes on the host: the floor falls on both
+	guest.place_pieces("foundation", cells, 0, at)
+	_pass()
+	host.build.destroy(host.build.key_for("wall", Vector2i(1, 1), N))
+	_pass()
+	check(not guest.build.has_floor(cells[0]) and not guest.build.has_floor(cells[1]), "a floor that falls there falls here")
+
+
+func _rich_bag() -> Inventory:
+	var inv := Inventory.new()
+	inv.give_all({"plank": 999, "nails": 999, "metal_plate": 999})
+	return inv
+
+
 func test_a_wall_that_could_not_be_built_goes_again() -> void:
 	_start()
 	_give({"plank": 10, "nails": 10, "scrap_metal": 10})

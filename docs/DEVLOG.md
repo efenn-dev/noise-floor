@@ -2,6 +2,55 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — Belts up and down, and machines that look used
+
+Emmitt: "some of our building items/machines could do with an overhaul as well. The belt looked kind of simple and probably doesn't go down a ramp. Speaking of which, we need a conveyer belt that transports materials up and down like in Satisfactory".
+
+**Built:**
+- **Sloped belt** (3 metal plates, 2 nails; open once you've built a belt): two squares long, one floor high. Feed its foot and it carries up, feed its top and it carries down; it turns round by itself. Only its two ends take items, and the build line says so. You can walk up it.
+- **Belts look like belts:** raised rails on legs, a ribbed band that rolls the way things go, and corners that curve. Belts joining from the side meet the rail cleanly.
+- **The real items ride them** (planks, bottles, carrots, plates in a stack) instead of coloured cubes.
+- **New models:** the belt, its two curves, the slope, the lift, the splitter and the merger (arrows on the lid: blue in, orange out), and the workbench and ammo hopper, which were plain boxes.
+- **Every machine looks used:** worn paint with scratches and rust, brushed steel, wood grain. Their shapes are the same as before.
+- New pictures in the build menu to match.
+
+**Changed on the way:**
+- A belt lift now takes as long as its height should (it was quicker than the belts beside it).
+- A game started with a flag (`play.bat --demo-belts`) saves to a file of its own. Its autosave used to go over Slot 1 after five minutes.
+
+**Try it on the PC:** `play.bat --demo-belts --time=12 --zombies=0`.
+
+**Tests:** new `test_sloped_belts.gd`; aiming, placing and walking up a slope in `test_upper_floors_world.gd`; a joiner's sloped belt in `test_guest_world.gd`.
+
+**Known gaps:** the stove is still a recoloured generator and the repair station a purifier with a board on top. The sensors, traps, fence, dusk timer and cart stop are still simple shapes. A slope goes up one floor at a time.
+
+**Next:** the first railway, then a bigger map with coal and oil.
+
+## 2026-12-31 — Upper floors: ceilings, ramps and belt lifts
+
+Emmitt: "we're also going to need to be able to build a ramp to get to build multistory factories", then "we could do the satisfactory style of foundation sizes and they work for ceilings".
+
+**Built:**
+- **A foundation is a floor and a ceiling.** With a foundation picked, look up at the top of a wall and it goes on there: the ceiling of this room and the floor of the next. Walls, doors, machines, belts, beds and turrets stand on it like on the ground. Up to three floors over the ground one.
+- **Three sizes.** R with a foundation picked changes it: 2, 4 or 8 m a side, in one click. The words on screen say how many planks. Over a room, a big one lines itself up with the room. Hold right-click with a big size to take that many down (they show red first). Dragging lays a strip that wide.
+- **Ramp** (12 planks, 8 nails; open once you've built a wall): two squares long, rises away from you to the next floor. The two squares over it stay open.
+- **Belt lift** (Logistics milestone, with the splitter): put items in at the bottom and they come out at the top, a floor up, or the other way round.
+- **What holds a floor up:** a wall, door or window under it, or a ramp leading to it, at most three squares away. You can't take down the last wall under a floor by accident. When zombies wreck it, that part of the floor comes down with what's on it (crates leave their things on the ground).
+- **Zombies use the ramp.** One that finds no way up goes for the nearest wall under you instead. Nobody bites through a floor.
+- **Sound and sight know the floors:** a wall counts on its own floor only, and a floor between counts as one wall. A machine upstairs is quieter down below.
+- A ceiling you built keeps the cold off like a house's roof.
+- All of it works for a joiner, and saves keep it. Older saves load as they are.
+
+**How it works:** a square upstairs is the ground's square plus `BuildGrid.LEVEL_STRIDE` per floor (notes in CLAUDE.md under "Upper floors").
+
+**Try it on the PC:** `play.bat --demo-floors --time=12 --zombies=0` puts a two-storey factory in front of you.
+
+**Tests:** new `test_upper_floors.gd` (the rules) and `test_upper_floors_world.gd` (aiming, the sizes, walking up, a zombie coming after you), and a joiner's upper floor in `test_guest_world.gd`.
+
+**Known gaps:** you can't build on top of the town's own houses. Power poles, floodlights and the radio mast are taller than a storey, so they go outside or on the top floor. Carts stay on the ground. The noise rings are drawn on the floor you stand on. Bolts and thrown things land on the floor, but the throwing arc is still drawn to the ground.
+
+**Next:** the first railway, then a bigger map with coal and oil.
+
 ## 2026-12-31 — Co-op C: whoever joins can play
 
 Emmitt: "we can't actually see each other move or interact in the game", "will I be able to interact in his world?", then "Start on co-op".

@@ -147,6 +147,74 @@ def quad(name: str, corners: list[tuple[float, float, float]], material_: bpy.ty
     return obj
 
 
+def beam(name: str, start: tuple[float, float, float], end: tuple[float, float, float], thickness: float,
+         material_: bpy.types.Material, bevel: float = 0.0) -> bpy.types.Object:
+    """A square bar from one point to another (legs, braces)."""
+    a, b = Vector(start), Vector(end)
+    turn = (b - a).to_track_quat("Z", "Y").to_euler()
+    return box(name, (thickness, thickness, (b - a).length), tuple((a + b) / 2), material_, bevel, tuple(turn))
+
+
+def _rings(path: list[tuple[float, float, float]]) -> list[tuple[Vector, Vector, Vector, float]]:
+    """Along `path`: (point, its right-hand side, its up, metres from the start)."""
+    points = [Vector(p) for p in path]
+    out, run = [], 0.0
+    for i, p in enumerate(points):
+        before = points[max(i - 1, 0)]
+        after = points[min(i + 1, len(points) - 1)]
+        run += (p - before).length
+        along = (after - p).normalized() if i == 0 else (p - before).normalized()
+        if 0 < i < len(points) - 1:
+            along = (along + (after - p).normalized()).normalized()
+        side = Vector((along.x, along.y, 0.0)).normalized().cross(Vector((0.0, 0.0, 1.0)))
+        if side.length < 0.5:  # straight up: the caller's `side` decides (see strip)
+            side = Vector((1.0, 0.0, 0.0))
+        out.append((p, side, side.cross(along).normalized(), run))
+    return out
+
+
+def sweep(name: str, profile: list[tuple[float, float]], path: list[tuple[float, float, float]],
+          material_: bpy.types.Material) -> bpy.types.Object:
+    """A closed outline (metres to the right of the way it runs, metres above it) drawn along `path`: rails, belts."""
+    rings, n = _rings(path), len(profile)
+    verts = [p + side * a + up * b for p, side, up, _run in rings for a, b in profile]
+    faces = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k)
+             for i in range(len(rings) - 1) for k in range(n)]
+    faces += [tuple(range(n)), tuple(reversed(range((len(rings) - 1) * n, len(rings) * n)))]
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(material_)
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return obj
+
+
+def strip(name: str, half_width: float, path: list[tuple[float, float, float]], material_: bpy.types.Material,
+          length: float = 0.0, side: tuple[float, float, float] | None = None) -> bpy.types.Object:
+    """A flat band along `path` with a texture laid on it: U across it, V in metres along it (stretched to `length`
+    if given). `side` is which way its right-hand edge lies when it runs straight up."""
+    rings = _rings(path)
+    total = rings[-1][3]
+    scale = (length or total) / total
+    rights = [Vector(side) if side else right for _p, right, _up, _run in rings]
+    verts = [ring[0] + right * w for ring, right in zip(rings, rights) for w in (-half_width, half_width)]
+    faces = [(i * 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) for i in range(len(rings) - 1)]
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(material_)
+    layer = mesh.uv_layers.new(name="UVMap")
+    for loop in mesh.loops:
+        layer.data[loop.index].uv = (float(loop.vertex_index % 2), rings[loop.vertex_index // 2][3] * scale)
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
 def hazard_stripes(name: str, centre: tuple[float, float, float], width: float, height: float,
                    count: int = 5, facing: str = "-Y") -> None:
     """A black panel with slanted yellow stripes, flush on a face pointing along `facing` (-Y, +Y, -X, +X)."""
@@ -210,12 +278,13 @@ def _triangles(obj: bpy.types.Object) -> int:
 
 
 def finish(piece_id: str, size: tuple[float, float, float], max_triangles: int = 4000,
-           overhang: tuple[float, float] = (0.0, 0.0)) -> Path:
+           overhang: tuple[float, float] = (0.0, 0.0), centre: bool = True) -> Path:
     """Merge, place, check and export the scene as assets/models/<piece_id>.glb.
 
     `size` is the piece's collision box from data/buildables.json, in Godot order
     (width X, height Y, depth Z). `overhang` lets parts stick out past the box in X and depth
-    (only the power pole's crossbar needs it). Objects named in SEPARATE stay their own nodes."""
+    (the power pole's crossbar, a belt lift's trays). `centre` off: the model is already where it belongs (a belt's
+    curve isn't the same all round). Objects named in SEPARATE stay their own nodes."""
     separate = [o for o in bpy.context.scene.objects
                 if o.type == "MESH" and (o.name in SEPARATE or o.name.startswith(WHEEL_PREFIX))]
     parts = [o for o in bpy.context.scene.objects if o.type == "MESH" and o not in separate]
@@ -233,6 +302,8 @@ def finish(piece_id: str, size: tuple[float, float, float], max_triangles: int =
     # Centre the footprint and stand the base on the floor of the box (Godot centres the box).
     lo, hi = _bounds([body])
     shift = Vector((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z - size[1] / 2))
+    if not centre:
+        shift.x = shift.y = 0.0
     for o in everything:
         o.location += shift
     bpy.context.view_layer.update()  # matrix_world is stale until this runs

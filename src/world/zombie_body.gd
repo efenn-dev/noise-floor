@@ -399,6 +399,7 @@ func _init() -> void:
 	_build_mesh()
 	agent = NavigationAgent3D.new()
 	agent.path_desired_distance = 0.6
+	agent.path_height_offset = 0.5  # the walking map floats two of its 0.25 m steps up: on a ramp that kept a point out of reach
 	agent.target_desired_distance = 0.6
 	agent.radius = RADIUS
 	agent.height = HEIGHT
@@ -556,6 +557,8 @@ func _steer() -> Vector3:
 		dir = _flat(agent.get_next_path_position() - global_position)
 	if dir.length() < 0.05:
 		dir = _flat(brain.target_pos - global_position)  # no path (or path ends short): head straight in
+	# Upper floors: as near as it can walk, and what it's after is still a floor over it.
+	brain.cut_off = agent.is_navigation_finished() and brain.target_pos.y - global_position.y > ZombieBrain.ARM
 	return dir if dir.length() > 0.3 else Vector3.ZERO
 
 

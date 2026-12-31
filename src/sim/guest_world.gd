@@ -20,6 +20,7 @@ const ACTIONS := [
 		"bench_craft", "search", "move_container_item", "move_container_gear", "take_all", "equip_from_container",
 		"swap_hands", "draw_weapon", "reload", "player_hit_piece", "player_hit_tree", "player_hit_wreck",
 		"player_hit_node", "ready_throwable", "cancel_throwable", "throw_ready_item", "place_piece", "take_down",
+		"place_pieces", "take_down_all",
 		"seen_piece", "repair", "fit_muffler", "machine_interact", "cycle_recipe", "turret_interact",
 		"stove_interact", "load_generator", "make_cart_home", "reset_trap", "toggle_floodlight", "fire_noisemaker",
 		"set_sensor_action", "hub_deliver", "project_start", "project_deliver", "start_broadcast", "toggle_door",
@@ -557,6 +558,20 @@ func place_piece(id: String, cell: Vector2i, side: int, at: Vector3) -> String:
 	_begin()
 	var out := super(id, cell, side, at)
 	_end("place_piece", [id, cell, side, at], out)
+	return out
+
+
+func place_pieces(id: String, cells: Array, side: int, at: Vector3) -> Dictionary:
+	_begin()
+	var out := super(id, cells, side, at)
+	_end("place_pieces", [id, cells, side, at], out)
+	return out
+
+
+func take_down_all(keys: Array) -> Dictionary:
+	_begin()
+	var out := super(keys)
+	_end("take_down_all", [keys], out)
 	return out
 
 

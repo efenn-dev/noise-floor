@@ -75,7 +75,7 @@ func refresh(factory: Factory, dt: float, power: PowerGrid = null, vehicles: Veh
 	for cell: Vector2i in factory.machines:
 		var m: Factory.Machine = factory.machines[cell]
 		if m.crafting and m.powered and not m.frozen:  # M15: a stopped machine (brownout, quiet mode) is silent; M16: a frozen planter too
-			continuous.append({"pos": Vector3((cell.x + 0.5) * BuildGrid.GRID, 1.0, (cell.y + 0.5) * BuildGrid.GRID),
+			continuous.append({"pos": BuildGrid.cell_mid(cell, 1.0),
 					"loudness": machine_loudness(m, quiet), "key": "o:%d:%d" % [cell.x, cell.y], "kind": m.id})
 	var kept := []
 	for s: Dictionary in recent:
@@ -236,6 +236,10 @@ func heard_radii(pos: Vector3, loudness: float, threshold: float, bonus: float =
 ## walls' worth of sound it stops). The same grid walk as walls_between.
 func sound_crossings(a: Vector3, b: Vector3) -> Array[Vector2]:
 	var out: Array[Vector2] = []
+	if maxf(a.y, b.y) >= BuildGrid.STOREY:
+		for c: Array in crossings_upstairs(a, b, false):
+			out.append(Vector2(float(c[0]) * Vector2(b.x - a.x, b.z - a.z).length(), int(c[1])))
+		return out
 	var g := BuildGrid.GRID
 	var x0 := a.x / g
 	var z0 := a.z / g
@@ -275,6 +279,8 @@ func sound_crossings(a: Vector3, b: Vector3) -> Array[Vector2]:
 ## count; open doors don't. Barricades count for sound but not for sight (`for_sight`). F5: for sound, a soundproof
 ## wall counts twice (BuildGrid.edge_sound).
 func walls_between(a: Vector3, b: Vector3, for_sight: bool = false) -> int:
+	if maxf(a.y, b.y) >= BuildGrid.STOREY:
+		return crossings_upstairs(a, b, for_sight).reduce(func(n: int, c: Array) -> int: return n + int(c[1]), 0)
 	var g := BuildGrid.GRID
 	var x0 := a.x / g
 	var z0 := a.z / g
@@ -302,6 +308,41 @@ func walls_between(a: Vector3, b: Vector3, for_sight: bool = false) -> int:
 			cz += step_z
 			t_max_z += t_dz
 	return count
+
+
+## The same walk for a line with an end upstairs: at each edge it crosses it meets the wall of the floor it's at the
+## height of, and going from floor to floor it meets the slab between them, if there is one (one wall's worth).
+## [how far along the line (0-1), walls' worth] each, nearest `a` first.
+func crossings_upstairs(a: Vector3, b: Vector3, for_sight: bool) -> Array:
+	var g := BuildGrid.GRID
+	var x0 := a.x / g
+	var z0 := a.z / g
+	var dx := b.x / g - x0
+	var dz := b.z / g - z0
+	var out := []
+	for level in range(1, BuildGrid.MAX_LEVEL + 1):
+		var t := (level * BuildGrid.STOREY - a.y) / (b.y - a.y) if b.y != a.y else -1.0
+		if t > 0.0 and t < 1.0:
+			var at := Vector2i(floori(x0 + dx * t), floori(z0 + dz * t))
+			if build.has_floor(BuildGrid.on_level(at, level)):
+				out.append([t, 1])
+	for along_x: bool in [true, false]:
+		var from := x0 if along_x else z0
+		var d := dx if along_x else dz
+		if d == 0.0:
+			continue
+		for line in range(ceili(minf(from, from + d)), floori(maxf(from, from + d)) + 1):
+			var t := (line - from) / d
+			if t <= 0.0 or t >= 1.0:
+				continue
+			var level := clampi(floori(lerpf(a.y, b.y, t) / BuildGrid.STOREY), 0, BuildGrid.MAX_LEVEL)
+			var cell := Vector2i(line, floori(z0 + dz * t)) if along_x else Vector2i(floori(x0 + dx * t), line)
+			cell = BuildGrid.on_level(cell, level)
+			var n := _wall_count("w:%d:%d:%s" % [cell.x, cell.y, "w" if along_x else "n"], for_sight)
+			if n > 0:
+				out.append([t, n])
+	out.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
+	return out
 
 
 ## One edge's part in walls_between: for sight 1 if it blocks the view, for sound its walls' worth (F5).

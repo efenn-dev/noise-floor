@@ -40,7 +40,7 @@ func _process(_delta: float) -> void:
 	for bag: Dictionary in sim.bags:
 		var id: int = bag["id"]
 		live[id] = true
-		var shown := "%s:%d" % [SimWorld.lying_look(bag), _count(bag)]
+		var shown := "%s:%d:%.1f" % [SimWorld.lying_look(bag), _count(bag), bag["pos"].y]  # a floor under it may go
 		if _bodies.has(id) and _shown.get(id, "") != shown:
 			_bodies[id].queue_free()
 			_bodies.erase(id)
