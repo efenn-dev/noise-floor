@@ -224,16 +224,15 @@ func _notification(what: int) -> void:
 
 
 ## S3: puts the selected pocket item on hotbar key `i` (0-9). V19: a selected weapon (worn or in your pockets)
-## puts its slot on the key instead, so the key draws whatever weapon you have in that slot. Returns the message.
+## puts its slot on the key instead, so the key draws whatever weapon you have in that slot; one you weren't wearing
+## is put on (SimWorld.key_weapon). Returns the message.
 func assign_hotbar(i: int) -> String:
 	if _selected.begins_with(GEAR):
-		var piece := selected_gear()
-		var slot := sim.gear.slot_of(piece) if not piece.is_empty() else ""
-		if not Hotbar.WEAPON_SLOTS.has(slot):
-			return "Only weapons, food, drink and bandages go on the hotbar"
-		var why_slot := sim.hotbar.assign(i, Hotbar.slot_entry(slot))
+		var said := sim.key_weapon(i, int(_selected.trim_prefix(GEAR)), _container_id)
+		if _selected_side != WORN and sim.gear.is_equipped(int(_selected.trim_prefix(GEAR))):
+			_selected_side = WORN  # it's in its slot now
 		refresh()
-		return why_slot if why_slot != "" else "%s (%s) is on key %s" % [Hotbar.WEAPON_SLOTS[slot], piece["name"], Hotbar.key_name(i)]
+		return said
 	if _selected == "" or _selected_side != POCKETS:
 		return "Click an item in your pockets first"
 	var why := sim.assign_hotbar_item(i, _selected)
@@ -621,6 +620,13 @@ func drop_reason(data: Dictionary, target: String) -> String:
 			return sim.can_equip_item(str(data["item"]), slot)
 		return "Doesn't fit that slot"
 	if target.begins_with("hotbar:"):
+		if kind == "gear":  # a weapon, worn, carried or in the open container: its slot goes on the key
+			var weapon := _gear_at(int(data["uid"]), side)
+			if weapon.is_empty() or not Hotbar.WEAPON_SLOTS.has(sim.gear.slot_of(weapon)):
+				return "Only weapons, food, drink and bandages go on the hotbar"
+			if side == CRATE:
+				return sim.can_equip_from_container(_container_id, int(data["uid"]), sim.gear.slot_of(weapon))
+			return "" if side == WORN else sim.can_equip_gear(int(data["uid"]), sim.gear.slot_of(weapon))
 		if side != POCKETS or kind != "item":
 			return "Only pocket items go on the hotbar"
 		return sim.hotbar.validate(Hotbar.item_entry(str(data["item"])))
@@ -678,9 +684,12 @@ func drop_data(data: Variant, target: String) -> String:
 					else sim.equip_item_to_slot(str(data["item"]), slot)
 	elif target.begins_with("hotbar:"):
 		var hotbar_slot := int(target.trim_prefix("hotbar:"))
-		result = sim.assign_hotbar_item(hotbar_slot, str(data["item"]))
-		if result == "":
-			result = "%s is on key %s" % [_name(str(data["item"])), Hotbar.key_name(hotbar_slot)]
+		if kind == "gear":
+			result = sim.key_weapon(hotbar_slot, int(data["uid"]), _container_id)
+		else:
+			result = sim.assign_hotbar_item(hotbar_slot, str(data["item"]))
+			if result == "":
+				result = "%s is on key %s" % [_name(str(data["item"])), Hotbar.key_name(hotbar_slot)]
 	if result != "":
 		message.emit(result)
 	refresh()
@@ -1011,6 +1020,10 @@ func _show_gear(piece: Dictionary) -> void:
 	var stats := g.stat_lines(piece)
 	for i in range(0, stats.size(), 2):  # two to a line
 		lines.append("    ".join(PackedStringArray(stats.slice(i, i + 2))))
+	if Hotbar.WEAPON_SLOTS.has(g.slot_of(piece)):
+		var key := sim.hotbar.find(Hotbar.slot_entry(g.slot_of(piece)))
+		lines.append(("On key %s. " % Hotbar.key_name(key) if key != -1 else "On no key. ")
+				+ "Press 1-9 or 0, or drag it onto a number below, to put it on that key.")
 	_details.text = "\n".join(lines)
 	_details.add_theme_color_override("font_color", g.color(piece))
 	if _selected_side == WORN:
@@ -1274,7 +1287,7 @@ func _build() -> void:
 		target.custom_minimum_size = Vector2(58, 44)
 		target.text = "%s\n%s" % [Hotbar.key_name(i), sim.hotbar.label(i)]
 		target.add_theme_font_size_override("font_size", 12)
-		target.tooltip_text = "Drop a pocket item here to assign key %s" % Hotbar.key_name(i)
+		target.tooltip_text = "Drag a weapon, food, drink or bandage here to put it on key %s" % Hotbar.key_name(i)
 		hotbar_row.add_child(target)
 		_hotbar_targets.append(target)
 	var hint := Label.new()

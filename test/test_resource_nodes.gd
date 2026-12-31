@@ -97,10 +97,20 @@ func test_extractors_are_loud() -> void:
 func test_nothing_grows_on_a_node() -> void:
 	var sim := _sim()
 	var keep: Array = []
+	var first: Array = []  # the nodes from before 2026-12-31
+	var later: Array = []
 	for n: Dictionary in sim.resource_nodes:
-		keep.append(Vector2(n["pos"].x, n["pos"].z))
-		keep.append(Vector2(n["prop_pos"].x, n["prop_pos"].z))
-	var plan := CountryPlan.generate(1, keep)
+		for at: Vector3 in [n["pos"], n["prop_pos"]]:
+			keep.append(Vector2(at.x, at.z))
+			(later if n["added"] else first).append(Vector2(at.x, at.z))
+	var plan := CountryPlan.generate(1, first, later)
+	# A node added to the map takes away the trees on it and moves no other (felled trees are saved by where they stood).
+	var before := {}
+	for t: Dictionary in CountryPlan.generate(1, first)["trees"]:
+		before[Salvage.tree_id(t["pos"])] = true
+	var strange: Array = plan["trees"].filter(func(t: Dictionary) -> bool: return not before.has(Salvage.tree_id(t["pos"])))
+	eq(strange.size(), 0, "every tree stands where it did before the new deposits")
+	check(plan["trees"].size() > before.size() - 30, "and few are gone (%d of %d left)" % [plan["trees"].size(), before.size()])
 	var bad := 0
 	for t: Dictionary in plan["trees"]:
 		for k: Vector2 in keep:

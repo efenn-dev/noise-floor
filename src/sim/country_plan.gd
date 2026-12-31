@@ -34,8 +34,10 @@ const BARRIER_INSET := 8.0   # barriers stand this far inside the map's edge
 static var _keep_out: Array = []  # F1: Vector2s with nothing grown within NODE_CLEAR (set by generate)
 
 
-## `keep_out`: points (x, z) to keep clear (the resource nodes).
-static func generate(seed_value: int, keep_out: Array = []) -> Dictionary:
+## `keep_out`: points (x, z) to keep clear (the resource nodes). `later`: more of them, from after people had saves:
+## the trees there are taken out at the end, so every other tree stands where it always did (felled ones are saved by
+## where they stood).
+static func generate(seed_value: int, keep_out: Array = [], later: Array = []) -> Dictionary:
 	_keep_out = keep_out
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_value, "country"])
@@ -67,6 +69,11 @@ static func generate(seed_value: int, keep_out: Array = []) -> Dictionary:
 	for i in wrecks.size():  # W3d: every wreck's trunk can be searched (SimWorld.place_country)
 		wrecks[i]["id"] = "country_wreck_%d" % i
 		wrecks[i]["table"] = "highway_wreck" if i < on_highway else "car_trunk"
+	if not later.is_empty():
+		var free := func(it: Dictionary) -> bool:
+			return not later.any(func(k: Vector2) -> bool: return k.distance_to(Vector2(it["pos"].x, it["pos"].z)) < NODE_CLEAR)
+		trees = trees.filter(free)
+		props = props.filter(free)
 	return {"trees": trees, "props": props, "wrecks": wrecks}
 
 

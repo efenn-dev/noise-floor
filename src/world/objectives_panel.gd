@@ -108,7 +108,7 @@ func _show_dig(g: Guidance) -> void:
 	_detail.text = _learn_hint(["hub", "", "", ""][mini(current, 3)]) + [
 		"B, Hub group: the Hub (20 planks, 10 scrap metal, 10 nails) on a foundation. Its milestones unlock the machines that work the world's resources.",
 		"E on the Hub, pick Salvage rig, and it takes the parts from your pockets or a crate within 8 m. A belt into the Hub hands parts in too.",
-		"8 planks and 10 scrap metal, on the yellow spot by a scrap heap: a small one sits just east of Main Street (M shows every spot). No foundation. Loud: wall it or muffle it.",
+		"8 planks and 10 scrap metal, on the painted spot by a scrap heap: a small one sits just east of Main Street (M shows every spot). No foundation. Loud: wall it or muffle it.",
 		"A generator (E loads gas cans) and a power pole within reach. Watch its front: scrap comes out on its own. A belt from there into a crate keeps it.",
 	][mini(current, 3)]
 

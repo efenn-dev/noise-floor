@@ -80,6 +80,60 @@ func test_hands_keys_draw_weapons() -> void:
 	eq(sim.guns.hands, "melee", "the pipe again")
 
 
+## Playtest 2026-12-31 ("we couldn't bind the pistol to 3 or 2"): a soda had taken key 3 and the pistol had no key.
+func test_a_weapon_never_loses_its_key() -> void:
+	var sim := SimWorld.new()
+	var h := sim.hotbar
+	eq(h.assign(2, "item:soda"), "", "a soda goes on key 3")
+	eq(h.entry(2), "item:soda", "it's there")
+	eq(h.find("slot:sidearm"), 4, "the pistol moved to the first empty key")
+	eq(h.assign(1, "slot:sidearm"), "", "the pistol goes on key 2")
+	eq(h.find("slot:sidearm"), 1, "it's there")
+	eq(h.find("slot:primary"), 4, "and the rifle took the key the pistol came from")
+	for i in Hotbar.SLOTS:
+		h.slots[i] = "item:chips"
+	eq(h.give_key("sidearm"), -1, "no room: nothing is thrown off for it")
+	h.clear(7)
+	eq(h.give_key("sidearm"), 7, "an empty key is taken")
+	eq(h.give_key("sidearm"), -1, "once is enough")
+	eq(h.give_key("head"), -1, "a hat has no key")
+
+
+func test_a_pistol_goes_on_the_key_you_pick() -> void:
+	var sim := SimWorld.new()
+	var pistol := sim.gear.make("pistol", "civilian", "white")
+	var uid := int(pistol["uid"])
+	sim.gear.pieces.append(pistol)
+	eq(sim.key_weapon(2, uid), "%s is on key 3" % pistol["name"], "from your pockets")
+	check(sim.gear.is_equipped(uid), "and it's put on, so the key works straight away")
+	eq(sim.draw_weapon(sim.hotbar.id(2)), "%s in hand" % sim.gear.gun_name(), "3 draws it")
+	eq(sim.key_weapon(1, uid), "%s is on key 2" % pistol["name"], "worn, it moves to key 2")
+	eq(sim.hotbar.entry(1), "slot:sidearm", "it's there")
+	var hat := sim.gear.make("hard_hat", "civilian", "white")
+	sim.gear.pieces.append(hat)
+	check("Only weapons" in sim.key_weapon(4, int(hat["uid"])), "a hat can't go on a key")
+	eq(sim.key_weapon(4, 99999), sim.key_weapon(4, int(hat["uid"])), "nor a piece you don't have")
+
+
+## The kid's save: soda on 3, no key for the pistol. Putting one on gives it a key, and so does loading.
+func test_a_save_with_no_key_for_the_pistol_gets_one() -> void:
+	var sim := SimWorld.new()
+	sim.hotbar.load_saved({"hands": ["slot:weapon", "slot:primary", "item:soda", "item:bandage"], "build": []})
+	eq(sim.hotbar.find("slot:sidearm"), -1, "no key, as saved")
+	var saved := SaveGame.to_dict(sim)
+	var pistol := sim.gear.make("pistol", "civilian", "white")
+	sim.gear.pieces.append(pistol)
+	eq(sim.equip_gear(int(pistol["uid"])), "Equipped %s (key 5)" % pistol["name"], "putting it on finds it a key and says which")
+	eq(sim.hotbar.entry(4), "slot:sidearm", "key 5 draws it")
+	var bare := SimWorld.new()
+	eq(SaveGame.apply(bare, saved), "", "the save without a pistol loads")
+	eq(bare.hotbar.find("slot:sidearm"), -1, "no pistol, no key taken")
+	sim.hotbar.clear(4)
+	var again := SimWorld.new()
+	eq(SaveGame.apply(again, SaveGame.to_dict(sim)), "", "a save with a pistol on no key loads")
+	eq(again.hotbar.entry(4), "slot:sidearm", "and the pistol has a key")
+
+
 func test_save_and_load() -> void:
 	var sim := SimWorld.new()
 	sim.hotbar.assign(4, "item:chips")

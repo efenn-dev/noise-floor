@@ -194,7 +194,8 @@ func _process(delta: float) -> void:
 			if _join_t > JOIN_TIMEOUT:
 				_join_t = -1.0
 				_fail("Nobody answered at %s: is the host's game running?" % _address)
-		if sim != null and local_slot >= 0 and local_slot < sim.players.size():
+		var linked := _peer != null and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+		if linked and sim != null and local_slot >= 0 and local_slot < sim.players.size():  # not once the host has gone
 			_state_t += delta
 			if _state_t >= 1.0 / STATE_HZ:
 				_state_t = 0.0

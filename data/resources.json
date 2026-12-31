@@ -2,21 +2,28 @@
 	"_about": "F1 resource nodes (Satisfactory-style): places in the world only a machine can work. Build the kind's extractor on the node's marked spot (pos, snapped to its 2 m cell) and it makes that resource at the node's purity times its recipe's speed. prop is where the node's own model stands, as an offset from the spot, turned yaw degrees.",
 	"kinds": {
 		"scrap_heap": { "name": "Scrap heap", "extractor": "salvager", "model": "scrap_heap",
-			"hand": { "item": "scrap_metal", "count": 1, "seconds": 4.0, "loudness": 55, "verb": "pull scrap from the heap" } },
+			"hand": { "item": "scrap_metal", "count": 1, "seconds": 4.0, "loudness": 55, "verb": "pull scrap from the heap" },
+			"hit": { "material": "metal", "per": 80 } },
 		"well": { "name": "Farm well", "extractor": "water_pump", "model": "well",
 			"hand": { "item": "dirty_water", "count": 1, "seconds": 3.0, "loudness": 20, "verb": "draw water" } },
 		"fuel_tank": { "name": "Fuel tanker", "extractor": "fuel_pump", "model": "fuel_tanker",
 			"hand": { "item": "gas_can", "count": 1, "seconds": 30.0, "loudness": 30, "verb": "drain gas" } },
 		"timber": { "name": "Timber stand", "extractor": "sawmill", "model": "timber_stand",
-			"hand": { "item": "plank", "count": 1, "seconds": 5.0, "loudness": 60, "verb": "chop planks" } },
+			"hand": { "item": "plank", "count": 1, "seconds": 5.0, "loudness": 60, "verb": "chop planks" },
+			"hit": { "material": "wood", "per": 80 } },
 		"scrap_pile": { "name": "Scrap pile", "extractor": "", "model": "scrap_heap", "scale": 0.45, "holds": 6,
-			"hand": { "item": "scrap_metal", "count": 1, "seconds": 3.0, "loudness": 45, "verb": "pull scrap from the pile" } },
+			"hand": { "item": "scrap_metal", "count": 1, "seconds": 3.0, "loudness": 45, "verb": "pull scrap from the pile" },
+			"hit": { "material": "metal", "per": 80 } },
 		"log_pile": { "name": "Log pile", "extractor": "", "model": "timber_stand", "scale": 0.55, "holds": 5,
-			"hand": { "item": "plank", "count": 1, "seconds": 4.0, "loudness": 50, "verb": "split planks off the logs" } }
+			"hand": { "item": "plank", "count": 1, "seconds": 4.0, "loudness": 50, "verb": "split planks off the logs" },
+			"hit": { "material": "wood", "per": 80 } }
 	},
 	"_piles_about": "R1b: a kind with `holds` and no extractor is a forage pile (Supplies): hand-gathered until its `holds` are gone, then it's gone; `model` is drawn at `scale`. Where and how often they turn up is data/supplies.json piles.",
 	"purity": { "poor": 0.5, "normal": 1.0, "rich": 2.0 },
 	"_hand_about": "P5: E on a node gathers by hand: `count` of `item` every `seconds` (divided by the node's purity), a one-off at `loudness` each time, while you stay within reach. No faster than its extractor, and you stand there making noise: the first rung before the machines.",
+	"_hit_about": "Deposits (2026-12-31, \"We might need to do a rust system where there are nodes to mine\"): swing a melee weapon at a kind with `hit`: one of its hand item for every `per` damage (times the salvage factor for the weapon's class and `material`, times the node's purity). 80 is what a tree or a wreck asks for one too, so a normal deposit pays like those and never runs out. hit.sweet: how much more a hit on the glowing spot counts (it also doesn't wear the weapon); hit.wear: the part of a normal hit's wear any other swing at one costs.",
+	"hit": { "sweet": 2.0, "wear": 0.3 },
+	"_added_about": "A node with `added` came to the map after people had saves: SimWorld.settle_nodes leaves it out of a save whose player already has something standing there, and the countryside's trees stay where they were.",
 	"_salvage_about": "P11 (playtest: \"We need a way to chop down trees for lumber and a way to get metal scrap\"): swing a melee weapon at a tree or at a car that won't drive. Each hit does the weapon's melee damage times the factor for its class (axe, blade, blunt, fists). A tree falls once it has taken its kind's hp and gives its planks (into your pockets, the rest on the ground where it stood); felled trees stay down (saved). A wreck gives one scrap metal for every `per_scrap` damage, up to its type's `scrap`, then it's stripped (saved). Every hit is a one-off noise (noise.json sounds chop, tree_fall, metal_strip) and wears the weapon.",
 	"salvage": {
 		"trees": {
@@ -32,6 +39,10 @@
 	"nodes": [
 		{ "id": "town_scrap", "kind": "scrap_heap", "purity": "poor", "pos": [26, 16], "prop": [0, 4.0], "yaw": 20 },
 		{ "id": "town_timber", "kind": "timber", "purity": "poor", "pos": [-26, 16], "prop": [-3.5, 0], "yaw": 40 },
+		{ "id": "yard_scrap_south", "kind": "scrap_heap", "purity": "normal", "pos": [-17, 43], "prop": [-4.0, 0], "yaw": 65, "added": 1 },
+		{ "id": "yard_scrap_west", "kind": "scrap_heap", "purity": "normal", "pos": [-29, -35], "prop": [0, -4.0], "yaw": -15, "added": 1 },
+		{ "id": "yard_timber_east", "kind": "timber", "purity": "normal", "pos": [31, -35], "prop": [0, -3.5], "yaw": 100, "added": 1 },
+		{ "id": "yard_timber_south", "kind": "timber", "purity": "normal", "pos": [-35, 43], "prop": [3.5, 0], "yaw": 35, "added": 1 },
 		{ "id": "junkyard_1", "kind": "scrap_heap", "purity": "rich", "pos": [153, -57], "prop": [0, -4.0], "yaw": 10 },
 		{ "id": "junkyard_2", "kind": "scrap_heap", "purity": "normal", "pos": [177, -53], "prop": [0, -4.0], "yaw": -20 },
 		{ "id": "junkyard_3", "kind": "scrap_heap", "purity": "normal", "pos": [197, -27], "prop": [4.0, 0], "yaw": 70 },

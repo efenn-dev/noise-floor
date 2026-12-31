@@ -19,6 +19,7 @@ var changes := 0  # goes up whenever a tree falls or a save loads, so the views 
 var last_felled := ""  # the tree that fell last (the views tip it over; trees from a save just aren't there)
 var _chop: Dictionary = {}  # tree id -> damage so far
 var _strip: Dictionary = {}  # wreck id -> damage toward its next scrap
+var _dig: Dictionary = {}  # deposit or forage pile id -> damage toward its next piece
 
 
 func _init(p_data: GameData) -> void:
@@ -105,6 +106,17 @@ func hit_wreck(id: String, type: String, damage: float, by: String) -> Dictionar
 	return {"scrap": gave, "left": scrap_left(id, type)}
 
 
+## A hit on deposit or pile `id`: `hit` is its kind's {"material", "per"}, `rate` its purity, `sweet` a hit on the
+## glowing spot. Returns {"gave": how many pieces this hit knocked loose, "done": 0..1 toward the next}.
+func hit_deposit(id: String, hit: Dictionary, damage: float, by: String, rate: float, sweet: bool) -> Dictionary:
+	var per := maxf(1.0, float(hit.get("per", 150.0)))
+	var more := float(data.resources.get("hit", {}).get("sweet", 2.0)) if sweet else 1.0
+	var so_far := float(_dig.get(id, 0.0)) + hit_amount(str(hit.get("material", "metal")), damage, by) * rate * more
+	var gave := int(so_far / per)
+	_dig[id] = so_far - gave * per
+	return {"gave": gave, "done": float(_dig[id]) / per}
+
+
 func to_dict() -> Dictionary:
 	return {"felled": felled.duplicate(), "stripped": stripped.duplicate()}
 
@@ -114,6 +126,7 @@ func load_dict(d: Dictionary) -> void:
 	stripped.clear()
 	_chop.clear()
 	_strip.clear()
+	_dig.clear()
 	var f: Variant = d.get("felled", {})
 	if f is Array:  # P11 saves: felled today, so they grow back a week from now
 		for id: String in f:

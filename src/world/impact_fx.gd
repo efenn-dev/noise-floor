@@ -18,6 +18,10 @@ const KINDS := {
 			"size": Vector2(0.02, 0.05), "color": Color(0.82, 0.92, 0.97, 0.9)},
 	"wood": {"amount": 18, "lifetime": 0.8, "speed": Vector2(1.0, 3.0), "gravity": -9.8, "spread": 60.0,
 			"size": Vector2(0.03, 0.07), "color": Color(0.46, 0.33, 0.19)},
+	"spark": {"amount": 16, "lifetime": 0.32, "speed": Vector2(2.4, 5.5), "gravity": -9.8, "spread": 55.0,
+			"size": Vector2(0.015, 0.04), "color": Color(1.0, 0.72, 0.28)},
+	"sweet": {"amount": 34, "lifetime": 0.5, "speed": Vector2(2.6, 6.0), "gravity": -6.0, "spread": 70.0,
+			"size": Vector2(0.03, 0.08), "color": Color(1.0, 0.92, 0.45)},
 	"dust": {"amount": 12, "lifetime": 0.9, "speed": Vector2(0.4, 1.4), "gravity": -0.6, "spread": 55.0,
 			"size": Vector2(0.1, 0.26), "color": Color(0.55, 0.52, 0.47, 0.75)},
 }

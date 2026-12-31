@@ -14,6 +14,7 @@ var builder: BuildController
 var exclude: Array[RID] = []
 var last_message := ""
 var feel: ViewFeel  # V3: bob, sway, hit marker, impact puffs (null in tests that build Melee alone)
+var nodes: NodeView  # the deposits, for the glowing spot (null in tests without one)
 var hold_at := -1.0  # V11: >= 0 freezes the swing at that fraction (--swing-at, for screenshots)
 var hold_inspect_at := -1.0  # V13: >= 0 freezes inspection there (--inspect-at)
 var hold_block := false  # V15: --block holds the guard for screenshots
@@ -327,6 +328,14 @@ func swing() -> int:
 				_say(sim.player_hit_tree(tree[0], tree[1], tree[2]))
 			elif wreck != "":  # P11: strip broken cars for scrap
 				_say(sim.player_hit_wreck(wreck, hit["position"]))
+			elif col != null and col.has_meta("resource_node"):  # a deposit or a pile: knock its material loose
+				var node_id := str(col.get_meta("resource_node"))
+				var swung := sim.node_hit(sim.resource_node(node_id))
+				if not swung.is_empty():
+					fx = "wood" if swung["material"] == "wood" else "spark"
+				if nodes != null and nodes.strike(node_id, hit["position"]):  # the glowing spot
+					fx = "sweet"
+				_say(sim.player_hit_node(node_id, hit["position"], fx == "sweet"))
 			elif col != null and col.has_meta("piece_key"):  # W2: windows shatter, town doors splinter
 				var mat := sim.piece_material(col.get_meta("piece_key"))
 				if sim.player_hit_piece(col.get_meta("piece_key"), sim.melee_damage(), sim.gear.weapon_class()) != "":
@@ -369,6 +378,8 @@ func _land(p: Dictionary) -> void:
 		if feel != null:
 			feel.impact(p["pos"], p["normal"], p.get("fx", "dust"))
 			feel.add_trauma(ViewFeel.TRAUMA_MELEE_WALL)
+		if p.get("fx", "") == "sweet":
+			SoundView.play_at(self, "sweet_hit", p["pos"], -4.0, randf_range(0.97, 1.05))
 		return
 	if feel != null:
 		feel.impact(p["pos"], p["normal"], "blood_head" if p["head"] else "blood")
