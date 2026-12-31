@@ -267,6 +267,120 @@ func test_the_look() -> void:
 	await tree.process_frame
 
 
+## Emmitt, playing: "the ramps have the right direction arrows but the belts appear to be going the wrong direction".
+## Every band's arrows, and the way it rolls, against the way the things on it really go.
+func test_bands_roll_the_way_things_go() -> void:
+	var picture := (load("res://assets/textures/belt_deck.png") as Texture2D).get_image()
+	if picture.is_compressed():
+		picture.decompress()
+	var heights := [_paint_height(picture, 0.5), _paint_height(picture, 0.32)]
+	check(heights[0] < heights[1] - 0.05, "the arrows' points are toward the top of the picture (%s)" % [heights])
+	check(BeltLook.SHADER.contains("UV.y * way + run.x + run.y * clock"), "and the picture rolls toward its top")
+	var sim := _world()
+	for p: Array in [["belt", Vector2i(-4, 1), N], ["belt", Vector2i(-4, 0), E], ["belt", Vector2i(-3, 0), E], ["belt", Vector2i(-3, 1), N],  # straight, right curve, a side join
+			["belt_slope", Vector2i(-2, 0), E], ["belt", UP, E], ["storage", Vector2i(1, 0) + UP, N],  # up a slope, into a crate
+			["belt", Vector2i(-8, 0), S], ["belt", Vector2i(-8, 1), E],  # left curve
+			["belt", Vector2i(-6, 6), E], ["belt_lift", Vector2i(-5, 6), E], ["splitter", Vector2i(5, 6), E]]:
+		_put(sim, p[0], p[1], p[2])
+	_put(sim, "belt_slope", Vector2i(5, 1), N)
+	_put(sim, "belt_lift", Vector2i(8, 1), N)
+	sim.factory.belts[Vector2i(5, 1)].down = true
+	sim.factory.belts[Vector2i(8, 1)].down = true
+	var scene := Node3D.new()
+	tree.root.add_child(scene)
+	var view := BuildView.new()
+	scene.add_child(view)
+	view.setup(sim.build)
+	var ports := PortView.new()
+	scene.add_child(ports)
+	ports.setup(sim)
+	ports.rebuild()
+	var fview := FactoryView.new()
+	scene.add_child(fview)
+	fview.setup(sim, view)
+	fview.ports = ports
+	fview.shape_belts()
+	fview._roll(0.1)
+	var seen := {}
+	for cell: Vector2i in sim.factory.belts:
+		var belt: Factory.Belt = sim.factory.belts[cell]
+		var from := sim.factory.bend(cell)
+		var body := view.body_for("o:%d:%d" % [cell.x, cell.y])
+		var kind := "%s %d %s" % ["slope" if belt.slope else ("lift" if belt.lift else "belt"), body.get_meta("bend", -1), "down" if belt.down else ""]
+		seen[kind] = true
+		for band: MeshInstance3D in body.get_node("Model").find_children("*", "MeshInstance3D", true, false):
+			_check_band(sim, belt, from, band, fview._runs[cell].z, kind)
+		for band: MeshInstance3D in ports.bands.get(cell, []):
+			_check_band(sim, belt, from, band, 1.0, "the join at %s" % kind, belt.facing if String(band.get_parent().name).contains("END") else -1)
+			seen["join"] = true
+	eq(seen.size(), 8, "every kind looked at (%s)" % [seen.keys()])
+	scene.queue_free()
+	await tree.process_frame
+
+
+## How far down the picture (0-1) its yellow paint is, on average, in the column at `across`.
+func _paint_height(picture: Image, across: float) -> float:
+	var sum := 0.0
+	var n := 0
+	for y in picture.get_height():
+		var c := picture.get_pixel(int(across * picture.get_width()), y)
+		if c.r > c.b + 0.25:
+			sum += float(y) / picture.get_height()
+			n += 1
+	return sum / maxi(n, 1)
+
+
+## Each triangle of the band: the way the picture's top lies along it, against the way an item nearest to it moves.
+func _check_band(sim: SimWorld, belt: Factory.Belt, from: int, band: MeshInstance3D, run_way: float, what: String, only: int = -1) -> void:
+	var with := 0
+	var against := 0
+	for s in band.mesh.get_surface_count():
+		if band.get_active_material(s) != BeltLook.band():
+			continue
+		var a := band.mesh.surface_get_arrays(s)
+		var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+		var index: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(at.size()))
+		for t in range(0, index.size(), 3):
+			var p := [at[index[t]], at[index[t + 1]], at[index[t + 2]]]
+			var v := [uv[index[t]], uv[index[t + 1]], uv[index[t + 2]]]
+			var up: Vector3 = (a[Mesh.ARRAY_NORMAL] as PackedVector3Array)[index[t]]
+			var way := run_way if run_way > -1.5 else (1.0 if absf(up.y) > 0.5 else -1.0)
+			var e1: Vector3 = p[1] - p[0]
+			var e2: Vector3 = p[2] - p[0]
+			var d1: Vector2 = v[1] - v[0]
+			var d2: Vector2 = v[2] - v[0]
+			var det := d1.x * d2.y - d1.y * d2.x
+			if absf(det) < 0.000001:
+				continue
+			var falls := band.global_basis * (-(e2 * d1.x - e1 * d2.x) / det * way)  # the way UV.y falls: the arrows' way
+			var goes := _way_there(sim, belt, from, band.global_transform * ((p[0] + p[1] + p[2]) / 3.0), only)
+			var agree := falls.normalized().dot(goes)
+			with += 1 if agree > 0.7 else 0
+			against += 1 if agree < -0.3 else 0
+	check(with > 0 and against == 0, "%s: its band goes with its items (%d with, %d against)" % [what, with, against])
+
+
+func _way_there(sim: SimWorld, belt: Factory.Belt, from: int, at: Vector3, only: int) -> Vector3:
+	if only >= 0:
+		return Vector3(Factory.DIRS[only].x, 0, Factory.DIRS[only].y)
+	var best := INF
+	var way := Vector3.ZERO
+	var sides := [from]
+	for d in 4:  # and those that join from a side
+		if not belt.climbs() and d != belt.facing and sim.factory.hands_to(belt.cell + Factory.DIRS[d], belt.cell):
+			sides.append(d)
+	for side: int in sides:
+		var d := -0.6
+		while d < BeltLook.length_of(belt):
+			var here := BeltLook.place(sim.build, belt, d, side, side >= 0 and side == from).origin
+			if here.distance_to(at) < best:
+				best = here.distance_to(at)
+				way = (BeltLook.place(sim.build, belt, d + 0.03, side, side >= 0 and side == from).origin - here).normalized()
+			d += 0.05
+	return way
+
+
 func test_it_is_saved() -> void:
 	var sim := _world()
 	_put(sim, "belt_slope", Vector2i(-2, 0), E)
