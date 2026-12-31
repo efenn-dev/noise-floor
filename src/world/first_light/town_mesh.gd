@@ -36,6 +36,20 @@ func _plane(at: Vector3, u: Vector3, v: Vector3, color: Color) -> void:
 	face(at - u - v, at + u - v, at + u + v, at - u + v, color)
 
 
+## Flat markings on a local +Z surface. Used for paint, paper and sign motifs.
+func mark(at: Vector3, width: float, height: float, color: Color, angle := 0.0) -> void:
+	var right := Vector3.RIGHT.rotated(Vector3.BACK, angle)
+	_plane(at, right * (width * 0.5), Vector3.BACK.cross(right) * (height * 0.5), color)
+
+
+func ring(at: Vector3, radius: float, width: float, color: Color, steps := 20) -> void:
+	for i in steps:
+		var a := Vector3.RIGHT.rotated(Vector3.BACK, TAU * i / steps)
+		var b := Vector3.RIGHT.rotated(Vector3.BACK, TAU * (i + 1) / steps)
+		face(at + a * (radius - width), at + a * radius,
+				at + b * radius, at + b * (radius - width), color)
+
+
 ## Sloped rafters, conduit, drainpipes and cables.
 func rod(a: Vector3, b: Vector3, width: float, color: Color) -> void:
 	var along := (b - a).normalized()

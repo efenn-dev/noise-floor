@@ -11,6 +11,9 @@ const MACHINES := ["belt", "smelter", "press", "purifier", "canner", "generator"
 var houses := StreetHouses.new()
 var street := MainStreet.new()
 var hall := Foundry.new()
+var detail := StreetDetail.new()
+var gardens := FrontGardens.new(detail)
+var canopy := StreetCanopy.new()
 var _pieces: BuildView
 var _engine_sky: Sky
 var _sky := Sky.new()
@@ -55,8 +58,23 @@ func setup(env: Environment, road: MeshInstance3D, view: BuildView, town: Dictio
 	env.ssao_intensity = 2.5
 	for plan: Dictionary in [town, suburbs, rural]:
 		houses.add_street(self, plan["houses"])
+		var walls := {}
+		for piece: Dictionary in plan.pieces:
+			if piece.id == "town_wall":
+				walls[TownPlan.piece_key(piece)] = true
+		for house: Dictionary in plan.houses:
+			gardens.index_house(house, walls)
 	hall.setup(self)
-	street.setup(self, town, lamps)
+	street.setup(self, town, lamps, detail)
+	# These views have already been built from the loaded plans, including
+	# any omitted lots. Don't roll a second map or assume their seed.
+	for node in get_parent().get_children():
+		if node is StreetView:
+			canopy.add_trees(node)
+		elif node is DowntownView:
+			MarketRow.new().setup(self, node, detail)
+		elif node is ParkView:
+			MillYard.new().setup(self, node.plan, detail)
 	for key: String in view.grid.pieces:
 		_dress_piece(key)
 	view.grid.piece_added.connect(_dress_piece)
@@ -67,6 +85,7 @@ func _dress_piece(key: String) -> void:
 	var id: String = piece["id"]
 	if id in ["town_wall", "window"]:
 		houses.dress_piece(_pieces.body_for(key), _pieces.styles.get(key, "siding"), key)
+		gardens.dress(_pieces.body_for(key), key, id == "window")
 	elif id in MACHINES:
 		hall.finish_machine(_pieces.body_for(key))
 
@@ -79,11 +98,15 @@ func quality(env: Environment, sun: DirectionalLight3D, q: String) -> void:
 	sun.directional_shadow_blend_splits = q == "high"
 	hall.set_quality(q)
 	street.set_quality(q)
+	detail.quality(q)
+	canopy.quality(q)
 
 
 func season(id: String) -> void:
 	houses.season(id)
 	street.season(id)
+	detail.season(id)
+	canopy.season(id)
 
 
 func light(env: Environment, sun: DirectionalLight3D, moon: DirectionalLight3D, arc: float, elev: float) -> void:

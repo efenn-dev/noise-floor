@@ -99,6 +99,18 @@ func _gable(b: TownMesh, skin: TownMesh, mid: Vector3, width: float, length: flo
 			b.rod(vent - across * 0.36 + Vector3.UP * (j * 0.10 - 0.13) + along * 0.05 * side,
 					vent + across * 0.36 + Vector3.UP * (j * 0.10 - 0.13) + along * 0.05 * side, 0.04, LEAD)
 	skin.rod(ridge - along * depth + Vector3.UP * 0.07, ridge + along * depth + Vector3.UP * 0.07, 0.16, TAR)
+	if seed % 3 == 1 and width >= 5.0:
+		# Crooked rooftop TV aerials, with a few missing elements.
+		var mast := ridge - along * depth * 0.44
+		var top := mast + Vector3(0.19, 1.79, -0.14)
+		b.rod(mast, top, 0.049, LEAD)
+		b.rod(top - across * 0.93, top + across * 0.93, 0.039, TAR)
+		for i in 7:
+			if (seed + i) % 6 == 0:
+				continue
+			var center := top + across * (0.28 * i - 0.84)
+			var arm := along * (0.79 - i * 0.066) + Vector3.UP * (0.04 if i != 2 else 0.26)
+			b.rod(center - arm, center + arm, 0.032, LEAD)
 	if seed % 4 != 1 and width >= 5.0:
 		var flue := mid + along * depth * 0.54 - across * span * 0.37
 		b.box(flue + Vector3.UP * (rise * 0.5 + 0.29), Vector3(0.78, rise + 0.58, 0.58), WOOD)
@@ -108,8 +120,22 @@ func _gable(b: TownMesh, skin: TownMesh, mid: Vector3, width: float, length: flo
 
 
 func _porch(b: TownMesh, front: Vector3, side: float, seed: int) -> void:
+	if seed % 3 == 0:
+		# Little timber pediment with a sunburst above a clear door swing.
+		var lip := front + Vector3(-side * 1.13, -0.42, 0)
+		var peak := lip + Vector3.UP * 0.71
+		for s: float in [-1.0, 1.0]:
+			var end := lip + Vector3.BACK * (1.26 * s)
+			b.rod(end, peak, 0.105, IVORY)
+			b.box((end + peak) * 0.5 + Vector3(side * 0.54, 0.007, 0), Vector3(1.11, 0.1, 1.455),
+					TRIM[seed % 4], Basis(Vector3.RIGHT, s * 0.513))
+			b.rod(end, end + Vector3.RIGHT * side * 1.05, 0.092, WOOD)
+			for i in 3:
+				b.rod(lip, peak.lerp(end, (i + 0.42) * 0.29), 0.039, IVORY)
+		b.box(lip, Vector3(0.12, 0.119, 2.65), IVORY)
+		return
 	var run := 0.93 if seed % 2 else 0.72
-	var center := front - Vector3(side * run * 0.57, 0.39, 0)
+	var center := front - Vector3(side * run * 0.57, 0.28 if seed % 3 == 2 else 0.39, 0)
 	var turn := Basis(Vector3.BACK, 0.21 * side)
 	b.box(center, Vector3(run, 0.095, 2.46), TRIM[(seed + 1) % 4], turn)
 	b.rod(center + Vector3(-side * run * 0.5, -0.11, 1.23),
@@ -120,6 +146,11 @@ func _porch(b: TownMesh, front: Vector3, side: float, seed: int) -> void:
 	# Small ribbed steel canopy over the entry, suspended from the eaves.
 	for i in 9:
 		b.box(center + Vector3(0, 0.046, i * 0.28 - 1.12), Vector3(run, 0.048, 0.046), LEAD, turn)
+	if seed % 3 == 2:
+		for i in 12:
+			var stripe: Color = IVORY if i % 2 == 0 else TRIM[(seed + 1) % 4]
+			b.box(center + Vector3(-side * run * 0.5, -0.165, i * 0.20 - 1.10),
+					Vector3(0.045, 0.165, 0.199), stripe)
 
 
 ## Tint only a piece's own override. Shared materials and simulated visibility stay untouched.

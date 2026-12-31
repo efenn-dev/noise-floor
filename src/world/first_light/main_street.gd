@@ -13,7 +13,7 @@ var _stone := TownMesh.paint()
 var _grass: Array[MeshInstance3D] = []
 
 
-func setup(parent: Node3D, town: Dictionary, street: StreetView) -> void:
+func setup(parent: Node3D, town: Dictionary, street: StreetView, detail: StreetDetail) -> void:
 	_weeds.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 412
@@ -27,10 +27,11 @@ func setup(parent: Node3D, town: Dictionary, street: StreetView) -> void:
 			walk.box(at, Vector3(0.717, 0.059, 1.26), PAVERS.darkened(rng.randf_range(0.0, 0.2)),
 					Basis(Vector3.UP, rng.randf_range(-0.016, 0.016)))
 		walk.finish(parent, "Doorstep", _stone, 67.0)
-		_verge(parent, rng, side, TownPlan.lot_z(i_house >> 1), door_z)
+		_verge(parent, rng, side, TownPlan.lot_z(i_house >> 1), door_z, detail)
 	for side: float in [-1.0, 1.0]:
 		_wires(parent, street, side)
 		_drains(parent, side)
+	_banners(parent, street)
 
 
 func set_quality(q: String) -> void:
@@ -44,8 +45,23 @@ func season(id: String) -> void:
 			"spring": Color("bded9d")}.get(id, Color.WHITE)
 
 
-func _verge(parent: Node3D, rng: RandomNumberGenerator, side: float, z: float, door: float) -> void:
+func _verge(parent: Node3D, rng: RandomNumberGenerator, side: float, z: float, door: float, detail: StreetDetail) -> void:
 	var patch := TownMesh.new()
+	# Keep flowers separate from the dry blades that stand through the snow.
+	var blooms := TownMesh.new()
+	var planted := false
+	for i in 8:
+		var center := Vector3(side * rng.randf_range(4.62, 4.96), 0, rng.randf_range(z - 7.1, z + 7.1))
+		if absf(center.z - door) < 1.72:
+			continue
+		planted = true
+		for j in 6:
+			var p := center + Vector3(rng.randf_range(-0.15, 0.15), 0, rng.randf_range(-0.42, 0.42))
+			FrontGardens.rosette(blooms, p, rng, rng.randf_range(0.19, 0.52))
+			if j == 1 or j == 4:
+				FrontGardens.flower(blooms, p, rng)
+	if planted:
+		detail.fine(blooms, parent, "Wildflowers", detail.leaves)
 	# Clumps leave the door path and the kerb clear. More at the wall and in the gutter.
 	for i in 105:
 		var x := rng.randf_range(4.32, 7.75)
@@ -68,6 +84,47 @@ func _verge(parent: Node3D, rng: RandomNumberGenerator, side: float, z: float, d
 	var view := patch.finish(parent, "Weeds", _weeds, 55.0)
 	view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_grass.append(view)
+
+
+## Faded mill festival pennants on the existing lamp posts. The fabric
+## hangs outside the carriageway, on the side away from the lamps.
+func _banners(parent: Node3D, street: StreetView) -> void:
+	for post: StaticBody3D in street.bodies:
+		if post.get_meta("street_kind") != "lamp_post":
+			continue
+		var side := signf(post.position.x)
+		var at := post.position + Vector3(0.69 * side, 0, 0)
+		var b := TownMesh.new()
+		var tint := Color("af4229") if side > 0 else Color("24525a")
+		b.box(at + Vector3(-0.04 * side, 4.36, 0), Vector3(1.46, 0.069, 0.067), IRON)
+		b.box(at + Vector3(0.66 * side, 4.36, 0), Vector3.ONE * 0.136, StreetDetail.GOLD)
+		for j in 9:
+			var x := (j - 4) * 0.118
+			var hem := 2.73 + 0.34 * absf(x) - (0.105 if j == 2 else 0.0)
+			if j == 7 and side < 0:
+				hem += 0.23
+			b.box(at + Vector3(x, (4.35 + hem) / 2.0, 0), Vector3(0.118, 4.35 - hem, 0.037),
+					tint.lightened(0.022 * (j % 3)))
+		for face: float in [-1.0, 1.0]:
+			var center := at + Vector3(0, 3.65, 0.027 * face)
+			b.box(center + Vector3.UP * 0.55, Vector3(1.06, 0.054, 0.01), StreetDetail.GOLD)
+			b.box(center + Vector3.DOWN * 0.61, Vector3(1.06, 0.054, 0.01), StreetDetail.GOLD)
+			# Twin stacks in a setting sun, repeated on both sides.
+			for j in 12:
+				var x := (j - 5.5) * 0.061
+				var h := sqrt(0.37 * 0.37 - x * x)
+				b.box(center + Vector3(x, h * 0.5, 0), Vector3(0.061, h, 0.012), StreetDetail.GOLD)
+			for j in 3:
+				b.box(center + Vector3(0, -0.048 - j * 0.079, 0), Vector3(0.72 - j * 0.103, 0.041, 0.012), StreetDetail.GOLD)
+			for j in 2:
+				b.box(center + Vector3((j - 0.5) * 0.18, 0.074 - j * 0.052, 0.017 * face),
+						Vector3(0.097, 0.66 - j * 0.104, 0.012), StreetDetail.INK)
+			if post.position.z > -25.0 or post.position.z < -62.0:
+				var mark := at + Vector3(0, 2.31, face * 0.06)
+				b.box(mark, Vector3(1.595, 0.422, 0.074), StreetDetail.INK)
+				StreetDetail.lettering(parent, "MAIN ST" if post.position.z > -25.0 else "FOUNDRY",
+						mark + Vector3.BACK * face * 0.046, 0.278, StreetDetail.IVORY, 60, PI if face < 0 else 0.0)
+		b.finish(parent, "MillPennant", _iron, 112.0)
 
 
 func _wires(parent: Node3D, street: StreetView, side: float) -> void:
