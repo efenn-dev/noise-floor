@@ -71,12 +71,12 @@ func test_pistol_kills_a_placed_zombie() -> void:
 	var hit_id := -1
 	while not z.is_dead() and shots < 8:
 		z.pos = Vector3(0, 0, -7)  # keep it standing where we aim
-		var id := shooter.fire()
-		if id >= 0:
-			hit_id = id
+		shooter.fire()
 		shots += 1
 		await _run(0.3)
-	eq(hit_id, z.id, "the ray from the camera meets the zombie")
+		if shooter.last_hit_id >= 0:
+			hit_id = shooter.last_hit_id
+	eq(hit_id, z.id, "the round reaches the zombie")
 	check(z.is_dead(), "the pistol kills it (%d shots)" % shots)
 	eq(int(gun["loaded"]), 8 - shots, "one round a shot")
 	check(sim.skills.xp.get("firearms", 0.0) >= shots + 3.0, "Firearms xp for shots and hits")
@@ -100,11 +100,12 @@ func test_gun_in_view_kick_and_reload_key() -> void:
 	shooter.no_spread = true
 	player.set_look(0, 30)  # at the sky
 	eq(shooter.fire(), -1, "a shot at the sky meets nothing")
-	eq(shooter.last_message, "Missed", "and says so")
+	check(shooter.last_message != "Missed", "there is no verdict while the round is in flight")
 	await tree.process_frame
 	await tree.process_frame
 	check(player.camera.rotation.x > 0.0, "the camera kicks up")
 	await _run(1.0)
+	eq(shooter.last_message, "Missed", "the shot ran out of range")
 	near(player.camera.rotation.x, 0.0, "and settles", 0.01)
 	eq(interactor.refuel(), "Reloading standard rounds...", "R with nothing in front of you reloads")
 	await _run(2.0)

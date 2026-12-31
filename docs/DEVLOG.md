@@ -2,6 +2,12 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — Foundry Range, private solo trial
+
+The old bolt missed the Brute's head and the old pellet check ignored a barrier. Solo handheld weapons now share a flight clock, live bone geometry and cover tests. A broken window still blocks walking while shots can clear the sill. Rounds keep the original weapon's damage through a swap. The existing network, turret and melee paths stay separate.
+
+Open **Play Shooting Range.cmd** in the private folder. Try the 25 m plate with 2 and 4. Press H for hitboxes, G to isolate drop, N for night and T for a fresh lane. The [roadmap and trial](FOUNDRY_ROADMAP.md) cover controls, world improvements, feedback and the co-op checks. The range uses practice targets without attacks. No campaign progress or family release is involved.
+
 ## 2026-12-31 — First Light and factory controls
 
 The old nail turret could swallow all the nails you were saving to build with. Press **E** to check a turret, hopper, repair station or production machine. The panel shows live counts and lets you load or take one, five or all. Loading starts with your pockets. Turn on Nearby crates to draw from nearby storage too. Taking always sends items to your pockets. You can fit and remove turret parts separately. Production and attacks continue while you decide.

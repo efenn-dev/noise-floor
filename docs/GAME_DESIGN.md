@@ -228,6 +228,12 @@ Each milestone is one cloud session or branch, sized to finish. Check the box wh
 - [ ] **PT — The first loud night.** Emmitt builds a loud base on day 1 and survives the wave it draws. Gate for judging the premise and for any outside release.
 - [ ] **R1 — Release readiness (private test).** Export preset and a clean-machine Windows build, CREDITS.md complete, a zip to five to ten friends, a 60-second clip. Friends playtest; the code stays solo.
 
+### Private milestones
+
+- [x] [Foundry Range and Ballistics I–II](FOUNDRY_ROADMAP.md) in the private solo build. Try the four firearms on animated targets, steel plates, a moving runner, cover and a breakable window. Awaiting player feedback.
+- [ ] First Light II and the co-op integration checks. Keep the offline flight test separate from networked damage until both players agree on one impact.
+- [ ] Ballistics III and Reclamation. Tie impact sounds to horde movement and restored power to new routes.
+
 ## Open questions (decide when we get there)
 - Map: hand-built town vs. procedurally generated blocks? (Hand-built greybox until M6.)
 - Hardcore mode (permadeath): an opt-in option, after M17. Normal mode keeps skills on death and leaves your items on your body.
