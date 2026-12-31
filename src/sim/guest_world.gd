@@ -21,6 +21,7 @@ const ACTIONS := [
 		"swap_hands", "draw_weapon", "reload", "player_hit_piece", "player_hit_tree", "player_hit_wreck",
 		"player_hit_node", "ready_throwable", "cancel_throwable", "throw_ready_item", "place_piece", "take_down",
 		"seen_piece", "repair", "fit_muffler", "machine_interact", "cycle_recipe", "turret_interact",
+		"move_factory_stock", "set_turret_part",
 		"stove_interact", "load_generator", "make_cart_home", "reset_trap", "toggle_floodlight", "fire_noisemaker",
 		"set_sensor_action", "hub_deliver", "project_start", "project_deliver", "start_broadcast", "toggle_door",
 		"start_vault", "start_clear_glass", "gather_start", "sleep_in", "wake_up", "make_noise", "spend_perk",
@@ -48,10 +49,10 @@ func _init(start_hour: float = 8.0, p_data: GameData = null, p_seed: int = 1,
 	super(start_hour, p_data, p_seed, p_difficulty)
 	build.piece_added.connect(_touch)
 	build.piece_changed.connect(_touch)
-	build.piece_removed.connect(func(key: String, _piece: Dictionary) -> void: _touch(key))
+	build.piece_removed.connect(_touch)
 
 
-func _touch(key: String) -> void:
+func _touch(key: String, _removed: Dictionary = {}) -> void:
 	if _depth > 0 and not applying:
 		_touched[key] = true
 
@@ -598,6 +599,20 @@ func cycle_recipe(cell: Vector2i) -> String:
 	_begin()
 	var out := super(cell)
 	_end("cycle_recipe", [cell], out)
+	return out
+
+
+func move_factory_stock(key: String, id: String, slot: String, item: String, loading: bool, amount: int, nearby: bool) -> int:
+	_begin()
+	var out := super(key, id, slot, item, loading, amount, nearby)
+	_end("move_factory_stock", [key, id, slot, item, loading, amount, nearby], out)
+	return out
+
+
+func set_turret_part(key: String, id: String, slot: String, uid: int, fit: bool) -> String:
+	_begin()
+	var out := super(key, id, slot, uid, fit)
+	_end("set_turret_part", [key, id, slot, uid, fit], out)
 	return out
 
 

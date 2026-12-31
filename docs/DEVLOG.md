@@ -2,6 +2,14 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — First Light II, Foundry Range and co-op C together in a private build
+
+The host and guest can now open the same factory panel. Each click sends the selected amount or attachment to the host. A guest sees the counts change immediately while the host confirms the result. Two players can ask for the last nail, and only the first gets it. A late Fit click cannot remove another player's newly fitted scope. A scope received from someone else keeps its condition and gets a fresh number if its original number is taken. Dismantling uses the existing shared action, with separate receipts for construction materials and contents.
+
+Try loading five nails and taking one back as a guest. Collect a finished plate from a smelter, reload the host's save, then rejoin. Both players should see four nails left in the turret and one fewer plate in the machine. Use the same build on both PCs. Flight and the Foundry Range remain solo trials. The [roadmap](FOUNDRY_ROADMAP.md) lists the remaining linked shooting work.
+
+Reloads now release the previous simulation and its network listeners. The paired test watches the scene's instance ID across a reload and fails on engine errors even if both roles print OK. The three starting revisions were ded952d for co-op, fc26247 for the town and 445f976 for the range. Keep the later floor, weapon and workbench passes separate until reviewed.
+
 ## 2026-12-31 — Co-op C: whoever joins can play
 
 Emmitt: "we can't actually see each other move or interact in the game", "will I be able to interact in his world?", then "Start on co-op".

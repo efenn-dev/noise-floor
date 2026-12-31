@@ -15,6 +15,7 @@ var _nearby: Button
 var _rows: Array[Dictionary] = []
 var _parts := {}
 var _elapsed := 0.0
+var _pending := {}
 
 
 func _ready() -> void:
@@ -34,9 +35,10 @@ func is_open() -> bool:
 
 func open(sim: SimWorld, key: String) -> void:
 	var target := FactoryAccess.new(sim, key)
-	if not target.valid() or NetSession.is_joiner():
+	if not target.valid():
 		return
 	access = target
+	_pending.clear()
 	if _panel != null:
 		_center.remove_child(_panel)
 		_panel.queue_free()
@@ -51,6 +53,7 @@ func open(sim: SimWorld, key: String) -> void:
 
 func close() -> void:
 	_root.hide()
+	_pending.clear()
 	access = null
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -65,7 +68,7 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not is_open():
 		return
-	if not access.valid() or NetSession.is_joiner():
+	if not access.valid():
 		close()
 		return
 	_fit()
@@ -85,24 +88,47 @@ func _fit() -> void:
 
 
 func _move(slot: String, item: String, loading: bool, n: int) -> void:
-	if not is_open() or not access.valid() or NetSession.is_joiner():
+	if not is_open() or not access.valid():
 		close()
 		return
-	var moved := access.move(slot, item, loading, n, _nearby.button_pressed)
+	var moved := access.sim.move_factory_stock(access.key, access.id, slot, item, loading, n, _nearby.button_pressed)
 	var what := "%d %s" % [moved, access.sim.data.item_name(item).to_lower()]
 	if moved == 0:
 		_feedback.text = "Stock changed. Check the count and try again."
 	else:
 		_feedback.text = "Loaded %s" % what if loading else "Returned %s to your pockets" % what
+	if access.sim is GuestWorld:
+		var nearby := loading and _nearby.button_pressed
+		_pending = {"item": item, "nearby": nearby, "count": access.stock(nearby).count(item),
+				"seq": (access.sim as GuestWorld).seq, "message": _feedback.text}
 	refresh()
 
 
 func _attachment(slot: String) -> void:
-	if not is_open() or not access.valid() or NetSession.is_joiner():
+	if not is_open() or not access.valid():
 		close()
 		return
-	_feedback.text = access.toggle_attachment(slot)
+	var button: Button = _parts[slot]
+	_feedback.text = access.sim.set_turret_part(access.key, access.id, slot, button.get_meta("uid"), button.get_meta("fit"))
+	if access.sim is GuestWorld:
+		_pending = {"slot": slot, "part": access.sim.factory.turrets[access.cell].parts.get(slot, {}).get("uid", -1),
+				"seq": (access.sim as GuestWorld).seq, "message": _feedback.text}
 	refresh()
+
+
+## Counts are predicted immediately. Confirm a transfer only when the host agrees.
+func _confirm(guest: GuestWorld) -> void:
+	if guest.acked < _pending.seq:
+		_feedback.text = "Checking with host…"
+		return
+	var confirmed: bool
+	if _pending.has("item"):
+		confirmed = access.stock(_pending.nearby).count(_pending.item) == _pending.count
+	else:
+		var t: Factory.Turret = guest.factory.turrets[access.cell]
+		confirmed = t.parts.get(_pending.slot, {}).get("uid", -1) == _pending.part
+	_feedback.text = _pending.message if confirmed else "Stock changed. Check the count and try again."
+	_pending.clear()
 
 
 func refresh() -> void:
@@ -110,6 +136,8 @@ func refresh() -> void:
 		close()
 		return
 	var sim := access.sim
+	if not _pending.is_empty():
+		_confirm(sim as GuestWorld)
 	var f := sim.factory
 	var cell := access.cell
 	var source := access.stock(_nearby.button_pressed)
@@ -123,6 +151,8 @@ func refresh() -> void:
 			var part := access.attachment(slot)
 			var b: Button = _parts[slot]
 			b.disabled = part.is_empty()
+			b.set_meta("uid", int(part.get("uid", -1)))
+			b.set_meta("fit", not t.parts.has(slot))
 			b.text = "%s empty" % slot.capitalize() if part.is_empty() else "%s %s  ·  %d%%" % [
 					"Remove" if t.parts.has(slot) else "Fit", part.name, roundi(part.condition * 100.0)]
 	elif f.bins.has(cell):

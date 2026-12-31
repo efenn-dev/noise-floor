@@ -22,6 +22,7 @@ const NEAR := 12.0  # metres round a joiner in which containers and crates are l
 const TOUCHES := {"hub_deliver": ["milestones"], "project_start": ["projects"], "project_deliver": ["projects"],
 		"player_hit_tree": ["salvage"], "player_hit_wreck": ["salvage"], "player_hit_node": ["salvage"],
 		"turret_interact": ["turrets"], "machine_interact": ["bins", "routers", "turrets"], "stove_interact": ["stoves"],
+		"move_factory_stock": ["turrets", "bins"], "set_turret_part": ["turrets"],
 		"load_generator": ["power"], "fit_muffler": ["power"], "set_sensor_action": ["automation"],
 		"toggle_floodlight": ["automation"], "fire_noisemaker": ["automation"], "start_broadcast": ["rescue"],
 		"seen_piece": ["learning"], "place_piece": ["learning"], "reset_trap": ["sprung"], "make_cart_home": ["home"],
@@ -51,16 +52,10 @@ var _met: Dictionary = {}  # containers a new game doesn't lay out (bodies, drop
 ## Made on the host once the world is built (a load's restores aren't changes).
 func _init(p_sim: SimWorld) -> void:
 	sim = p_sim
-	sim.build.piece_added.connect(func(key: String) -> void:
-		if sim.build.pieces.has(key):
-			_ops.append(["add", key, sim.build.pieces[key].duplicate(true)])
-			_hp[key] = int(sim.build.pieces[key]["hp"]))
-	sim.build.piece_removed.connect(func(key: String, _piece: Dictionary) -> void:
-		_ops.append(["remove", key])
-		_hp.erase(key))
-	sim.build.piece_changed.connect(func(key: String) -> void:
-		if sim.build.pieces.has(key):
-			_ops.append(["change", key, sim.build.pieces[key].duplicate(true)]))
+	# The host can outlive this link. Neither side should retain the other after a reload.
+	sim.build.piece_added.connect(_piece_added)
+	sim.build.piece_removed.connect(_piece_removed)
+	sim.build.piece_changed.connect(_piece_changed)
 	for key: String in sim.build.pieces:
 		_hp[key] = int(sim.build.pieces[key]["hp"])
 	for id: String in sim.loot.containers:
@@ -68,9 +63,28 @@ func _init(p_sim: SimWorld) -> void:
 			_searched[id] = true
 			_boxes[id] = box_dict(sim, id)
 	_supplies_sent = sim.supplies.changes
-	sim.container_searched.connect(func(id: String) -> void:
-		if sim.active != sim.local:
-			_found[sim.active] = _found.get(sim.active, []) + [id])
+	sim.container_searched.connect(_container_searched)
+
+
+func _piece_added(key: String) -> void:
+	if sim.build.pieces.has(key):
+		_ops.append(["add", key, sim.build.pieces[key].duplicate(true)])
+		_hp[key] = int(sim.build.pieces[key]["hp"])
+
+
+func _piece_removed(key: String, _piece: Dictionary) -> void:
+	_ops.append(["remove", key])
+	_hp.erase(key)
+
+
+func _piece_changed(key: String) -> void:
+	if sim.build.pieces.has(key):
+		_ops.append(["change", key, sim.build.pieces[key].duplicate(true)])
+
+
+func _container_searched(id: String) -> void:
+	if sim.active != sim.local:
+		_found[sim.active] = _found.get(sim.active, []) + [id]
 
 
 ## Someone new is loading the world: everything that's only sent when it changes goes out again.

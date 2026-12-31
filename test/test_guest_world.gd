@@ -49,8 +49,12 @@ func _start() -> void:
 	sync = NetSync.new(host)
 	sync.forget()
 	_wire = []
-	guest.send = func(d: Dictionary) -> void: _wire.append(bytes_to_var(var_to_bytes(d)))
+	guest.send = _send
 	_pass()
+
+
+func _send(d: Dictionary) -> void:
+	_wire.append(bytes_to_var(var_to_bytes(d)))
 
 
 func _lay(w: SimWorld) -> void:
@@ -330,6 +334,134 @@ func test_hurt_dead_and_back() -> void:
 	_pass()
 	eq(host.bags.size(), 0, "and is gone")
 	_same_bag("both agree")
+
+
+func _press_stock(panel: FactoryScreen, control: String) -> void:
+	var button := panel.find_child(control, true, false) as Button
+	check(button != null and not button.disabled, "the joiner can press " + control)
+	if button != null and not button.disabled:
+		button.pressed.emit()
+
+
+func test_guest_uses_the_factory_panel() -> void:
+	await tree.process_frame
+	_start()
+	var supply := {"plank": 200, "nails": 200, "scrap_metal": 200, "metal_plate": 100, "wire": 40, "bolt": 30}
+	var scope: Dictionary = host.players[kid].gear.make("scope", "civilian", "white")
+	host.players[kid].gear.pieces.append(scope)
+	_give(supply)
+	var gun := Vector2i(1, 1)
+	var mill := Vector2i(2, 1)
+	var bin := Vector2i(1, 2)
+	var fixtures := {gun: "nail_turret", mill: "smelter", bin: "hopper"}
+	for cell: Vector2i in fixtures:
+		eq(guest.place_piece("foundation", cell, N, guest.player_pos), "", "factory floor")
+		eq(guest.place_piece(fixtures[cell], cell, N, guest.player_pos), "", "placed " + str(fixtures[cell]))
+	_pass(0)
+	var panel := FactoryScreen.new()
+	tree.root.add_child(panel)
+	var net := NetSession.start(tree.root)
+	net.role = "joiner"
+	var key := guest.build.key_for("nail_turret", gun)
+	var start := guest.inventory.count("nails")
+	panel.open(guest, key)
+	check(panel.is_open(), "E on a turret opens the joiner's panel")
+	if panel.is_open():
+		_press_stock(panel, "Ammo_nails_Load_5")
+		_pass(0)
+		eq(host.factory.turrets[gun].ammo, 5, "the host confirms the actual button press")
+		eq(host.players[kid].inventory.count("nails"), start - 5, "paid by the joiner")
+		_press_stock(panel, "Ammo_nails_Take_1")
+		_pass(0)
+		eq(host.factory.turrets[gun].ammo, 4, "one comes back")
+		_press_stock(panel, "Slot_sight")
+		_pass(0)
+		eq(host.factory.turrets[gun].parts.get("sight", {}).get("uid"), scope.uid, "the exact part")
+		_press_stock(panel, "Slot_sight")
+		_pass(0)
+		check(host.factory.turrets[gun].parts.is_empty(), "removed on both machines")
+		_same_bag("after detaching")
+		# The host fits a part while the joiner still sees Fit. Do not interpret that click as Remove.
+		var other := host.gear.make("scope", "civilian", "white", {}, 0.65)
+		host.gear.pieces.append(other)
+		_press_stock(panel, "Slot_sight")
+		FactoryAccess.new(host, key).toggle_attachment("sight")
+		_pass(0)
+		eq(host.factory.turrets[gun].parts.get("sight", {}), other, "host's fitted sight stays in place")
+		_same_bag("stale Fit did not steal a part")
+		check(not guest.gear.find(scope.uid).is_empty(), "the original scope stays in the guest's pockets")
+		panel.refresh()
+		_press_stock(panel, "Slot_sight")
+		_pass(0)
+		_same_bag("intentional removal of a shared attachment")
+		var sights := {}
+		for piece: Dictionary in guest.gear.pieces:
+			if piece.base == "scope":
+				sights[piece.uid] = true
+		eq(sights.size(), 2, "the two scopes are individually selectable even when their original IDs collided")
+		panel.close()
+		panel.open(guest, guest.build.key_for("smelter", mill))
+		_press_stock(panel, "Input_scrap_metal_Load_5")
+		_pass(0)
+		eq(host.factory.machines[mill].input.get("scrap_metal"), 5, "loaded the idle machine")
+		_press_stock(panel, "Input_scrap_metal_Take_1")
+		_pass(0)
+		eq(host.factory.machines[mill].input.get("scrap_metal"), 4, "recovered one input")
+		host.factory.machines[mill].output["metal_plate"] = 1
+		_refresh()
+		panel.refresh()
+		_press_stock(panel, "Output_metal_plate_Take_1")
+		_pass(0)
+		check(host.factory.machines[mill].output.is_empty(), "retrieved the product")
+		panel.close()
+		panel.open(guest, guest.build.key_for("hopper", bin))
+		_press_stock(panel, "Stock_bolt_Load_5")
+		_pass(0)
+		eq(host.factory.bins[bin].count, 5, "the host received hopper stock")
+		_press_stock(panel, "Stock_bolt_Take_1")
+		_pass(0)
+		eq(host.factory.bins[bin].count, 4, "recovered one bolt")
+		panel.close()
+		_same_bag("after operating three panels")
+		var down := guest.take_down(key)
+		_pass(0)
+		eq(down.get("held"), {"nails": 4}, "receipt reports loose ammunition separately")
+		check(not host.factory.turrets.has(gun), "removed exactly once on host")
+		_same_bag("including the refunded contents")
+	panel.close()
+	panel.free()
+	net.close()
+	await tree.process_frame
+
+
+func test_only_one_player_can_take_the_last_nail() -> void:
+	await tree.process_frame
+	_start()
+	_give({"plank": 200, "nails": 200, "scrap_metal": 200, "metal_plate": 100, "wire": 40})
+	var cell := Vector2i(1, 1)
+	var key := guest.build.key_for("nail_turret", cell)
+	guest.place_piece("foundation", cell, N, guest.player_pos)
+	eq(guest.place_piece("nail_turret", cell, N, guest.player_pos), "", "placed turret")
+	_pass(0)
+	host.factory.turrets[cell].ammo = 1
+	_refresh(2.0)
+	var panel := FactoryScreen.new()
+	tree.root.add_child(panel)
+	panel.open(guest, key)
+	var mine := guest.inventory.count("nails")
+	var theirs := host.inventory.count("nails")
+	_press_stock(panel, "Ammo_nails_Take_1")
+	eq(guest.inventory.count("nails"), mine + 1, "instant feedback before confirmation")
+	eq(FactoryAccess.new(host, key).move("Ammo", "nails", false, 1), 1, "host got there first")
+	_pass(0)
+	eq(guest.inventory.count("nails"), mine, "host corrected the guest prediction")
+	eq(host.inventory.count("nails"), theirs + 1, "exactly one additional nail")
+	eq(guest.factory.turrets[cell].ammo, 0, "empty on both screens")
+	panel.refresh()
+	check(not panel._feedback.text.contains("Returned"), "the panel must not promise a nail that the host denied")
+	_same_bag("after a lost race")
+	panel.close()
+	panel.free()
 
 
 func test_machines_fuel_and_the_hub() -> void:

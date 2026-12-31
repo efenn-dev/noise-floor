@@ -132,6 +132,64 @@ func _floor(sim: SimWorld, r: int) -> bool:
 	return sim.build.pieces.has(sim.build.key_for("foundation", _cell(r), BuildGrid.Side.NORTH))
 
 
+## A separate aisle each round, with room to stand in front of either panel.
+func _equipment(r: int) -> Dictionary:
+	return {"nail_turret": Vector2i(3 + r * 2, 5), "smelter": Vector2i(3 + r * 2, 7)}
+
+
+func _install(sim: SimWorld, r: int) -> bool:
+	# Pre-existing fixtures. Leave the new player's recipes, resources and progression alone.
+	for id: String in _equipment(r):
+		var cell: Vector2i = _equipment(r)[id]
+		for piece: String in ["foundation", id]:
+			var key := sim.build.key_for(piece, cell)
+			if sim.build.pieces.has(key):
+				return false
+			sim.build.restore(key, {"id": piece, "cell": cell, "side": BuildGrid.Side.NORTH,
+					"hp": sim.data.buildables[piece]["hp"]})
+	sim.factory.machines[_equipment(r)["smelter"]].output["metal_plate"] = 2
+	return true
+
+
+func _worked(sim: SimWorld, r: int) -> bool:
+	var t: Factory.Turret = sim.factory.turrets.get(_equipment(r)["nail_turret"])
+	var m: Factory.Machine = sim.factory.machines.get(_equipment(r)["smelter"])
+	return t != null and m != null and t.ammo == 4 and m.output.get("metal_plate") == 1
+
+
+func _use_panels(g: GuestWorld, r: int) -> bool:
+	var main := current_scene
+	var panel: FactoryScreen = main.factory_screen
+	var buttons := {"nail_turret": ["Ammo_nails_Load_5", "Ammo_nails_Take_1"], "smelter": ["Output_metal_plate_Take_1"]}
+	for id: String in buttons:
+		var key := g.build.key_for(id, _equipment(r)[id])
+		if not await _until(func() -> bool: return g.build.pieces.has(key), 5.0):
+			return false
+		var center := g.build.piece_center(key)
+		main.player.global_position = Vector3(center.x, 0.3, center.z + 1.8)
+		await _wait(0.3)
+		main.player.camera.look_at(center)
+		main.interactor.interact()
+		if not panel.is_open() or panel.access.key != key:
+			print("PAIR joiner: failed to open %s, looking at %s" % [id, main.interactor.target_key])
+			return false
+		for control: String in buttons[id]:
+			panel.refresh()
+			var button := panel.find_child(control, true, false) as Button
+			if button == null or button.disabled:
+				print("PAIR joiner: unavailable button ", control)
+				panel.close()
+				return false
+			var seq := g.seq
+			button.pressed.emit()
+			if g.seq <= seq or not await _until(func() -> bool: return g.acked >= g.seq and g.held.is_empty(), 5.0):
+				panel.close()
+				return false
+		panel.close()
+	print("PAIR joiner: confirmed the turret and smelter buttons: ", _worked(g, r))
+	return _worked(g, r) and g.inventory.count("nails") == 3 * (r + 1)
+
+
 ## The joiner plays: through the same SimWorld methods the keys call.
 func _do_things(r: int) -> bool:
 	var main := current_scene
@@ -151,7 +209,8 @@ func _do_things(r: int) -> bool:
 		await _until(func() -> bool: return g.acked >= g.seq, 5.0)
 		await _wait(0.3)
 		print("PAIR joiner: took from the box: %d nails" % g.inventory.count("nails"))
-		ok = ok and g.inventory.count("nails") == 7 * (r + 1)  # and what they had when they left
+		ok = ok and g.inventory.count("nails") == 7 + 3 * r  # three saved per earlier visit
+		ok = await _use_panels(g, r) and ok
 	for i in 3:
 		g.player.swing_cooldown = 0.0
 		g.swing()
@@ -168,6 +227,10 @@ func _do_things(r: int) -> bool:
 func _see_things_done(r: int) -> bool:
 	var sim: SimWorld = current_scene.sim
 	var kid: PlayerSlot = sim.players[1]
+	if not _install(sim, r):
+		print("PAIR host: failed to place the factory fixtures")
+		return false
+	var plates := kid.inventory.count("metal_plate")
 	kid.inventory.give_all({"plank": 20 - kid.inventory.count("plank")})  # no more: full pockets take nothing
 	var box := "pair_%d" % r
 	sim.loot.add(box, "fridge", kid.pos + Vector3(0, 0, 1.0))
@@ -179,6 +242,9 @@ func _see_things_done(r: int) -> bool:
 	print("PAIR host: the joiner's floor stands: %s" % ok)
 	ok = await _until(func() -> bool: return sim.loot.inventory(box).count("nails") == 0, 10.0) and ok
 	print("PAIR host: the joiner emptied the box: %s, has %d nails" % [ok, kid.inventory.count("nails")])
+	var worked := await _until(func() -> bool: return _worked(sim, r), 12.0)
+	print("PAIR host: four nails loaded, one plate collected: ", worked)
+	ok = ok and worked and kid.inventory.count("nails") == 3 * (r + 1) and kid.inventory.count("metal_plate") == plates + 1
 	ok = await _until(func() -> bool: return kid.acts >= before + 3 and not sim.bags.is_empty(), 10.0) and ok
 	print("PAIR host: saw %d swings, %d bag(s) dropped; actions got %d" % [kid.acts - before, sim.bags.size(),
 			NetSession.current.counts["actions_got"]])
@@ -187,11 +253,12 @@ func _see_things_done(r: int) -> bool:
 
 func _load_while_in() -> bool:
 	await _wait(3.0)
-	var was := current_scene
+	# Capture an ID. The scene being replaced is freed while _until is polling.
+	var previous := current_scene.get_instance_id()
 	GameSession.save_path = "user://pair_save.json"
-	var why: String = was.save_game()
-	was.load_game()
-	var ok := await _until(func() -> bool: return current_scene != was and current_scene.sim != null \
+	var why: String = current_scene.save_game()
+	current_scene.load_game()
+	var ok := await _until(func() -> bool: return current_scene.get_instance_id() != previous and current_scene.sim != null \
 			and NetSession.current.sim == current_scene.sim and not NetSession.current._live.is_empty(), 60.0)
 	print("PAIR host: saved ('%s') and loaded; the joiner is back in: %s" % [why, ok])
 	if not ok:
@@ -203,8 +270,8 @@ func _load_while_in() -> bool:
 
 
 func _follow_the_load(r: int) -> bool:
-	var was := current_scene
-	var ok := await _until(func() -> bool: return current_scene != was and _in(), 60.0)
+	var previous := current_scene.get_instance_id()
+	var ok := await _until(func() -> bool: return current_scene.get_instance_id() != previous and _in(), 60.0)
 	await _wait(1.0)
 	var g: GuestWorld = current_scene.sim
 	ok = ok and _floor(g, r) and not g.players[g.local].stats.dead
@@ -213,7 +280,7 @@ func _follow_the_load(r: int) -> bool:
 	await _until(func() -> bool: return g.acked >= g.seq, 15.0)
 	print("PAIR joiner: in the loaded world, floor there: %s, swung %s, %d of %d actions done after %d ms" % [ok, swung, g.acked, g.seq,
 			Time.get_ticks_msec() - t0])
-	return ok and g.acked == g.seq
+	return ok and g.acked == g.seq and _worked(g, r) and g.inventory.count("nails") == 3 * (r + 1)
 
 
 ## What a refresh costs the host with everything in it: a new NetSync's first (everything) and the ones after.

@@ -19,5 +19,11 @@ run host "$@" & h=$!
 run joiner "$@" & j=$!
 wait $h; a=$?
 wait $j; b=$?
-cat "$tmp/host.log" "$tmp/joiner.log" | grep -E "^PAIR|SCRIPT ERROR|Parse Error|Requested node" | uniq -c
-[ "$a" = 0 ] && [ "$b" = 0 ]
+# A freed scene in a callback can still leave two "OK" lines. Check the engine
+# output as well as both exit codes and both end markers.
+errors='^ERROR:|SCRIPT ERROR|Parse Error|Requested node'
+grep -hE "^PAIR|$errors" "$tmp/host.log" "$tmp/joiner.log" | uniq -c
+if grep -qE "$errors" "$tmp/host.log" "$tmp/joiner.log"; then exit 1; fi
+[ "$a" = 0 ] && [ "$b" = 0 ] &&
+  grep -qE '^PAIR host: OK[[:space:]]*$' "$tmp/host.log" &&
+  grep -qE '^PAIR joiner: OK[[:space:]]*$' "$tmp/joiner.log"

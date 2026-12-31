@@ -254,10 +254,15 @@ func _init(start_hour: float = 8.0, p_data: GameData = null, p_seed: int = 1,
 	_ballistic_rng.seed = hash([seed_value, "v30_ballistics"])
 	build.piece_added.connect(_on_piece_added)
 	build.piece_removed.connect(_on_piece_removed)
-	build.piece_added.connect(func(_k: String) -> void: _heard_cache.clear())  # F5: walls change what's heard
-	build.piece_removed.connect(func(_k: String, _p: Dictionary) -> void: _heard_cache.clear())
-	build.piece_changed.connect(func(_k: String) -> void: _heard_cache.clear())
+	# Named callbacks keep the grid from retaining this entire world through a closure.
+	build.piece_added.connect(_clear_hearing)
+	build.piece_removed.connect(_clear_hearing)
+	build.piece_changed.connect(_clear_hearing)
 	build.piece_built.connect(_on_piece_built)
+
+
+func _clear_hearing(_key: String, _removed: Dictionary = {}) -> void:
+	_heard_cache.clear()  # F5: walls change what's heard
 
 
 ## Horde brains (an experiment, OFF by default): switches the zombies' tiny brains and the horde's learning on or off
@@ -2011,6 +2016,24 @@ func reset_trap(key: String) -> String:
 	return "Bear trap set" if why == "" else why
 
 
+## The screen keeps a local handle. Only plain values cross the link, and the host
+## checks the installed piece, live stock, capacity and the acting player's pockets.
+func move_factory_stock(key: String, id: String, slot: String, item: String, loading: bool, amount: int, nearby: bool) -> int:
+	var target := FactoryAccess.new(self, key)
+	if target.id != id or not target.valid():
+		return 0
+	return target.move(slot, item, loading, amount, nearby)
+
+
+## An old Fit click must never take a part just fitted by someone else.
+func set_turret_part(key: String, id: String, slot: String, uid: int, fit: bool) -> String:
+	var target := FactoryAccess.new(self, key)
+	var part := target.attachment(slot)
+	if target.id != id or part.is_empty() or int(part.uid) != uid or factory.turrets[target.cell].parts.has(slot) == fit:
+		return "Attachment changed. Check the slot and try again."
+	return target.toggle_attachment(slot)
+
+
 ## E on a machine: take what it made and load it from your pockets and nearby crates (Factory.hand_interact).
 ## Taking a planter's vegetables trains Farming.
 func machine_interact(cell: Vector2i, at: Vector3) -> Dictionary:
@@ -2166,7 +2189,7 @@ func place_piece(id: String, cell: Vector2i, side: int, at: Vector3) -> String:
 
 
 ## Takes piece `key` down; its materials go into the nearest crate, else your pockets. Returns {"why": "" or why not,
-## "id", "back": the materials, "to_crate"}.
+## "id", "back": the materials, "to_crate", "held": loose contents returned to pockets}.
 func take_down(key: String) -> Dictionary:
 	if not build.pieces.has(key):
 		return {"why": "It's already gone", "id": "", "back": {}, "to_crate": false, "held": {}}
@@ -3806,7 +3829,7 @@ func _on_piece_removed(key: String, piece: Dictionary) -> void:
 		var parts: Dictionary = factory.turrets[piece["cell"]].parts
 		if not piece.get("destroyed", false):
 			for slot: String in parts:
-				gear.pieces.append(parts[slot])  # M15: a suppressor or scope comes back with the turret
+				FactoryAccess.return_part(gear, parts[slot])
 	if build.is_object(piece["id"]) and build.kind_of(piece["id"]) in ["machine", "belt", "turret", "hopper", "repair_station",
 			"splitter", "merger"]:  # F3
 		var m: Factory.Machine = factory.machines.get(piece["cell"])

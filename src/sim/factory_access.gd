@@ -118,6 +118,16 @@ func attachment(slot: String) -> Dictionary:
 	return {}
 
 
+## Gear IDs are allocated per player. A shared turret can hand back another
+## player's part with the same number as a piece already in these pockets.
+static func return_part(gear: Gear, part: Dictionary) -> void:
+	if not gear.find(int(part.uid)).is_empty():
+		part = part.duplicate(true)
+		part.uid = gear.next_uid
+	gear.next_uid = maxi(gear.next_uid, int(part.uid) + 1)
+	gear.pieces.append(part)
+
+
 func toggle_attachment(slot: String) -> String:
 	var part := attachment(slot)
 	if part.is_empty():
@@ -125,7 +135,7 @@ func toggle_attachment(slot: String) -> String:
 	var t: Factory.Turret = sim.factory.turrets[cell]
 	if t.parts.has(slot):
 		t.parts.erase(slot)
-		sim.gear.pieces.append(part)
+		return_part(sim.gear, part)
 		return "%s returned to pockets" % part.name
 	t.parts[slot] = sim.gear.take(int(part.uid))
 	return "%s fitted" % part.name
