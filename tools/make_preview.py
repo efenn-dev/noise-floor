@@ -19,7 +19,8 @@ CONTENT = ["project.godot", "LICENSE", "assets", "data", "scenes", "src",
            "tools/art/import_wear.gd", "tools/art/import_wear.gd.uid"]
 ENTRIES = {
     "Play Noise Floor": "",
-    "Try the Railway": "-- --demo-rails --time=12 --zombies=0 --no-hints",
+    # Lay the practice line in the open yard, clear of the house at (-5, -5).
+    "Try the Railway": "-- --demo-rails --time=12 --zombies=0 --no-hints --cam=1.5,0,15.5,0,-6",
     "Try Diversion": "res://scenes/diversion.tscn",
     "Shooting Range": "res://scenes/flight_range.tscn",
 }
