@@ -191,8 +191,70 @@ func test_held_and_ground_weapons() -> void:
 				for v: Vector3 in vertices:
 					nearest = minf(nearest, v.distance_to(swivel))
 				check(nearest < 0.011, "webbing reaches the swivel")
+			_check_rifle_finish(held, model)
+			_check_webbing(detail)
+			_check_webbing(ground)
 		model.free()
 		held.free()
+
+
+func _wood(node: Node3D) -> StandardMaterial3D:
+	for mi: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var source := mi.mesh.surface_get_material(i)
+			if source and source.resource_name == "Gun Wood":
+				return mi.get_surface_override_material(i) as StandardMaterial3D
+	return null
+
+
+func _check_rifle_finish(held: Node3D, model: Node3D) -> void:
+	# Follow the same order as Shooter. The stock must keep its animated
+	# material while the dropped model must leave the shared cache alone.
+	var fades := Shooter._fading_gun_materials(held)
+	var shared := _wood(model)
+	var before := shared.albedo_color
+	tree.root.add_child(held)
+	tree.root.add_child(model)
+	var stock := _wood(held)
+	var pickup := _wood(model)
+	check(fades.has(stock), "stock still fades with the iron sights")
+	check(pickup != shared and pickup != stock, "floor finish is isolated")
+	eq(shared.albedo_color, before, "rifle leaves the shared wood tint intact")
+	eq(stock.albedo_color, pickup.albedo_color, "match amber finishes")
+	check(stock.albedo_color.r > before.r, "warm stock")
+	check(stock.albedo_texture != null and stock.vertex_color_use_as_albedo, "keep grain and wear")
+	near(stock.roughness, 0.44, "satin finish")
+
+
+func _check_webbing(detail: MeshInstance3D) -> void:
+	var arrays := detail.mesh.surface_get_arrays(0)
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var area := INF
+	var eye: Vector3 = -Shooter.ADS_POSES["hunting_rifle"][0]
+	var front: Vector3 = Shooter.SIGHT_POINTS["hunting_rifle"]["front"]
+	var obstructed := false
+	for i in range(0, indices.size(), 3):
+		var v := vertices[indices[i]]
+		var b := vertices[indices[i + 1]]
+		var c := vertices[indices[i + 2]]
+		area = minf(area, (b - v).cross(c - v).length_squared())
+		if Geometry3D.segment_intersects_triangle(eye, front, v, b, c) != null:
+			obstructed = true
+	check(not obstructed, "new wood and strap clear the sight line")
+	check(area > 1e-19, "no collapsed fittings or strap triangles")
+	for paint: Color in [WeaponFinish.WEBBING, WeaponFinish.BINDING, WeaponFinish.HARDWARE] + WeaponFinish.WOODLAND:
+		var found := false
+		var target := paint.srgb_to_linear()
+		for i in colors.size():
+			if vertices[i].y > -0.1:
+				continue
+			var diff := colors[i] - target
+			if maxf(absf(diff.r), maxf(absf(diff.g), absf(diff.b))) <= 0.004:
+				found = true
+				break
+		check(found, "sling palette includes " + paint.to_html())
 
 
 func _check_wear(mi: MeshInstance3D, name: String) -> bool:
