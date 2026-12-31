@@ -31,7 +31,7 @@ Crafting takes from pockets first and then nearby crates. These costs and perk c
 
 The five bodies have individual faces and remnants of their working clothes. Look for the apron, radio, glasses, messenger strap and clinic ID. Portraits follow the head within 12 metres. Work clothes follow the chest within 26 metres. Both use cached surfaces without physics. The animated skin and clothes keep their original rig, eye glow and named enemy tints.
 
-The four ranged weapons have new wear, paint and fittings. The hunting rifle has a stitched sling and a leather cheek rest. The webbing follows the held pose and lies flat on the dropped model. It is a fixed curve with no cloth simulation. The other details include a shotgun shell carrier, contrast sights and inlay on the pistol, and laminated crossbow limbs. These are cosmetic. The shell carrier does not report your ammo count.
+The hunting rifle has a worn amber stock, a curved wooden fore-end and a tan sling with a patterned shoulder pad and dark buckles. The sling follows the held pose and lies flat on a dropped rifle. Both poses use a fixed curve without cloth simulation. The finish leaves the original sights, attachment points and weapon stats intact. The shotgun keeps its own shell carrier, the pistol has contrast sights and an inlay, and the crossbow has laminated limbs. The shell carrier is decorative and does not report your ammo count.
 
 After re-exporting these nine GLBs from Blender, run `python tools/art/weather_models.py` with NumPy to rebake their vertex colours and fold the underside of the hard hat ridge above the eyes. Repeat runs on the same files produce identical bytes. The Godot post-import hook enables the painted surfaces before texture overrides are applied. The near details use the First Light II geometry helper, so apply the street commit first.
 
@@ -56,9 +56,11 @@ The focused test loads the real game scene. It checks the side of the street eac
 
 The [local gallery](../.shots/first-light-ii/index.html) lives in this checkout only. All 15 views came from Godot 4.7 Forward+ at 1600 × 900 on the RTX 5070 Ti. Time was paused for the photos. The starting view shows the HUD. The other views hide it for inspection. The camera tour uses a 30 FPS cap and the walking preview uses a 60 FPS cap. A new capture requires its own PC approval.
 
-The separate [workshop gallery](../.shots/first-light-ii/workshop.html) includes the five residents in daylight and by flashlight, the four weapons, iron sights and scope, and the workbench at 1600 × 900 and 1280 × 720. The 23 frames show the corrected clothing, hard hat, sight supports and dimmed HUD. The demo is deliberately stocked for testing.
+The separate [workshop gallery](../.shots/first-light-ii/workshop.html) includes the five residents in daylight and by flashlight, the four weapons, iron sights and scope, and the workbench at 1600 × 900 and 1280 × 720. Its 23 game frames predate the amber stock and padded sling. The [current rifle profile](../.shots/first-light-ii/rifle-profile.png) is a CPU projection of the dropped mesh under approximate lighting. Use option 6 and press V for the current model in play.
 
-The final headless selection passed 3,824 checks across 20 files, with six layout warnings in the existing skills screen. The shotgun now keeps its painted wear when an unpainted machined suppressor loads first. That material fix was tested headlessly after the last gallery capture.
+The original workshop pass completed 3,824 headless checks across 20 files, with six layout warnings in the existing skills screen. The shotgun keeps its painted wear when an unpainted machined suppressor loads first. That material fix was tested headlessly after the last gallery capture.
+
+After the rifle revision, the isolated held and dropped weapon test passed 75 checks and exited cleanly. It checks both sling poses, sight clearance, the stock fade and isolation of the shared wood material. All 268 checks in the workshop file passed, but Godot reported 33 resources still in use at shutdown. The workbench repair test alone reproduces that report without loading the model. The rifle revision has had no new in-game capture.
 
 `python tools/first_light_ii.py check-models` runs the targeted headless tests under the PC lock. `python tools/first_light_ii.py model-rehearsal` runs the camera script headlessly and checks the item transactions and panel bounds. Neither produces new screenshots.
 

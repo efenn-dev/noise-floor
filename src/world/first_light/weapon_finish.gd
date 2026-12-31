@@ -8,11 +8,18 @@ const BLACK := Color("242c2e")
 const ENAMEL := Color("db5e29")
 const BONE := Color("eadcae")
 const HIDE := Color("794127")
+const WEBBING := Color("baa17e")
+const BINDING := Color("e0c79d")
+const HARDWARE := Color("282629")
+const WOODLAND := [Color("4c392c"), Color("8c694a"), Color("352e24"), Color("af9267"), Color("645039")]
 static var _meshes := {}
 
 
 static func dress(root: Node3D, id: String, dropped := false) -> void:
 	var key := id + ("_flat" if dropped and id == "hunting_rifle" else "")
+	if id == "hunting_rifle":
+		# Texturing and sight fade setup both finish before the model enters the tree.
+		root.ready.connect(_warm_wood.bind(root), CONNECT_ONE_SHOT)
 	if _meshes.has(key):
 		var instance := MeshInstance3D.new()
 		instance.name = "Fittings"
@@ -40,6 +47,28 @@ static func dress(root: Node3D, id: String, dropped := false) -> void:
 	_meshes[key] = part.mesh
 
 
+static func _warm_wood(root: Node3D) -> void:
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var source := mi.mesh.surface_get_material(i)
+			if source == null or source.resource_name != "Gun Wood":
+				continue
+			var mat := mi.get_surface_override_material(i) as StandardMaterial3D
+			if not mat:
+				continue
+			# The held rifle already has private copies that Shooter animates.
+			# A dropped rifle shares a stock material with the other pickups.
+			if mat.distance_fade_mode == BaseMaterial3D.DISTANCE_FADE_DISABLED:
+				mat = mat.duplicate() as StandardMaterial3D
+				mi.set_surface_override_material(i, mat)
+			mat.resource_name = source.resource_name
+			mat.albedo_color = Color(1.32, 1.15, 0.96)
+			mat.roughness = 0.44
+			return
+
+
 static func _rifle(m: TownMesh, flat: bool) -> void:
 	# Bridge the gaps in the original stock and sight silhouettes. Keep the
 	# tops of both irons and the three attachment locations untouched.
@@ -49,84 +78,154 @@ static func _rifle(m: TownMesh, flat: bool) -> void:
 	m.box(Vector3(-0.0181, 0.051, -0.0858), Vector3(0.019, 0.013, 0.025), BLACK)
 	m.box(Vector3(-0.0181, 0.048, -0.496), Vector3(0.008, 0.008, 0.016), BLACK)
 	m.box(Vector3(-0.0071, 0.042, 0.148), Vector3(0.008, 0.041, 0.015), BLACK)
-	# Curved saddle leather fitted to the cheek piece with hand lacing.
-	var rows := [
-		Vector3(0.297, 0.024, 0.038), Vector3(0.362, 0.026, 0.043),
-		Vector3(0.429, 0.025, 0.033), Vector3(0.465, 0.024, 0.026)]
-	for i in rows.size() - 1:
-		var a: Vector3 = rows[i]
-		var b: Vector3 = rows[i + 1]
-		for j in 8:
-			var pa := _saddle(a, j)
-			var pb := _saddle(b, j)
-			m.face(pa, pb, _saddle(b, j + 1), _saddle(a, j + 1), HIDE.lightened(0.035 * (j % 2)))
-			if j in [1, 7]:
-				m.rod(pa, pb, 0.003, Color("a66b42"))
-	for side: int in [-1, 1]:
-		for j in 13:
-			var z := 0.307 + j * 0.011
-			var x := -0.0181 + side * (0.026 if j < 10 else 0.025)
-			m.rod(Vector3(x, -0.011, z), Vector3(x, -0.011, z + 0.006), 0.0018, BONE)
-		# Inlaid border on the action, with a mountain motif.
-		var edge := -0.0181 + side * 0.0173
-		m.box(Vector3(edge, 0.032, 0.056), Vector3(0.001, 0.002, 0.139), BRASS)
-		for j in 3:
-			var peak := Vector3(edge, 0.049 - absf(j - 1) * 0.005, 0.038 + j * 0.02)
-			m.rod(peak, peak + Vector3(0, -0.012, -0.012), 0.0016, BRASS)
-			m.rod(peak, peak + Vector3(0, -0.012, 0.012), 0.0016, BRASS)
-	for j in 2:
-		m.box(Vector3(-0.0181, 0.0607, -0.009 + j * 0.127), Vector3(0.024, 0.001, 0.004), BRASS)
+	_walnut(m)
 	for side: int in [-1, 1]:
 		m.mark(Vector3(-0.0181 + side * 0.006, 0.063, -0.0745), 0.002, 0.0035, BONE)
 	m.mark(Vector3(-0.0181, 0.059, -0.4885), 0.003, 0.006, ENAMEL)
 	_sling(m, flat)
 
 
-static func _saddle(profile: Vector3, j: int) -> Vector3:
-	var angle := (j - 4) * PI / 8.0
-	return Vector3(-0.0181 + profile.y * signf(angle) * pow(absf(sin(angle)), 0.34),
-			lerpf(-0.022, profile.z, pow(maxf(0, cos(angle)), 0.25)), profile.x)
+## A continuous, gently tapered amber fore-end. The silhouette and grain are
+## original game art. Keep the base mesh for the wrist and the bare wood butt.
+static func _walnut(m: TownMesh) -> void:
+	# Longitudinal position, half breadth and height of the curved cap.
+	var rows := [
+		Vector3(-0.344, 0.0137, 0.043), Vector3(-0.331, 0.0144, 0.047),
+		Vector3(-0.287, 0.0162, 0.049), Vector3(-0.224, 0.0178, 0.05),
+		Vector3(-0.162, 0.019, 0.05), Vector3(-0.128, 0.0196, 0.048),
+		Vector3(-0.105, 0.020, 0.041), Vector3(-0.067, 0.0195, 0.033)]
+	var rings := []
+	for i in rows.size():
+		var row: Vector3 = rows[i]
+		var ring := PackedVector3Array()
+		for p: Vector2 in [Vector2(-1, 0), Vector2(-1, 0.43), Vector2(-0.91, 0.73),
+				Vector2(-0.66, 0.91), Vector2(0, 1), Vector2(0.66, 0.91),
+				Vector2(0.91, 0.73), Vector2(1, 0.43), Vector2(1, 0)]:
+			ring.append(Vector3(-0.0181 + row.y * p.x, lerpf(0.005, row.z, p.y), row.x))
+		if i > 0:
+			var last: PackedVector3Array = rings.back()
+			for j in 8:
+				if i == 1 or i == rows.size() - 1:
+					m.face(last[j], ring[j], ring[j + 1], last[j + 1], BLACK)
+				else:
+					_grain(m, last[j], ring[j], ring[j + 1], last[j + 1], i, j)
+		rings.append(ring)
+	var back: PackedVector3Array = rings.back()
+	back.reverse()
+	for ring: PackedVector3Array in [rings.front(), back]:
+		for j in range(1, 7):
+			var low := Vector3(ring[j].x, 0.005, ring[j].z)
+			var high := Vector3(ring[j + 1].x, 0.005, ring[j].z)
+			m.face(low, ring[j], ring[j + 1], high, BLACK)
+	for side: int in [-1, 1]:
+		# Recessed-looking oval rub mark with a lighter lower edge.
+		for j in 15:
+			var t := j / 15.0
+			var q := (j + 1) / 15.0
+			var a := Vector3(-0.0181 + side * (0.0166 + t * 0.0037), 0.004, -0.277 + 0.135 * t)
+			var b := Vector3(-0.0181 + side * (0.0166 + q * 0.0037), 0.004, -0.277 + 0.135 * q)
+			var ha := Vector3.UP * (0.001 + 0.005 * sqrt(sin(PI * t)))
+			var hb := Vector3.UP * (0.001 + 0.005 * sqrt(maxf(0, sin(PI * q))))
+			if side == 1:
+				m.face(a - ha, a + ha, b + hb, b - hb, Color("63341e"))
+			else:
+				m.face(a - ha, b - hb, b + hb, a + ha, Color("63341e"))
+			m.rod(a - ha, b - hb, 0.0012, Color("cb8a51"))
+		var stud := Vector3(-0.0181 + side * 0.0203, 0.006, -0.041)
+		m.box(stud, Vector3(0.0016, 0.009, 0.009), STEEL, Basis(Vector3.RIGHT, PI / 4))
+		m.box(stud + Vector3(side * 0.0009, 0, 0), Vector3(0.0006, 0.0014, 0.008), BLACK)
 
 
+## Wavy longitudinal streaks in the same vertex-coloured surface as the sling.
+static func _grain(m: TownMesh, a: Vector3, b: Vector3, c: Vector3, d: Vector3, row: int, side: int) -> void:
+	var left := a
+	var right := b
+	for i in range(1, 7):
+		var t := i / 6.0
+		var wave := 0.06 * sin(PI * t)
+		var end_left := a.lerp(d, t + wave * sin(i + row - 1))
+		var end_right := b.lerp(c, t + wave * sin(i + row))
+		var light := 0.45 + 0.34 * sin(3.8 * i + side + 0.6 * row) + 0.13 * sin(row * i)
+		m.face(left, right, end_right, end_left, Color("713017").lerp(Color("ab5627"), light))
+		left = end_left
+		right = end_right
+
+
+## Flat khaki tape, a thicker patterned shoulder panel and dark open-frame
+## sliders. This is a fixed ribbon in two poses, with no per-frame work.
 static func _sling(m: TownMesh, flat: bool) -> void:
-	# The webbing rolls from vertical at each swivel to a wider shoulder pad
-	# under the action. Pass the forward hand on the outside of the cradle.
 	var front := Vector3(-0.0181, -0.038, -0.26475)
 	var rear := Vector3(-0.0181, -0.094, 0.41525)
+	var p := Vector3(0.12, -0.394, -0.23)
+	var q := Vector3(-0.19, -0.315, 0.38)
 	var previous := PackedVector3Array()
-	for i in 41:
-		var t := i / 40.0
-		var at := front.bezier_interpolate(Vector3(0.12, -0.394, -0.23),
-				Vector3(-0.19, -0.315, 0.38), rear, t)
+	for i in 49:
+		var t := i / 48.0
+		var at := front.bezier_interpolate(p, q, rear, t)
+		var along := front.bezier_derivative(p, q, rear, t)
 		if flat:
 			at.x = front.x
-		var along := front.bezier_derivative(Vector3(0.12, -0.394, -0.23),
-				Vector3(-0.19, -0.315, 0.38), rear, t)
-		if flat:
 			along.x = 0.0
 		along = along.normalized()
 		var axis := Vector3.RIGHT.rotated(along, sin(t * PI) * (1.45 if flat else 1.15))
 		var up := along.cross(axis).normalized()
 		var across := up.cross(along)
-		var width := 0.009 + 0.005 * smoothstep(0, 0.09, minf(t, 1 - t))
-		var pad := smoothstep(0.26, 0.3, t) * (1.0 - smoothstep(0.62, 0.66, t))
-		width += 0.008 * pad
+		var pad := smoothstep(0.23, 0.32, t) * (1.0 - smoothstep(0.64, 0.73, t))
+		var width := 0.009 + 0.005 * smoothstep(0, 0.09, minf(t, 1 - t)) + 0.016 * pad
 		var u := across * width
-		var v := up * (0.0016 + pad * 0.0025)
+		var v := up * (0.0016 + pad * 0.004)
 		var corners := PackedVector3Array([at - u - v, at + u - v, at + u + v, at - u + v])
 		if i:
-			var web := Color("766041") if pad > 0.25 else Color("61704a")
 			for j in 4:
 				var k := (j + 1) % 4
-				m.face(previous[j], previous[k], corners[k], corners[j], web if j % 2 == 0 else BLACK)
-				if j % 2 == 0:
-					for seam in [0.12, 0.88]:
-						var a := previous[j].lerp(previous[k], seam)
-						var b := corners[j].lerp(corners[k], seam)
-						m.rod(a, a.lerp(b, 0.72), 0.0017, Color("d0bb88"))
-		if i in [4, 31, 33, 37]:
-			m.box(at, Vector3(width * 2 + 0.005, 0.009, 0.006), BRASS, Basis(across, up, along))
+				var a := previous[j]
+				var b := previous[k]
+				var c := corners[k]
+				var d := corners[j]
+				if j % 2:
+					m.face(a, b, c, d, BINDING if pad > 0.1 else Color("80664f"))
+				elif pad > 0.54:
+					_panel(m, a, b, c, d, i, j == (0 if flat else 2))
+				else:
+					m.face(a, b, c, d, WEBBING.darkened(0.035 * (i % 2)))
+					var lift := (b - a).cross(d - a).normalized() * 0.00045
+					var thread := (b - a).normalized() * 0.00065
+					for seam in [0.075, 0.925]:
+						var start := a.lerp(b, seam) + lift
+						var end := start.lerp(d.lerp(c, seam) + lift, 0.66)
+						m.face(start - thread, start + thread, end + thread, end - thread, BINDING)
+		if i in [6, 10, 36, 43]:
+			_slider(m, at, width, Basis(across, up, along))
 		previous = corners
+
+
+static func _panel(m: TownMesh, a: Vector3, b: Vector3, c: Vector3, d: Vector3, row: int, print_side: bool) -> void:
+	# Irregular, overlapping bands inspired by woodland fabric. The reverse
+	# is a subdued ribbed lining with the same contrasting binding.
+	m.face(a, a.lerp(b, 0.09), d.lerp(c, 0.09), d, BINDING)
+	m.face(a.lerp(b, 0.91), b, c, d.lerp(c, 0.91), BINDING)
+	var left := a.lerp(b, 0.09)
+	var right := d.lerp(c, 0.09)
+	if not print_side:
+		m.face(left, a.lerp(b, 0.91), d.lerp(c, 0.91), right, HARDWARE.lightened(0.09 * (row % 2)))
+		return
+	for j in range(1, 11):
+		var t := 0.09 + j * 0.082
+		var wave := 0.033 * sin(PI * j / 10.0)
+		var across := a.lerp(b, t + wave * sin(0.9 * j + (row - 1) * 1.7))
+		var down := d.lerp(c, t + wave * sin(0.9 * j + row * 1.7))
+		var patch := floori(row + sin(j * 0.92 + row * 0.63) * 2.5 + cos(j * 1.85 - row * 0.75))
+		var ink: Color = WOODLAND[posmod(patch + (j >> 1), WOODLAND.size())]
+		m.face(left, across, down, right, ink)
+		left = across
+		right = down
+
+
+static func _slider(m: TownMesh, at: Vector3, width: float, axes: Basis) -> void:
+	for sign_value in [-1, 1]:
+		m.box(at + axes.x * (width + 0.002) * sign_value, Vector3(0.004, 0.008, 0.025), HARDWARE, axes)
+		m.box(at + axes.z * 0.0105 * sign_value, Vector3(width * 2.0, 0.008, 0.004), HARDWARE, axes)
+	m.box(at, Vector3(width * 2.0, 0.006, 0.003), Color("49443e"), axes)
 
 
 static func _pistol(m: TownMesh) -> void:
