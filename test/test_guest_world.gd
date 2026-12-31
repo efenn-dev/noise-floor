@@ -254,6 +254,13 @@ func test_fighting() -> void:
 	_same_bag("the weapon has worn as much in both")
 
 
+## This sim-only suite has no ZombieView. Use a target plane at the test zombie.
+func _body_at(a: Vector3, b: Vector3, id: int, depth: float) -> Dictionary:
+	if a.z <= depth or b.z > depth:
+		return {}
+	return {"zombie": id, "zone": "torso", "pos": a.lerp(b, (depth - a.z) / (b.z - a.z))}
+
+
 func test_shooting_and_reloading() -> void:
 	_start()
 	var s: PlayerSlot = host.players[kid]
@@ -270,13 +277,12 @@ func test_shooting_and_reloading() -> void:
 	check(int(guest.guns.gun()["loaded"]) > 0, "it loads on the joiner's own clock")
 	_same_bag("and on the host's")
 	var z: ZombieBrain = host.horde.spawn("shambler", Vector3(4, 0, -8))
+	host.flight.actors = _body_at.bind(z.id, z.pos.z)
 	_pass()
 	var loaded := int(guest.guns.gun()["loaded"])
 	for i in 3:
-		guest.guns.cooldown = 0.0  # the joiner's clock says ready; the host's may be a moment behind
-		eq(guest.fire(), "", "shot %d" % (i + 1))
-		guest.shoot_zombie(z.id, "torso")
-		_pass(1)
+		eq(guest.fire_round(guest.player_pos + Vector3.UP * 1.5, Vector3.FORWARD, gun.uid, true, i), "", "shot %d" % (i + 1))
+		_pass(10)
 	eq(int(s.guns.gun()["loaded"]), loaded - 3, "three rounds gone on the host")
 	_same_bag("and here")
 	check(z.hp < float(z.stats["hp"]), "and it hurt")
@@ -288,19 +294,21 @@ func test_a_bolt_is_credited_to_who_shot_it() -> void:
 	_start()
 	var s: PlayerSlot = host.players[kid]
 	var bow: Dictionary = s.gear.make("crossbow", "civilian", "white")
+	bow.loaded = 1
 	s.gear.pieces.append(bow)
 	s.gear.equip(bow["uid"])
 	s.guns.hands = "primary"
 	var z: ZombieBrain = host.horde.spawn("shambler", Vector3(4, 0, -4))
+	host.flight.actors = _body_at.bind(z.id, z.pos.z)
 	_pass()
 	var mine: Dictionary = host.players[0].skills.xp.duplicate()
 	var theirs := float(s.skills.xp.get("firearms", 0.0))
-	guest.launch_bolt(Vector3(4, 1, 2), Vector3.FORWARD, false)
+	eq(guest.fire_round(guest.player_pos + Vector3.UP * 1.5, Vector3.FORWARD, bow.uid, false, 1), "", "bolt fired")
 	_pass(1)
 	eq(host.active, 0, "the host's rules are the host's own again")
 	for i in 20:
 		_pass(1)
-	check(host.projectiles.is_empty(), "the bolt has landed")
+	check(host.flight.flying.is_empty(), "the bolt has landed")
 	check(z.hp < float(z.stats["hp"]), "in the zombie")
 	check(float(s.skills.xp.get("firearms", 0.0)) > theirs, "the joiner gets the practice")
 	eq(host.players[0].skills.xp, mine, "the host doesn't")
@@ -462,6 +470,58 @@ func test_only_one_player_can_take_the_last_nail() -> void:
 	_same_bag("after a lost race")
 	panel.close()
 	panel.free()
+
+
+func test_workbench_repairs_and_crafts_once_as_the_joiner() -> void:
+	await tree.process_frame
+	_start()
+	var scout: PlayerSlot = host.players[kid]
+	var rifle := scout.gear.make("hunting_rifle", "civilian", "white", {}, 0.32)
+	rifle.loaded = 2
+	rifle.parts.sight = scout.gear.make("scope", "civilian", "white")
+	scout.gear.pieces.append(rifle)
+	scout.gear.equip(rifle.uid)
+	scout.guns.hands = "primary"
+	_give({"plank": 40, "nails": 100, "scrap_metal": 100, "metal_plate": 60})
+	var cell := Vector2i(2, 2)
+	eq(guest.place_piece("foundation", cell, N, guest.player_pos), "", "laid bench floor")
+	eq(guest.place_piece("workbench", cell, N, guest.player_pos), "", "placed guest bench")
+	_pass()
+	var mine := NetSync.bag_dict(host.players[0]).duplicate(true)
+	var scrap := scout.inventory.count("scrap_metal")
+	var nails := scout.inventory.count("nails")
+	var plates := scout.inventory.count("metal_plate")
+	var bench := WorkbenchScreen.new()
+	tree.root.add_child(bench)
+	bench.setup(guest)
+	bench.open(guest.build.key_for("workbench", cell))
+	bench.button("Make_bench_repair_kit").pressed.emit()
+	eq(_wire.size(), 1, "one craft request")
+	_pass()
+	eq(scout.inventory.count("scrap_metal"), scrap - 3, "kit scrap charged once")
+	eq(scout.inventory.count("nails"), nails - 6, "kit nails charged once")
+	eq(scout.inventory.count("repair_kit"), 1, "one new kit on host")
+	bench.button("Repair_%d" % rifle.uid).pressed.emit()
+	_pass()
+	eq(scout.inventory.count("repair_kit"), 0, "kit consumed once")
+	near(scout.gear.gun().condition, 1.0, "repair reached the host")
+	eq(guest.gear.gun().uid, rifle.uid, "equipped rifle kept its identity")
+	eq(guest.gear.gun().loaded, 2, "magazine unchanged")
+	eq(guest.gear.gun().parts.sight.uid, rifle.parts.sight.uid, "same fitted scope")
+	eq(guest.guns.hands, "primary", "same active slot")
+	check(bench.button("Make_bench_hunting_rifle").disabled, "perk-gated on guest")
+	bench.craft("bench_hunting_rifle")
+	_pass()
+	eq(scout.inventory.count("metal_plate"), plates, "host also enforces Gunsmith")
+	bench.button("Make_bench_pistol").pressed.emit()
+	_pass()
+	eq(scout.inventory.count("metal_plate"), plates - 6, "sidearm plates charged once")
+	eq(scout.inventory.count("scrap_metal"), scrap - 7, "sidearm and kit scrap")
+	eq(scout.gear.pieces.filter(func(p: Dictionary) -> bool: return p.base == "pistol").size(), 1, "one new pistol")
+	_same_bag("both copies agree after crafting and repairing")
+	eq(NetSync.bag_dict(host.players[0]), mine, "no cost to other player")
+	bench.close()
+	bench.free()
 
 
 func test_machines_fuel_and_the_hub() -> void:

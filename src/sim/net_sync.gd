@@ -40,6 +40,8 @@ var _hp_timer := 0.0
 var _searched: Dictionary = {}  # container ids the joiners know are searched
 var _supplies_sent := -1
 var acks: Dictionary = {}  # slot -> the number of the last action done for that joiner
+var _impacts: Array[Dictionary] = []
+var _impact_id := 0
 var _mine: Dictionary = {}  # slot -> {"bag", "skill"}: what that joiner was last sent of their own things
 var _boxes: Dictionary = {}  # container id -> what was last sent of it
 var _crates: Dictionary = {}  # storage piece key -> what was last sent of it
@@ -64,6 +66,18 @@ func _init(p_sim: SimWorld) -> void:
 			_boxes[id] = box_dict(sim, id)
 	_supplies_sent = sim.supplies.changes
 	sim.container_searched.connect(_container_searched)
+	sim.flight.landed.connect(_impact)
+
+
+func _impact(event: Dictionary) -> void:
+	if sim.players.size() < 2 or sim.players.all(func(s: PlayerSlot) -> bool: return s == sim.players[sim.local] or s.away):
+		return
+	_impact_id += 1
+	var result := event.duplicate()
+	result["serial"] = _impact_id
+	_impacts.append(result)
+	if _impacts.size() > 128:  # bound the queue across a disconnected link
+		_impacts.pop_front()
 
 
 func _piece_added(key: String) -> void:
@@ -139,6 +153,14 @@ func refresh(dt: float) -> Dictionary:
 				c["fuel"], c["hotwired"], c["lights"], c["key_in"], c["stale"], c["wreck"]])
 	for flying: Array in [["projectiles", sim.projectiles], ["thrown", sim.thrown]]:
 		d[flying[0]] = (flying[1] as Array).duplicate(true)
+	# Guests extrapolate visible bolts between snapshots. Only the host applies contact.
+	for shot: Dictionary in sim.flight.flying:
+		if shot.base == "crossbow":
+			d["projectiles"].append({"id": shot.id, "pos": shot.pos, "velocity": shot.velocity,
+					"gravity": shot.stats.projectile_gravity})
+	if not _impacts.is_empty():
+		d["impacts"] = _impacts
+		_impacts = []
 	if not sim.carts.carts.is_empty():
 		d["carts"] = sim.carts.carts.duplicate(true)
 	if not _ops.is_empty():
@@ -352,6 +374,13 @@ func run_action(i: int, d: Dictionary) -> void:
 	var args: Variant = d.get("args", [])
 	if not GuestWorld.ACTIONS.has(what) or not args is Array or sim.get_method_argument_count(what) != (args as Array).size():
 		return
+	if what == "fire_round":
+		if int(d.get("n", 0)) <= int(acks.get(i, 0)):
+			return
+		if not (args[0] is Vector3 and args[1] is Vector3 and args[2] is int and args[3] is bool and args[4] is int):
+			return
+	elif what == "player_hit_piece" and args[2] == "bullet":
+		return  # a bullet can only break glass through a host contact
 	var s: PlayerSlot = sim.players[i]
 	var at: Variant = d.get("at")
 	var face: Variant = d.get("face")
@@ -385,15 +414,17 @@ func run_action(i: int, d: Dictionary) -> void:
 	_world_timer = WORLD_SWEEP
 
 
-## A joiner's swing, gun and reload run on their own PC's clock, a moment off this one: it has already said they were
-## ready, so they are.
+## The guest and host can be one tick apart when the trigger is pressed.
 static func _keep_pace(s: PlayerSlot, what: String) -> void:
 	if what == "swing":
 		s.stats.swing_cooldown = 0.0
-	elif what == "fire":
-		s.guns.cooldown = 0.0
-		s.guns.raising = 0.0
-		if s.guns.reloading > 0.0 and s.guns.can_fire() != "":
+	elif what == "fire_round":
+		# Tolerate a single fixed tick of skew without skipping an entire cooldown or reload.
+		if s.guns.cooldown <= SimWorld.TICK:
+			s.guns.cooldown = 0.0
+		if s.guns.raising <= SimWorld.TICK:
+			s.guns.raising = 0.0
+		if s.guns.reloading > 0.0 and s.guns.reloading <= SimWorld.TICK and s.guns.can_fire() != "":
 			s.guns.tick(s.guns.reloading, s.inventory)
 
 
@@ -616,6 +647,11 @@ static func _lay(p_sim: SimWorld, d: Dictionary, local: int, guest: GuestWorld) 
 	for e: Dictionary in d.get("booms", []):
 		e["tick"] = p_sim.ticks
 		p_sim.projectile_events.append(e)
+	# These are transient effects on the reliable refresh, never damage commands.
+	for impact: Dictionary in d.get("impacts", []):
+		if int(impact.serial) > guest.last_impact:
+			guest.last_impact = int(impact.serial)
+			p_sim.flight.landed.emit(impact)
 
 
 ## What a joiner's own actions change too, laid over their copy once the host has done them all: their pockets and

@@ -150,7 +150,8 @@ func _sync_projectiles() -> void:
 		node.global_position = bolt["pos"]
 		var velocity: Vector3 = bolt["velocity"]
 		if velocity.length() > 0.05:
-			node.look_at(node.global_position + velocity, Vector3.UP)
+			var up := Vector3.RIGHT if absf(velocity.normalized().y) > 0.999 else Vector3.UP
+			node.look_at(node.global_position + velocity, up)
 	for body: Dictionary in sim.thrown:
 		var id := int(body["id"])
 		live[id] = true
@@ -168,8 +169,18 @@ func _sync_projectiles() -> void:
 
 
 func _sync_pickups() -> void:
+	for container_id: String in _pickups.keys():
+		if not sim.projectile_pickups.has(container_id) or not sim.loot.containers.has(container_id) \
+				or sim.loot.inventory(container_id).count("bolt") <= 0:
+			(_pickups[container_id] as Node).queue_free()
+			_pickups.erase(container_id)
 	for container_id: String in sim.projectile_pickups:
-		if not sim.loot.containers.has(container_id) or _pickups.has(container_id):
+		if _pickups.has(container_id):
+			var existing: StaticBody3D = _pickups[container_id]
+			if existing.position != sim.projectile_pickups[container_id]:
+				existing.position = sim.projectile_pickups[container_id]
+			continue
+		if not sim.loot.containers.has(container_id) or sim.loot.inventory(container_id).count("bolt") <= 0:
 			continue
 		var body := StaticBody3D.new()
 		body.name = "RecoveredBolt"
@@ -185,10 +196,6 @@ func _sync_pickups() -> void:
 		body.add_child(collision)
 		add_child(body)
 		_pickups[container_id] = body
-	for container_id: String in _pickups.keys():
-		if not sim.loot.containers.has(container_id) or sim.loot.inventory(container_id).count("bolt") <= 0:
-			(_pickups[container_id] as Node).queue_free()
-			_pickups.erase(container_id)
 
 
 func _play_events() -> void:

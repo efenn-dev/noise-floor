@@ -68,6 +68,18 @@ func test_drop_lays_things_at_your_feet() -> void:
 	eq(int(got.get("plank", 0)), 200, "and E picks the planks back up")
 
 
+func test_drops_at_different_heights_stay_separate() -> void:
+	var sim := _sim()
+	sim.player_pos = Vector3(5, 0.1, 5)
+	sim.drop_items("nails", 5)
+	sim.player_pos.y += 2.8
+	sim.drop_items("nails", 11)
+	sim.drop_items("nails", 2)
+	eq(sim.bags.size(), 2, "the upper pile stays upstairs")
+	eq(sim.bags.front().items.nails, 5, "no nails moved down through the floor")
+	eq(sim.bags.back().items.nails, 13, "drops at the same height still combine")
+
+
 func test_crates_within_reach() -> void:
 	var sim := _sim()
 	var near_key := _crate(sim, Vector2i(0, 0))

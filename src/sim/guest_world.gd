@@ -26,13 +26,14 @@ const ACTIONS := [
 		"set_sensor_action", "hub_deliver", "project_start", "project_deliver", "start_broadcast", "toggle_door",
 		"start_vault", "start_clear_glass", "gather_start", "sleep_in", "wake_up", "make_noise", "spend_perk",
 		"reset_perks", "perk_snooze", "note_perk_offered", "enter_car", "hotwire", "honk", "siphon", "refuel_car",
-		"repair_car", "toggle_car_lights", "swing", "fire", "hit_zombie", "shoot_zombie", "car_hits_zombie",
-		"pellets_hit", "launch_along", "car_moved", "exit_car"]
+		"repair_car", "toggle_car_lights", "swing", "fire_round", "hit_zombie", "car_hits_zombie",
+		"car_moved", "exit_car"]
 ## Sent often and changing little: no number, so nothing waits for them.
 const LIGHT := ["make_noise", "car_moved"]
 
 var send := Callable()  # (Dictionary) -> void: to the host; unset, this copy just plays by itself (tests)
 var seq := 0  # the number of my newest action
+var last_impact := 0  # ordered, reliable host results
 var acked := 0  # the newest one the host has done
 var applying := false  # a refresh is being laid over this copy: what changes isn't my doing
 var held: Dictionary = {}  # news waiting for the host to catch up with me (NetSync.settle)
@@ -190,11 +191,13 @@ func swing() -> bool:
 	return out
 
 
-func fire() -> String:
+## Predict the trigger, ammo and sound, never a victim, pellet or pickup.
+func fire_round(origin: Vector3, direction: Vector3, uid: int, aimed: bool, ticket: int) -> String:
 	_begin()
-	var out := super()
+	guns.aiming = aimed
+	var out := super.fire()
 	if out == "":
-		_end("fire", [], out)
+		_end("fire_round", [origin, direction, uid, aimed, ticket], out)
 	else:
 		_depth -= 1
 	return out
@@ -208,44 +211,12 @@ func hit_zombie(id: int, zone: Variant = "torso") -> bool:
 	return out
 
 
-func shoot_zombie(id: int, zone: Variant = "torso") -> Dictionary:
-	_begin()
-	var out := super(id, zone)
-	_hurt.append(id)
-	_end("shoot_zombie", [id, zone])
-	return out
-
-
 func car_hits_zombie(zombie_id: int, speed: float) -> bool:
 	_begin()
 	var out := super(zombie_id, speed)
 	_hurt.append(zombie_id)
 	_end("car_hits_zombie", [zombie_id, speed])
 	return out
-
-
-## The pellets' spread is rolled here, where the shot was aimed: the host is told what they met.
-func fire_shotgun_pellets(from: Vector3, forward: Vector3) -> Array:
-	_begin()
-	var out := super(from, forward)
-	var met := []
-	for h: Dictionary in out:
-		met.append([h["zombie"], h["distance"]])
-		_hurt.append(int(h["zombie"]))
-	if met.is_empty():
-		_depth -= 1
-	else:
-		_end("pellets_hit", [from, met])
-	return out
-
-
-## Likewise a bolt's: the host is told which way it really went.
-func launch_bolt(from: Vector3, forward: Vector3, from_fired_shot: bool = false) -> int:
-	_begin()
-	var direction := bolt_direction(forward, from_fired_shot)
-	var id := launch_along(from, direction)
-	_end("launch_along", [from, direction])
-	return id
 
 
 ## The car I drive runs on this PC's physics; the host hears where it is once a tick.

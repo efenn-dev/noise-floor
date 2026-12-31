@@ -1,33 +1,32 @@
 extends RefCounted
-## Offline flight. Queries return plain geometry. Never retain the SimWorld or a scene node.
+## The solo world or the host advances each shot. A guest receives only the result.
 signal landed(event: Dictionary)
 signal released(group: int)
 
 var cover: Callable
 var actors: Callable
+var straight := false  # the local range and controlled tests can turn off spread
 var flying: Array[Dictionary] = []
 
 
 ## SimWorld.fire has already spent the round and saved the pre-recoil cone.
-func launch(sim: SimWorld, origin: Vector3, forward: Vector3, straight: bool) -> int:
+func launch(sim: SimWorld, origin: Vector3, forward: Vector3, group: int) -> void:
 	var st := sim.guns.stats()
 	var base := sim.guns.base_id()
 	var directions := sim.guns.shot_directions(forward, true)
-	var group := sim._next_projectile
 	var speed := float(st["projectile_speed"])
 	var damage := sim.guns.damage()
 	var limit := float(st["range"]) if base == "shotgun" else float(sim.data.guns["ray_range"])
 	if base == "crossbow":
 		limit = speed * 4.0  # preserve the old bolt lifetime
 	for direction: Vector3 in directions:
-		var velocity := (forward.normalized() if straight else direction) * speed
+		var velocity := (forward.normalized() if straight and sim.local == sim.active else direction) * speed
 		flying.append({"id": sim._next_projectile, "group": group, "base": base, "stats": st,
 				"weapon": str(sim.guns.gun()["name"]), "owner": sim.active, "damage": damage,
 				"start": origin, "pos": origin, "velocity": velocity, "initial": velocity,
 				"age": 0.0, "limit": limit / speed})
 		sim._next_projectile += 1
 	released.emit(group)
-	return group
 
 
 func advance(sim: SimWorld, dt: float) -> void:
@@ -99,7 +98,7 @@ func _resolve(sim: SimWorld, shot: Dictionary, hit: Dictionary) -> void:
 	sim.active = old_slot
 	var age := float(shot["age"])
 	var initial: Vector3 = shot["initial"]
-	landed.emit({"group": shot["group"], "base": shot["base"], "pos": at, "start": origin,
+	landed.emit({"owner": shot["owner"], "group": shot["group"], "base": shot["base"], "pos": at, "start": origin,
 			"normal": hit.get("normal", -initial.normalized()), "surface": surface, "fx": fx,
 			"distance": distance, "time": age, "drop": maxf(0.0, origin.y + initial.y * age - at.y),
 			"zone": zone, "zombie": id, "killed": killed, "plate": hit.get("plate", -1)})

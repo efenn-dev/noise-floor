@@ -2,6 +2,16 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — Linked shots and the workbench in a private trial
+
+Both players can now shoot the same window. The shooter sees recoil and spends a round immediately. The host checks the equipped gun, rolls the spread and follows each projectile to its first contact. Both players see the impact. A guest can switch weapons while a bolt is in the air and keep the credit. Shotgun pellets share a single request. The host can correct a rejected shot without spending ammunition.
+
+This trial adds First Light II's clothing and workbench from 97b1b13 and the amber rifle and canvas sling from 425a36a to the previous b7d7b5a preview. Try crafting a kit, repairing a scoped rifle and then firing it through glass. The paired test checks the results after a host reload and repeats the interaction on reconnect. See the [linked playtest](FOUNDRY_ROADMAP.md#linked-playtest) for the two-PC check.
+
+Drops at different heights keep separate stacks. The bolt pickup model and its collision shape follow any change of position together. Collecting a bolt stops the game creating a fresh pickup every frame for the empty container.
+
+Use matching copies. The host tests the pose it sees when a shot arrives. Delay on moving targets still needs playtesting. The range is a separate solo drill. Upper floors and machine art are under review in another checkout.
+
 ## 2026-12-31 — First Light II, Foundry Range and co-op C together in a private build
 
 The host and guest can now open the same factory panel. Each click sends the selected amount or attachment to the host. A guest sees the counts change immediately while the host confirms the result. Two players can ask for the last nail, and only the first gets it. A late Fit click cannot remove another player's newly fitted scope. A scope received from someone else keeps its condition and gets a fresh number if its original number is taken. Dismantling uses the existing shared action, with separate receipts for construction materials and contents.

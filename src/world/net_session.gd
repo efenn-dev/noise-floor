@@ -14,7 +14,9 @@ const BEACON_PORT := 40612
 const REFRESH_HZ := 10.0
 const STATE_HZ := 20.0
 const BEACON_EVERY := 1.0
-const GAME_TAG := "noise-floor"
+# Legacy builds send damage from the guest. Do not offer them as compatible
+# hosts, even when both checkouts report the generic "dev build" version.
+const GAME_TAG := "noise-floor-flight-1"
 const JOIN_FILE := "user://net_join.json"
 const MAX_PEERS := 4
 ## Milliseconds without an answer before the other side counts as gone. A joiner's PC stands still while it builds the
@@ -269,7 +271,7 @@ func _send_refresh(d: Dictionary) -> void:
 func _on_connected() -> void:
 	status = "Connected: asking for a place..."
 	_be_patient(1, LOAD_PATIENCE)
-	rpc_id(1, "rpc_hello", player_name, Settings.survivor)
+	rpc_id(1, "rpc_hello", player_name, Settings.survivor, GAME_TAG)
 
 
 func _on_peer_left(id: int) -> void:
@@ -293,10 +295,13 @@ func _fail(why: String) -> void:
 
 ## A joiner says who it is; the host gives it a slot (its old one by name, if free), the world, and tells everyone.
 @rpc("any_peer", "call_remote", "reliable")
-func rpc_hello(p_name: String, p_look := "") -> void:
+func rpc_hello(p_name: String, p_look := "", rules := "") -> void:
 	if role != "host" or sim == null:
 		return
 	var id := multiplayer.get_remote_sender_id()
+	if rules != GAME_TAG:
+		_peer.disconnect_peer(id)
+		return
 	_drop_old_link(id, p_name)
 	_let_in(id, p_name, p_look)
 
@@ -427,7 +432,10 @@ func rpc_ready() -> void:
 func rpc_action(bytes: PackedByteArray) -> void:
 	if role != "host" or sim == null or sync == null:
 		return
-	var slot := int(peers.get(multiplayer.get_remote_sender_id(), -1))
+	var id := multiplayer.get_remote_sender_id()
+	if not _live.has(id):
+		return  # stale input while the host is replacing the world
+	var slot := int(peers.get(id, -1))
 	var d: Variant = bytes_to_var(bytes)
 	if slot > 0 and d is Dictionary:
 		sync.run_action(slot, d)

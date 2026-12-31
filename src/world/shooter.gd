@@ -1,10 +1,9 @@
 class_name Shooter
 extends Node3D
 ## M14: the gun in your hands. Left-click (outside build mode, gun in hand: Q) fires: the sim uses a round
-## and makes the noise (SimWorld.fire). Offline rounds travel on the sim clock. Networked actions
-## retain their original dispatch pending paired tests. Right click aims every gun. Shows the gun model
-## held in view, a brief muzzle light and a recoil kick on the camera. Sounds come from SoundView, which plays
-## the shot's noise event.
+## and makes the noise (SimWorld.fire). The host handles flight and returns impacts to the guest.
+## Right click aims every gun. Draw the model, muzzle flash and recoil locally.
+## SoundView plays the shot's noise event.
 
 const MODELS := {
 	"pistol": "res://assets/models/pistol.glb",
@@ -192,7 +191,6 @@ var base_near := 0.05
 var _aim_held := false
 var _aim_weight := 0.0
 
-var _rng := RandomNumberGenerator.new()
 var _models: Dictionary = {}  # base -> Node3D
 var _part_nodes: Dictionary = {}  # gun base -> part base -> the visible model below its measured mount
 var feel: ViewFeel  # V3: carries the kick to the camera, shake, hit marker, impact puffs (null when built alone)
@@ -224,7 +222,6 @@ func setup(p_sim: SimWorld, p_camera: Camera3D, p_builder: BuildController, p_ex
 	sim.flight.landed.connect(_impact)
 	base_fov = camera.fov
 	base_near = camera.near
-	_rng.randomize()
 	for base: String in MODELS:
 		var node: Node3D
 		if ResourceLoader.exists(MODELS[base]):
@@ -721,72 +718,27 @@ func aiming() -> bool:
 			and not is_inspecting() and not sprinting
 
 
-## -2 means blocked. Offline hits arrive later through _impact. A network ray can return an id.
+## -2 means blocked. Otherwise impact feedback arrives with the flight result.
 func fire() -> int:
-	cancel_inspect()  # V13: pulling the trigger snaps the weapon straight back to its firing hold
-	sim.guns.aiming = aiming()  # input can fire before Main's next presentation-to-sim sync
-	var why := sim.fire()
+	cancel_inspect()
+	var base := sim.guns.base_id()
+	var ticket := _latest_group + 1
+	sim.flight.straight = no_spread
+	var why := sim.fire_round(camera.global_position, -camera.global_basis.z,
+			int(sim.guns.gun().get("uid", -1)), aiming(), ticket)
 	if why != "":
 		_say(why)
 		return -2
-	var base: String = sim.gear.gun()["base"]
+	_latest_group = ticket
+	last_hit_id = -1
+	_pellet_count = 0
+	_shell_killed = false
 	_flash_time = 0.0 if base == "crossbow" else FLASH_TIME
 	_kick = minf(deg_to_rad(12.0), _kick + deg_to_rad(KICK_DEG.get(base, 2.0)))
 	if feel != null:
 		feel.fired(base)
-	var from := camera.global_position
-	var dir := -camera.global_basis.z
-	if not is_instance_valid(NetSession.current):
-		last_hit_id = -1
-		_pellet_count = 0
-		_shell_killed = false
-		_latest_group = sim.flight.launch(sim, from, dir, no_spread)
-		_say("Bolt away" if base == "crossbow" else "")
-		return -1
-	return _network_shot(base, from, dir)
-
-
-func _network_shot(base: String, from: Vector3, dir: Vector3) -> int:
-	if base == "shotgun":
-		var pellet_hits := sim.fire_shotgun_pellets(from, dir)
-		for pellet: Dictionary in pellet_hits:
-			if feel != null:
-				feel.impact(pellet["position"], -dir, "blood")
-				feel.hit_zombie(bool(pellet["killed"]), false)
-		_say("Missed" if pellet_hits.is_empty() else ("Killed it" if pellet_hits.any(func(h: Dictionary) -> bool: return bool(h["killed"])) else "%d pellet hits" % pellet_hits.size()))
-		return int(pellet_hits[0]["zombie"]) if not pellet_hits.is_empty() else -1
-	if base == "crossbow":
-		# The sim owns the one spread roll as well as travel, gravity and hit checks.
-		sim.launch_bolt(from + dir * 0.35, dir, true)
-		_say("Bolt away")
-		return -1
-	if not no_spread:
-		dir = _in_cone(dir, deg_to_rad(sim.guns.spread_deg()))
-	var to := from + dir * float(sim.data.guns["ray_range"])
-	# V33: zombies are hit through their bone zones; a round through the gap between arm and body flies on.
-	var hit := ZombieHitboxes.cast(get_world_3d().direct_space_state, from, to, exclude)
-	if hit.is_empty() or int(hit["zombie_id"]) < 0:
-		_say("Missed")
-		var fx := "dust"
-		if not hit.is_empty() and hit["collider"] != null and hit["collider"].has_meta("piece_key"):  # W2: glass and town doors
-			var key: String = hit["collider"].get_meta("piece_key")
-			var mat := sim.piece_material(key)
-			if sim.player_hit_piece(key, float(sim.guns.stats().get("damage", 30.0)), "bullet") != "":
-				fx = "glass" if mat == "glass" else "wood"
-		if not hit.is_empty() and feel != null:
-			feel.impact(hit["position"], hit["normal"], fx)  # V3: the round kicks up dust where it lands
-		return -1
-	var id: int = hit["zombie_id"]
-	var zone: String = hit["zone"]
-	var head := zone == "head"
-	var r := sim.shoot_zombie(id, zone)
-	_say("Killed it" if r["killed"] else (ZONE_WORDS.get(zone, "Hit") if r["hit"] else "Missed"))
-	if feel != null and r["hit"]:
-		feel.impact(hit["position"], hit["normal"], "blood_head" if head else "blood")
-		feel.hit_zombie(r["killed"], head)
-	if r["hit"] and head:
-		SoundView.play_at(self, "headshot", hit["position"], -2.0, randf_range(0.9, 1.1))  # V7: a headshot reads
-	return id
+	_say("Bolt away" if base == "crossbow" else "")
+	return -1
 
 
 ## Use the actual window opening for shots. The full movement collider stays in place for
@@ -842,16 +794,17 @@ func _trace_cover(start: Vector3, end: Vector3) -> Dictionary:
 
 
 func _impact(event: Dictionary) -> void:
+	var mine: bool = event["owner"] == sim.local
 	var head: bool = event["zone"] == "head"
 	var at: Vector3 = event["pos"]
 	var id := int(event["zombie"])
 	if feel != null and event["fx"] != "":
 		feel.impact(at, event["normal"], event["fx"])
-		if id >= 0:
+		if mine and id >= 0:
 			feel.hit_zombie(event["killed"], head)
-	if head:
+	if mine and head:
 		SoundView.play_at(self, "headshot", at, -2.0, randf_range(0.9, 1.1))
-	if event["group"] != _latest_group:
+	if not mine or event["group"] != _latest_group:
 		return
 	if id < 0:
 		if last_hit_id < 0:
@@ -864,19 +817,6 @@ func _impact(event: Dictionary) -> void:
 		_say("Killed it" if _shell_killed else ("1 pellet hit" if _pellet_count == 1 else "%d pellets hit" % _pellet_count))
 	else:
 		_say("Killed it" if event["killed"] else ZONE_WORDS.get(event["zone"], "Hit"))
-
-
-## A random direction within `half_angle` radians of `dir` (uniform over the cone's disc).
-func _in_cone(dir: Vector3, half_angle: float) -> Vector3:
-	if half_angle <= 0.0:
-		return dir
-	var side := dir.cross(Vector3.UP).normalized()
-	if side.length() < 0.5:
-		side = Vector3.RIGHT
-	var up := side.cross(dir).normalized()
-	var r := tan(half_angle) * sqrt(_rng.randf())
-	var a := _rng.randf() * TAU
-	return (dir + side * cos(a) * r + up * sin(a) * r).normalized()
 
 
 func _say(text: String, seconds: float = 1.0) -> void:

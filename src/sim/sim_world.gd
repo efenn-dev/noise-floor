@@ -159,7 +159,7 @@ var projectile_events: Array = []
 var projectile_pickups: Dictionary = {}  # container id -> world position for the world pickup view
 var embedded_bolts: Dictionary = {}      # zombie id -> recoverable bolts added to its corpse
 var _next_projectile := 1
-## Offline gunfire. Co-op actions and thrown items retain their own protocol.
+## Handheld shots use one authoritative flight clock. Thrown items keep their original path.
 var flight := preload("res://src/sim/shot_flight.gd").new()
 var _ballistic_rng := RandomNumberGenerator.new()
 ## For the stats screen: zombies killed (by you, your turrets, traps or your car) and your deaths.
@@ -1521,7 +1521,8 @@ func drop_items(item: String, amount: int) -> String:
 	inventory.remove(item, n)
 	var at := _drop_spot()
 	for lying: Dictionary in bags:
-		if lying.get("kind", BAG) == ITEM and lying["gear"].is_empty() and lying["items"].has(item) 				and _flat_dist(lying["pos"], at) <= STACK_REACH:
+		if lying.get("kind", BAG) == ITEM and lying["gear"].is_empty() and lying["items"].has(item) \
+				and at.distance_to(lying["pos"]) <= STACK_REACH:
 			lying["items"][item] = int(lying["items"][item]) + n
 			return "Dropped %d %s" % [n, data.item_name(item)]
 	_lay(at, player_yaw(), {item: n}, [])
@@ -2639,10 +2640,31 @@ func draw_weapon(slot: String) -> String:
 	return guns.draw(slot)
 
 
+## This is the only firearm action a guest can request. Capture damage, spread and owner
+## at launch, then test the host's current cover and animated bodies at each tick.
+func fire_round(origin: Vector3, direction: Vector3, uid: int, aimed: bool, ticket: int) -> String:
+	if not origin.is_finite() or not direction.is_finite() or not direction.is_normalized():
+		return "Invalid aim"
+	if player.dead or player.asleep or players[active].away:
+		return "Cannot fire now"
+	if active != local:
+		var offset := origin - player_pos
+		# Eye height is 0.95 crouched and 1.65 standing. Leave room for a step,
+		# but never let a camera below the feet bypass a floor.
+		if offset.y < 0.25 or offset.y > 2.5 or Vector2(offset.x, offset.z).length_squared() > 0.64:
+			return "Aim moved. Try again."
+	if uid != int(guns.gun().get("uid", -1)):
+		return "Weapon changed. Try again."
+	guns.aiming = aimed
+	var why := fire()
+	if why == "":
+		flight.launch(self, origin, direction, ticket)
+	return why
+
+
 ## Fires the gun in your hands: uses a round, kicks up the spread, wears the gun and its suppressor, and
 ## makes the shot's noise where you stand (loud: it raises heat and infamy like any one-off sound).
-## Trains Firearms. Returns "" if it fired, otherwise why not. The world then raycasts and calls
-## shoot_zombie() if the ray met a zombie.
+## Trains Firearms. Returns "" if it fired, otherwise why not.
 func fire() -> String:
 	respawn_grace = 0.0
 	note_combat()  # P12: even an empty click means you're in a fight

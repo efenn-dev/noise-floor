@@ -262,7 +262,7 @@ func test_level_shots_report_flight_time_and_drop_and_stop_at_max_range() -> voi
 		await _stop()
 
 
-func test_unused_offline_projectile_path_when_link_is_active() -> void:
+func test_host_uses_one_flight_for_linked_shots() -> void:
 	_start("pistol")
 	var body := await _target("shambler", Vector3(0, 0, -6))
 	body._set_hitboxes(true)
@@ -271,10 +271,38 @@ func test_unused_offline_projectile_path_when_link_is_active() -> void:
 	var net := NetSession.start(tree.root)
 	net.role = "host"
 	var met := shooter.fire()
-	eq(met, body.brain.id, "host keeps the original shot action")
-	check(sim.flight.flying.is_empty(), "no second shot is simulated locally")
-	check(body.brain.hp < 1000.0, "existing damage path remains active")
+	eq(met, -1, "the host also waits for impact")
+	eq(sim.flight.flying.size(), 1, "one authoritative projectile")
+	near(body.brain.hp, 1000.0, "no immediate damage")
+	sim.step()
+	check(body.brain.hp < 1000.0, "host gun hits through the live bone test")
 	net.close()
+	await _stop()
+
+
+func test_bolt_pickup_tracks_the_link_and_stays_gone_after_collection() -> void:
+	_start("crossbow")
+	sim._drop_bolt_pickup(Vector3(1, 3, 1))
+	var key: String = sim.projectile_pickups.keys()[0]
+	var thrower := Thrower.new()
+	rig.add_child(thrower)
+	thrower.sim = sim
+	thrower._sync_pickups()
+	var body: StaticBody3D = thrower._pickups[key]
+	var floor_pos := Vector3(1, 0.18, 1)
+	sim.projectile_pickups[key] = floor_pos
+	sim.loot.containers[key].pos = floor_pos
+	thrower._sync_pickups()
+	eq(body.position, floor_pos, "the visible bolt and its hitbox follow the pickup")
+	sim.player_pos = floor_pos
+	sim.take_all(key)
+	thrower._sync_pickups()
+	check(body.is_queued_for_deletion(), "pickup cleared after collecting the bolt")
+	var children := thrower.get_child_count()
+	thrower._sync_pickups()
+	eq(thrower.get_child_count(), children, "no new body created for an empty pickup")
+	thrower.set_process(false)
+	thrower.set_physics_process(false)
 	await _stop()
 
 

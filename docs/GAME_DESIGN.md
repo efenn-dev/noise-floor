@@ -231,7 +231,8 @@ Each milestone is one cloud session or branch, sized to finish. Check the box wh
 ### Private milestones
 
 - [x] [Foundry Range and Ballistics I–II](FOUNDRY_ROADMAP.md) in the private solo build. Try the four firearms on animated targets, steel plates, a moving runner, cover and a breakable window. Awaiting player feedback.
-- [ ] First Light II and the co-op integration checks. Keep the offline flight test separate from networked damage until both players agree on one impact.
+- [x] First Light II, the workbench and host-resolved handheld flight in the private linked trial.
+- [ ] Two-PC feedback on shot timing, moving targets and workbench costs. Recheck both floors in the separate building pass.
 - [ ] Ballistics III and Reclamation. Tie impact sounds to horde movement and restored power to new routes.
 
 ## Open questions (decide when we get there)

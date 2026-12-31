@@ -6,7 +6,7 @@ The first playtest asks whether a miss makes sense. The next asks whether the pl
 
 ## Now playing | Foundry Range
 
-Launch **Play Shooting Range.cmd** from the private Noise Floor folder. The range has a separate profile. It never starts a campaign, writes a save slot or connects to a host. The same offline flight and cover rules are active in the private solo game. The regular family build stays separate.
+Use **Play Linked Range.cmd** for the latest weapons or **Play Shooting Range.cmd** for the earlier comparison. Each has its own profile. The range never starts a campaign, writes a save slot or connects to a host. Use **Play Linked Trial.cmd** to test the same flight and cover rules in a normal world. Both players need this same trial revision for co-op.
 
 | Control | Action |
 | --- | --- |
@@ -35,14 +35,21 @@ Targets stay up for repeated shots. The number beside each impact is the simulat
 | Ballistics I · private | One set of animated head, torso, arm and leg boxes. The nearest obstruction wins. The glass opening, posts and sill are tested separately. | Repeat the Brute, crawler, moving target, bone gap, thin cover and broken pane cases. Include angled shots, doors, car edges, fences and targets either side of 45 m. |
 | Ballistics II · private | All four handheld weapons fly. Pellets retain spread and distance falloff. Trigger noise is immediate. Damage, head feedback, limb effects and bolt recovery happen on contact. | Check impact cues at close range, drop at distance, moving targets, reload and weapon swaps. Compare frame time with a crowd before tuning. |
 | First Light II · private | [Shopfronts, gardens, seasonal trees, mill fittings and night lighting](FIRST_LIGHT_II.md) give each street its own silhouette. | Walk the same route in daylight and at night on both PCs. Check the low preset, aiming over cover, interaction prompts and unchanged walkable paths. |
-| Co-op C · private | The host handles the guest's panel actions and dismantling. Factory counts and fitted parts are shared. The original network shooting rules remain active. | Compare nail and machine counts, attachments and loose contents after taking the last item together, reloading and rejoining. Repeat on both PCs. |
-| Linked shots · proposed | Send the host a launch, with shooter and weapon recorded at trigger time. Resolve flight in one place. | Compare motion, cover, glass, damage, ammo, XP, sound and pickups after swaps, reloads and late joins. Every contact must happen once on each screen. |
+| Co-op C · private | The host handles the guest's panel actions and dismantling. Factory counts and fitted parts are shared. | Compare nail and machine counts, attachments and loose contents after taking the last item together, reloading and rejoining. Repeat on both PCs. |
+| Weapons and workbench · private | New finishes, a sling, fitted clothing and a bench with repair and crafting controls. | Inspect the sling, aim through the scope and test a repair from each side. Keep the original rifle and scope. Charge for the kit once. |
+| Linked shots · private | A guest sends one trigger pull. The host checks the held gun and runs every flight. Only the shooter receives hit confirmation and credit. | Test cover, glass, damage, ammo, XP and pickups after swaps, reloads and rejoining. Compare moving targets and perceived delay on two PCs. |
 | Ballistics III · proposed | Metal rings, timber splinters, concrete dust and glass shards. Add short-lived marks, visible embedded bolts, incoming sounds and directional reactions. A struck arm interrupts a grab, a hit knee sells the existing limp. | A quiet bolt into a shutter draws a group away from a friend. Verify distinct launch and impact sounds, wall damping, a cap on marks and the blood setting. |
 | Reclamation · proposed | Restore power block by block. Light the diner, open a freight lane with the foundry crane, then run the line quietly or defend the humming substation. | The new route survives saving, loading and joining. The crew can solve the noise problem with belts, mufflers or a diversion. |
 
 ### Beyond Main Street
 
-Two follow-ups are in progress in separate checkouts. For ramps and upper floors, check a shot past a landing, an intact slab, a bolt recovered upstairs and two stacked turret cells. For the new models, sling and workbench, check aiming, repair costs, reload poses and agreement between visible limbs and hitboxes. Recheck guest permissions, recipe costs and the E prompt whenever either pass touches shared controls.
+Ramps, upper floors and sloped belts have a separate integration rehearsal. Verify shots both ways through an opening and against a slab. Recover a bolt upstairs. Stock two turrets at the same position on different levels and dismantle only the upper one. Recheck guest permissions, recipe costs and the E prompt after the floor and machine revisions are pinned.
+
+### Linked playtest
+
+1. Start the same build on two PCs. Host a fresh world and join it. At a workbench, have the guest craft a repair kit with three scrap metal and six nails. Repair a damaged scoped rifle. Check the sight, magazine, condition and material counts.
+2. Have the guest shoot a pane once. Both players should see it break. Check the sill separately. Swap who fires, then shoot at a runner behind cover. Listen for a single trigger sound and check which player gets the hit cue.
+3. Try the crossbow at 25 m. Switch weapons before the bolt arrives. If the bolt survives a wall strike, collect it and have the other player try too. Compare the counts, reload the host save and reconnect. Old impacts should stay silent.
 
 - **Town centre.** A barricaded shop has goods behind its counter, a noisy street entrance and a longer route through a back alley or roof. A repaired neon sign becomes a night landmark.
 - **Industrial district.** Follow the freight siding to a trapped load. Salvage a spare part, power the crane and choose when its warning bell sounds. A maintenance tunnel provides a second route.
@@ -54,6 +61,6 @@ Two follow-ups are in progress in separate checkouts. For ramps and upper floors
 
 The flight model uses a 20 Hz clock and a swept segment per tick. The shot stores its firing slot, direction, gun data and damage. The world supplies the closest solid contact and tests fitted bone boxes only near that segment, even when their physics areas are asleep. Bolts keep the original speed of 55 game metres per second. The initial tuning uses 220 for pistol, 280 for pellets and 450 for rifle with gravity of 9.8. The 35 m pellet limit and 150 m bullet limit still apply.
 
-The model starts at the camera and tests the full first segment. It has no penetration, ricochets, wind, zeroing, muzzle offset or rewind. World props use their existing collision geometry except for the new pane and frame checks. Targets use their current pose at each tick. Projectile events are transient. Turret rules, melee forgiveness, throwables, saves and the co-op protocol stay as they were. The host and guest both retain the existing network shot rules during this trial.
+The model starts at the camera and tests the full first segment. It has no penetration, ricochets, wind, zeroing, muzzle offset or rewind. World props use their existing collision geometry except for the pane and frame checks. Targets use their current host pose at each tick. The guest predicts the trigger, recoil and magazine. Reliable updates carry numbered impacts and moving bolt positions. In-flight rounds and the impact history are transient. A save preserves the results of a hit. Turrets, melee and thrown items retain their own rules.
 
 Keep the family channel at its approved build until the isolated changes have been played and the combined branch passes. A successful automated run alone cannot decide how the timing feels.

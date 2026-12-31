@@ -134,7 +134,8 @@ func _floor(sim: SimWorld, r: int) -> bool:
 
 ## A separate aisle each round, with room to stand in front of either panel.
 func _equipment(r: int) -> Dictionary:
-	return {"nail_turret": Vector2i(3 + r * 2, 5), "smelter": Vector2i(3 + r * 2, 7)}
+	return {"nail_turret": Vector2i(3 + r * 2, 5), "smelter": Vector2i(3 + r * 2, 7),
+			"workbench": Vector2i(3 + r * 2, 9), "window": Vector2i(3 + r * 2, 11)}
 
 
 func _install(sim: SimWorld, r: int) -> bool:
@@ -190,6 +191,78 @@ func _use_panels(g: GuestWorld, r: int) -> bool:
 	return _worked(g, r) and g.inventory.count("nails") == 3 * (r + 1)
 
 
+func _pane(sim: SimWorld, r: int) -> String:
+	return sim.build.key_for("window", _equipment(r)["window"])
+
+
+## Wait until the end of the original inventory checks before supplying a damaged rifle.
+func _supply_rifle(kid: PlayerSlot) -> Dictionary:
+	var rifle: Dictionary = kid.gear.equipped.get("primary", {})
+	if rifle.is_empty():
+		rifle = kid.gear.make("hunting_rifle", "civilian", "white")
+		rifle.parts.sight = kid.gear.make("scope", "civilian", "white")
+		kid.gear.pieces.append(rifle)
+		kid.gear.equip(rifle.uid)
+	rifle.condition = 0.35
+	rifle.loaded = 1
+	kid.inventory.give_all({"scrap_metal": 3, "nails": 6})
+	return rifle.duplicate(true)
+
+
+func _serviced(sim: SimWorld, r: int, original: Dictionary) -> bool:
+	var kid: PlayerSlot = sim.players[1]
+	var gun: Dictionary = kid.gear.equipped.get("primary", {})
+	return sim.build.is_broken(_pane(sim, r)) and gun.get("uid") == original.uid and gun.loaded == 0 \
+			and gun.parts.sight.uid == original.parts.sight.uid and gun.condition > 0.9 \
+			and kid.inventory.count("nails") == 3 * (r + 1) and kid.inventory.count("repair_kit") == 0 \
+			and kid.inventory.count("scrap_metal") == 0
+
+
+func _bench_and_fire(g: GuestWorld, r: int) -> bool:
+	var main := current_scene
+	if not await _until(func() -> bool: return g.inventory.count("scrap_metal") >= 3 and g.gear.equipped.get("primary") is Dictionary, 10.0):
+		print("PAIR guest: missing bench supplies")
+		return false
+	var gun: Dictionary = g.gear.equipped.primary.duplicate(true)
+	var bench: WorkbenchScreen = main.workbench_screen
+	var key := g.build.key_for("workbench", _equipment(r)["workbench"])
+	var center := g.build.piece_center(key)
+	main.player.global_position = Vector3(center.x, 0.3, center.z + 1.8)
+	await _wait(0.3)
+	main.player.camera.look_at(center)
+	main.interactor.interact()
+	if not bench.is_open() or bench.bench_key != key:
+		print("PAIR guest: missed workbench, looking at ", main.interactor.target_key)
+		return false
+	for control: String in ["Make_bench_repair_kit", "Repair_%d" % gun.uid]:
+		bench.refresh()
+		var button := bench.button(control)
+		if button == null or button.disabled:
+			print("PAIR guest: disabled ", control)
+			bench.close()
+			return false
+		var issued := g.seq
+		button.pressed.emit()
+		if g.seq != issued + 1 or not await _until(func() -> bool: return g.acked >= g.seq, 5.0):
+			bench.close()
+			return false
+	bench.close()
+	g.draw_weapon("primary")
+	center = g.build.piece_center(_pane(g, r))
+	main.player.global_position = Vector3(center.x, 0.3, center.z + 3.5)
+	await _wait(1.0)
+	main.player.camera.look_at(center + Vector3.UP * 0.1)
+	var before := g.seq
+	var last := g.last_impact
+	var fired: int = main.shooter.fire()
+	var ok := fired == -1 and g.seq == before + 1 and g.flight.flying.is_empty()
+	ok = await _until(func() -> bool: return g.last_impact == last + 1 and _serviced(g, r, gun), 6.0) and ok
+	print("PAIR joiner: repaired rifle and one confirmed glass impact: %s, actions %d, impacts %d" % [ok, g.seq - before, g.last_impact - last])
+	g.draw_weapon("weapon")
+	await _until(func() -> bool: return g.acked >= g.seq, 5.0)
+	return ok
+
+
 ## The joiner plays: through the same SimWorld methods the keys call.
 func _do_things(r: int) -> bool:
 	var main := current_scene
@@ -217,6 +290,7 @@ func _do_things(r: int) -> bool:
 		await _wait(0.4)
 	g.drop_items("plank", 1)
 	ok = await _until(func() -> bool: return g.acked >= g.seq and g.held.is_empty(), 5.0) and ok
+	ok = await _bench_and_fire(g, r) and ok
 	await _wait(1.0)
 	print("PAIR joiner: %d actions done, %d planks and %d nails left, %d bags about, the floor stands: %s" % [g.acked,
 			g.inventory.count("plank"), g.inventory.count("nails"), g.bags.size(), _floor(g, r)])
@@ -248,6 +322,10 @@ func _see_things_done(r: int) -> bool:
 	ok = await _until(func() -> bool: return kid.acts >= before + 3 and not sim.bags.is_empty(), 10.0) and ok
 	print("PAIR host: saw %d swings, %d bag(s) dropped; actions got %d" % [kid.acts - before, sim.bags.size(),
 			NetSession.current.counts["actions_got"]])
+	var original := _supply_rifle(kid)
+	var fired := await _until(func() -> bool: return _serviced(sim, r, original), 18.0)
+	print("PAIR host: same rifle, scope, one spent round and broken pane: ", fired)
+	ok = ok and fired
 	return ok
 
 
@@ -280,7 +358,8 @@ func _follow_the_load(r: int) -> bool:
 	await _until(func() -> bool: return g.acked >= g.seq, 15.0)
 	print("PAIR joiner: in the loaded world, floor there: %s, swung %s, %d of %d actions done after %d ms" % [ok, swung, g.acked, g.seq,
 			Time.get_ticks_msec() - t0])
-	return ok and g.acked == g.seq and _worked(g, r) and g.inventory.count("nails") == 3 * (r + 1)
+	return ok and g.acked == g.seq and _worked(g, r) and g.inventory.count("nails") == 3 * (r + 1) \
+			and g.build.is_broken(_pane(g, r)) and g.gear.equipped.primary.loaded == 0
 
 
 ## What a refresh costs the host with everything in it: a new NetSync's first (everything) and the ones after.
