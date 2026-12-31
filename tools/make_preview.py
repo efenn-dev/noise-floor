@@ -13,7 +13,10 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 GODOT = "Godot_v4.7-stable_win64.exe"
-CONTENT = ["project.godot", "LICENSE", "assets", "data", "scenes", "src"]
+# The GLB import settings for weapons and zombies invoke this paint hook.
+# Keep it available on clean installs as well as for the initial import.
+CONTENT = ["project.godot", "LICENSE", "assets", "data", "scenes", "src",
+           "tools/art/import_wear.gd", "tools/art/import_wear.gd.uid"]
 ENTRIES = {
     "Play Noise Floor": "",
     "Try the Railway": "-- --demo-rails --time=12 --zombies=0 --no-hints",
