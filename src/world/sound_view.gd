@@ -16,6 +16,7 @@ const LOOPS := {"smelter": "hum_smelter", "press": "hum_press", "purifier": "hum
 		# M17a: work on the water tower (hammering borrows the press, the pump the generator's engine)
 		"tower_hammer": "hum_press", "tower_pump": "engine_generator",
 		"cart": "engine_car",  # F5: a supply cart on the road
+		"rail_cart": "rail_roll",
 		"horn_truck": "horn"}  # R1b: a crashed truck's stuck horn (the one-off, looped: _looped)
 const STEPS := ["step_1", "step_2", "step_3", "step_4"]
 const EVENTS := {"footstep_walk": STEPS, "footstep_sprint": STEPS, "melee_hit": ["hit_body"],
@@ -287,6 +288,9 @@ func _update_hums(recount: bool = true) -> void:
 		if s["kind"] == "car":  # the engine revs with speed
 			var car: Dictionary = sim.vehicles.cars.get(key.trim_prefix("car:"), {})
 			p.pitch_scale = 0.8 + minf(float(car.get("speed", 0.0)) / 20.0, 1.1)
+			p.position = s["pos"]
+		elif s["kind"] == "rail_cart":  # it clicks over the joints as fast as it goes
+			p.pitch_scale = clampf(absf(float(sim.rails.carts.get(key, {}).get("v", 0.0))) / 6.0, 0.35, 1.0)
 			p.position = s["pos"]
 	for key: String in _hums.keys():
 		if not live.has(key):

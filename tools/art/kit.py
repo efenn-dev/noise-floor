@@ -41,7 +41,8 @@ logging.basicConfig(level=logging.INFO, format="%(message)s")
 ROOT = Path(__file__).resolve().parents[2]
 MODEL_DIR = ROOT / "assets" / "models"
 LAMP_ALLOWANCE = 0.2  # metres a separate part (lamp, turret head) may rise above the collision box
-SEPARATE = ("Lamp", "Head")  # objects exported as their own nodes; the game moves or recolours them
+# objects exported as their own nodes; the game moves, hides or recolours them
+SEPARATE = ("Lamp", "Head", "Load", "Sign_Load", "Sign_Unload")
 WHEEL_PREFIX = "Wheel_"  # vehicle wheels (Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR) are separate too
 EPS = 1.0e-4
 

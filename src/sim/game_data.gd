@@ -16,7 +16,9 @@ const KINDS := ["foundation", "wall", "door", "barricade", "window", "belt", "ma
 		# F5: supply carts
 		"cart_stop",
 		# Upper floors
-		"ramp"]
+		"ramp",
+		# The railway
+		"rail", "rail_station"]
 
 var items: Dictionary = {}       # id -> {name}
 var buildables: Dictionary = {}  # id -> {name, kind, size: Vector3, cost: {item: int}}

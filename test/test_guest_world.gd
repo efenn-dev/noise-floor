@@ -526,6 +526,59 @@ func test_a_pipe_bomb_hurts_its_thrower_only() -> void:
 	check(guest.projectile_events.any(func(e: Dictionary) -> bool: return e["type"] == "explosion"), "the joiner sees it go off")
 
 
+func test_the_railway() -> void:
+	_start()
+	var E := BuildGrid.Side.EAST
+	var stock := Inventory.new()
+	stock.give_all({"plank": 200, "scrap_metal": 200, "nails": 200, "metal_plate": 200})
+	host.build.place("rail_station", Vector2i(10, 10), E, stock)
+	for x in range(11, 15):
+		host.build.place("rail", Vector2i(x, 10), E, stock)
+	for c: Vector2i in [Vector2i(10, 11), Vector2i(17, 10)]:
+		host.build.place("foundation", c, 0, stock)
+		host.build.place("storage", c, 0, stock)
+	host.storages["o:10:11"].add("scrap_metal", 40)
+	_give({"plank": 40, "scrap_metal": 40, "nails": 40, "metal_plate": 40})
+	_pass(12)
+	eq(guest.place_piece("rail", Vector2i(15, 10), E, Vector3(28, 0, 21)), "", "the joiner lays the last of the track")
+	eq(guest.place_piece("rail_station", Vector2i(16, 10), E, Vector3(28, 0, 21)), "", "and the second station")
+	_pass(4)
+	eq(host.rails.carts.keys(), ["o:10:10"], "the host's world pairs them")
+	for i in 8:
+		_pass(4)
+	eq(guest.rails.carts.keys(), ["o:10:10"], "and the joiner's copy has the cart too")
+	eq(guest.rails.stations, host.rails.stations, "and which one loads")
+	eq(guest.rails.carts["o:10:10"]["cells"], host.rails.carts["o:10:10"]["cells"], "on the same track")
+	var ran := false
+	for i in 30:
+		_pass(4)
+		var there: Dictionary = host.rails.cart_at("o:10:10")
+		var here: Dictionary = guest.rails.cart_at("o:10:10")
+		near(here["pos"].distance_to(there["pos"]), 0.0, "the cart is in the same place", 0.01)
+		ran = ran or (there["moving"] and here["moving"] and guest.rails.noise_sources().size() == 1)
+	check(ran, "it ran, and the joiner hears it")
+	var line: Dictionary = host.rails.carts["o:10:10"]
+	while line["cargo"].is_empty() or line["d"] < 3.0:
+		host.rails.tick(SimWorld.TICK)
+		if host.storages["o:10:11"].count("scrap_metal") == 0 and line["cargo"].is_empty():
+			host.storages["o:10:11"].add("scrap_metal", 40)
+	_refresh()
+	check(guest.rails.status("o:16:10").contains("on its way with 40 items"), "it reads the same: " + guest.rails.status("o:16:10"))
+	eq(guest.swap_rail("o:16:10"), "This station now LOADS the cart", "the joiner turns the line round")
+	eq(guest.rails.stations["o:10:10"]["load"], false, "at once in its own copy")
+	_pass()
+	eq(host.rails.stations["o:16:10"]["load"], true, "and in the host's")
+	eq(guest.rails.stations, host.rails.stations, "they agree")
+	var had: int = host.players[kid].inventory.count("scrap_metal")
+	eq(guest.take_down("o:16:10")["why"], "", "the joiner takes a station down")
+	_pass(4)
+	_pass(4)
+	eq(host.rails.carts.size(), 0, "the cart goes with it")
+	eq(host.players[kid].inventory.count("scrap_metal") - had, 40, "and its load is in the joiner's pockets")
+	eq(guest.inventory.count("scrap_metal"), host.players[kid].inventory.count("scrap_metal"), "both say so")
+	eq(guest.rails.carts.size(), 0, "no cart in the copy either")
+
+
 func test_a_bad_word_from_the_wire_does_nothing() -> void:
 	_start()
 	var before := NetSync.snapshot(host)

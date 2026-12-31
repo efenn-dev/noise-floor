@@ -34,9 +34,13 @@ const PIECES := ["foundation", "wall", "ramp", "door", "barricade", "belt", "sme
 		# F3: belt routing
 		"splitter", "merger", "belt_slope", "belt_lift",
 		# F5: quieting a base
-		"soundproof_wall", "dusk_timer", "cart_stop"]
+		"soundproof_wall", "dusk_timer", "cart_stop",
+		# The railway
+		"rail", "rail_station"]
 ## Shrink the "is anything in the way" box so touching neighbours and the ground don't count.
 const CLEARANCE := Vector3(0.1, 0.06, 0.1)
+var _rail_asked: Array = []  # what rail_text last worked out, and for which spot
+var _rail_joins := 0
 const HOLD_TO_REMOVE := 0.6  # P12: seconds right-click is held on a piece before it comes down
 
 var sim: SimWorld
@@ -432,7 +436,7 @@ static func run_cells(edge: bool, from: Vector2i, to: Vector2i, side: int) -> Ar
 ## F3: the side a run's pieces face: belts, splitters and mergers face the way you dragged; anything else
 ## keeps the side it had where the run began.
 static func run_side(id: String, from: Vector2i, to: Vector2i, side: int) -> int:
-	if not id in ["belt", "splitter", "merger"] or from == to:
+	if not id in ["belt", "splitter", "merger", "rail", "rail_station"] or from == to:
 		return side
 	var d := to - from
 	if absi(d.x) >= absi(d.y):
@@ -716,9 +720,9 @@ func _show_ghost(id: String) -> void:
 ## (Factory.snap_belt_facing) and sets `snapped`; anything else keeps `side`.
 func snap_side(id: String, cell: Vector2i, side: int) -> int:
 	snapped = false
-	if not id in ["belt", "belt_lift", "belt_slope"] or _manual_turn:
+	if not id in ["belt", "belt_lift", "belt_slope", "rail", "rail_station"] or _manual_turn:
 		return side
-	var snap := sim.factory.snap_belt_facing(cell, id)
+	var snap := sim.rails.snap_facing(cell) if id in Railway.TRACK else sim.factory.snap_belt_facing(cell, id)
 	if snap < 0:
 		return side
 	snapped = true
@@ -745,6 +749,8 @@ func port_text() -> String:
 		var link := sim.belt_target(aim_cell, aim_side)
 		var mark := "✓ " if link["ok"] else ("X " if link["bad"] else "")
 		return "This belt %s%s%s" % [mark, sim.belt_link_words(link), "  (snapped; R turns it yourself)" if snapped else ""]
+	if id in Railway.TRACK and aim_valid:
+		return rail_text(id)
 	if id == "foundation":
 		return "R: size (%d m)  ·  look up at a wall's top: ceiling" % (slab * 2)
 	if id == "ramp":
@@ -756,6 +762,18 @@ func port_text() -> String:
 	if sim.build.kind_of(id) == "machine":
 		return "Takes items IN at the back (blue arrow), puts them OUT at the front (orange arrow). R turns it."
 	return ""
+
+
+## The build line for track and stations: does it join the line? (Worked out once for each square and way round.)
+func rail_text(id: String) -> String:
+	var at := [id, aim_cell, aim_side, sim.build.changes]
+	if at != _rail_asked:
+		_rail_asked = at
+		_rail_joins = sim.rails.would_join(id, aim_cell, aim_side)
+	var turn := "  (snapped; R turns it yourself)" if snapped else "  ·  R turns it"
+	if id == "rail":
+		return ["Drag to lay a row; corners bend by themselves", "✓ Joins the track", "✓ Joins the track at both ends"][_rail_joins] + turn
+	return ("✓ On the track" if _rail_joins > 0 else "Join it to another station with track") + "  ·  put a storage crate beside it" + turn
 
 
 ## F5: works out how far zombies would hear piece `id` where the ghost stands and draws the rings: one line round

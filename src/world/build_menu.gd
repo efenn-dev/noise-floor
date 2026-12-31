@@ -23,12 +23,13 @@ const TILE := Vector2(126, 156)
 const PIC := 88
 ## P10: each group's picture in the sidebar (one of its pieces, as the hotbar draws it).
 const GROUP_PICS := {"Base": "wall", "Hub": "hub", "Factory": "smelter", "Extractors": "salvager", "Power": "generator",
-		"Defense": "nail_turret"}
+		"Defense": "nail_turret", "Railway": "rail_station"}
 static var _small: Dictionary = {}  # F5: small_icon's cache
 const GROUPS := [
 	["Base", ["foundation", "wall", "ramp", "soundproof_wall", "door", "barricade", "bed", "storage", "workbench", "stove", "electric_heater"]],
 	["Hub", ["hub", "radio_mast"]],
 	["Factory", ["belt", "belt_slope", "belt_lift", "splitter", "merger", "smelter", "press", "rain_collector", "purifier", "planter", "canner", "water_tap"]],
+	["Railway", ["rail", "rail_station"]],
 	["Extractors", ["salvager", "water_pump", "fuel_pump", "sawmill", "cart_stop"]],
 	["Power", ["generator", "solar_panel", "power_pole", "dusk_timer"]],
 	["Defense", ["spikes", "nail_turret", "crossbow_turret", "rifle_turret", "hopper", "motion_sensor", "noise_sensor",
@@ -38,6 +39,7 @@ const GROUPS := [
 const GROUP_NOTES := {
 	"Base": "Lay foundations first (key 1): walls, doors and machines stand on them. On top of walls they're the ceiling and the next floor.",
 	"Factory": "Machines stand on a foundation and most need power. They take items IN at the back (blue arrow) and put them OUT at the front (orange). Belts snap to them.",
+	"Railway": "Two stations joined by track get a cart that runs by itself: it loads from the crates by one and unloads into the crates by the other.",
 	"Hub": "F2: build a Hub at your base and press E on it: milestones unlock the advanced machines. Locked pieces say which milestone opens them.",
 	"Extractors": "Built on a resource node's yellow spot (no foundation): scrap heaps, farm wells, fuel tankers, timber stands. Before you have one, E on the node gathers by hand. Loud: an outpost draws zombies.",
 	"Power": "A generator (E loads gas cans) or a solar panel, plus a power pole within reach of what it feeds.",
@@ -53,6 +55,8 @@ const BLURBS := {
 	"soundproof_wall": "A double wall lined with metal plates: stops twice the sound of a plain wall. Box a generator in with them.",
 	"dusk_timer": "Switches off the machines on its power line from dusk to dawn, when zombies hear furthest. Stand it by a pole.",
 	"cart_stop": "Build one at home (the first is the home stop) and one by each outpost's crate: a cart drives what's in the outpost's crates home along the roads.",
+	"rail": "Drag to lay a row, on the ground or a floor. Corners bend by themselves. The cart needs unbroken track from one station to the other: leave a gap or a door where it meets a wall.",
+	"rail_station": "Build two, a storage crate beside each, and join them with track. The first LOADS the cart (blue), the second UNLOADS it (orange); E swaps them. The lamp is green when the line works.",
 	"door": "A wall you can open. E opens and closes it; it swings away from you.",
 	"barricade": "Low boards: blocks sound and zombies, turrets shoot over it. Boards up a broken window.",
 	"bed": "Sleep here (E). Heals you fast and becomes where you respawn.",

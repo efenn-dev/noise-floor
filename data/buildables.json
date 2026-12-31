@@ -271,6 +271,25 @@
 		"size": [0.4, 2.0, 0.4],
 		"cost": { "plank": 4, "nails": 6, "scrap_metal": 4 }
 	},
+	"rail": {
+		"name": "Track",
+		"kind": "rail",
+		"hp": 120,
+		"size": [1.4, 0.2, 2.0],
+		"cost": { "plank": 1, "scrap_metal": 1 }
+	},
+	"rail_station": {
+		"name": "Rail station",
+		"kind": "rail_station",
+		"hp": 200,
+		"range": 4,
+		"loudness": 42,
+		"interval": 5,
+		"cap": 100,
+		"speed": 6,
+		"size": [2.0, 2.4, 2.0],
+		"cost": { "metal_plate": 6, "plank": 6, "nails": 8 }
+	},
 	"belt_slope": {
 		"name": "Sloped belt",
 		"kind": "belt",
