@@ -16,6 +16,13 @@ Add an entry after playing at least 30 minutes on `main` via `play.bat`. Short a
 - Session log: paste user://sessions/<date>.txt here if the game wrote one.
 ```
 
+## 2026-12-31 — Emmitt watching the kid play (day 4 of the kid's own game), build c8fe3dc
+- Broken: "Some of the trees he chopped down came back floating several feet above the ground." Street saplings were shrunk about their middle. Fixed 2026-12-31.
+- Confusing: "he is going to run out of materials before he builds his factory. There isn't a great way to keep feeding the factory raw materials. We might need to do a rust system where there are nodes to mine or Satisfactory style of finding deposits to setup an autominer."
+- From the kid's save: the deposits and auto-miners are already in the game, and both miners were unlocked, but none was built. The Hub was gone (not logged as destroyed, so probably taken down), and the goal asked for another one instead of the Salvager. A heap sat about 20 m from the base. A Salvager cost 12 plates and 10 nails, which take a smelter and a press; in stock were 26 scrap, 8 planks, 5 plates and no nails. No forage pile had been touched and no wreck stripped.
+- And too slow: the town heap gave a Salvager 3.8 scrap a minute, half of what E gives by hand, against the 30 a minute a Smelter eats.
+- First step 2026-12-31: miners cost planks and scrap only, and dig faster. Still open: a player who can't read has nothing to tell them what a deposit is, and only two poor ones are near the start.
+
 ## 2026-10-18 — log review: Emmitt's 14 session logs (10-13 to 10-16) and the kid's 10-15 log
 - The kid's newer logs never reached the family drive: his PC never finished the update that installs the log-sending launcher. They're still on his PC (`%APPDATA%/Godot/app_userdata/Noise Floor/sessions`).
 - Emmitt's 60-minute sitting on 43be875: 0 deaths, 64 kills, heat at its cap by day 3, 11 waves. Built 50 pieces but 1 belt; turrets fired 74 times, loaded by hand only. The Hub was built 4 times (so it came down 3 times). 4 doors destroyed while away, the first 5 real minutes in. 10 perk points earned, 0 spent; mufflers 0.

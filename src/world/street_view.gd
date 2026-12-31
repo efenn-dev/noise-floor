@@ -113,6 +113,7 @@ func _add_item(item: Dictionary) -> StaticBody3D:
 			var id := Salvage.tree_id(item["pos"])
 			body.set_meta("tree", [id, "tree", item["pos"]])
 			model.set_meta("stood_scale", model.scale)
+			model.set_meta("stood_y", model.position.y)
 			if not sim.salvage.felled.has(id):
 				_trees[id] = body
 			else:
@@ -138,7 +139,9 @@ func _set_stage(body: StaticBody3D, stage: String) -> void:
 			(child as CollisionShape3D).set_deferred("disabled", stage != "")
 		elif child is Node3D and child.has_meta("stood_scale"):
 			var stood: Vector3 = child.get_meta("stood_scale")
-			(child as Node3D).scale = stood * (CountryView.SAPLING_SCALE if stage == "sapling" else 1.0)
+			var part := CountryView.SAPLING_SCALE if stage == "sapling" else 1.0
+			(child as Node3D).scale = stood * part
+			(child as Node3D).position.y = float(child.get_meta("stood_y")) * part  # its centre comes down with it: the foot stays put
 
 
 func _add_lamp(body: StaticBody3D, model: Node3D) -> void:

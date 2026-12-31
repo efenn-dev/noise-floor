@@ -65,7 +65,7 @@ func test_extractors_make_their_resource_at_the_nodes_purity() -> void:
 			["fuel_tank", "fuel_pump", "gas_can"], ["timber", "sawmill", "plank"]]:
 		var n := _node(sim, pair[0])
 		var inv := Inventory.new()
-		inv.give_all({"metal_plate": 100, "nails": 100, "scrap_metal": 100})
+		inv.give_all({"metal_plate": 100, "nails": 100, "scrap_metal": 100, "plank": 100})
 		eq(sim.build.place(pair[1], n["cell"], BuildGrid.Side.NORTH, inv), "", "a %s on a %s" % [pair[1], pair[0]])
 		var m: Factory.Machine = sim.factory.machines.get(n["cell"])
 		check(m != null, "%s runs as a machine" % pair[1])
