@@ -204,6 +204,42 @@ func test_held_and_ground_weapons() -> void:
 		held.free()
 
 
+func test_single_guards_and_visible_triggers() -> void:
+	# Probe the bare props, before adding hands or folding the dropped sling.
+	# The old paired rails left the entire middle of each guard open.
+	for id: String in ["pistol", "hunting_rifle"]:
+		var model := (load(Shooter.MODELS[id]) as PackedScene).instantiate() as Node3D
+		var body := model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		var mesh := TriangleMesh.new()
+		# Use millimetres so tiny bevels stay above the triangle intersection tolerance.
+		var faces := body.mesh.get_faces()
+		for i in faces.size():
+			faces[i] *= 1000.0
+		mesh.create_from_faces(faces)
+		var rifle := id == "hunting_rifle"
+		var centre := Vector3(-18.1, -67.0, 124.0) if rifle else Vector3(0, -16.0, 18.0)
+		for x: float in [-4.0, 0.0, 4.0]:
+			for z: float in [-11.0, 0.0, 11.0]:
+				var p := centre + Vector3(x, 0.0, z)
+				check(not mesh.intersect_segment(p + Vector3.DOWN * 6.0, p + Vector3.UP * 6.0).is_empty(),
+						id + " has a single solid guard across the centre")
+		# Check the curved blade reaches well below the frame, leaving a clear
+		# space between its tip and the guard.
+		var blade := centre + Vector3.UP * (15.0 if rifle else 14.0)
+		check(not mesh.intersect_segment(blade + Vector3.FORWARD * 10.0,
+				blade + Vector3.BACK * 10.0).is_empty(), id + " has a visible trigger")
+		var gap := centre + Vector3.UP * 5.0
+		check(mesh.intersect_segment(gap + Vector3.FORWARD * 10.0,
+				gap + Vector3.BACK * 10.0).is_empty(), id + " trigger clears the guard")
+		if not rifle:
+			# Both ends and the trigger used to stop short of the frame.
+			for z: float in [-11.0, 17.0, 50.0]:
+				var joint := Vector3(0, 10.0, z)
+				check(not mesh.intersect_segment(joint + Vector3.FORWARD * 5.0,
+						joint + Vector3.BACK * 5.0).is_empty(), "pistol joint at %s" % z)
+		model.free()
+
+
 func _check_classic_pistol(model: Node3D) -> void:
 	check(model.find_child("Fittings", true, false) == null, "no workshop trim on pistol")
 	var found := {}
@@ -258,6 +294,11 @@ func _check_rifle_finish(held: Node3D, model: Node3D) -> void:
 			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 			eq(uv.size(), points.size(), "each point has grain coordinates")
+			var crown := -INF
+			for v: Vector3 in points:
+				if v.z < -0.1:
+					crown = maxf(crown, v.y)
+			check(crown > 0.030 and crown < 0.040, "upper wood leaves the barrel visible")
 			_check_rifle_geometry(arrays)
 			_check_stock_fade(arrays)
 			return

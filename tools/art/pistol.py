@@ -7,41 +7,15 @@ the front (-Y in Blender, -Z in Godot). Keep the grip and muzzle anchors stable:
 the exported model directly under the camera.
 """
 
+import math
 import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from guard_art import band  # noqa: E402
 from kit import box, cylinder, deg, finish, material, reset  # noqa: E402
-
-
-def bevel(obj, width: float, segments: int = 2):
-    """Apply a soft bevel now, so the exported GLB does not depend on Blender modifiers."""
-    mod = obj.modifiers.new("Soft edge bevel", "BEVEL")
-    mod.width = width
-    mod.segments = segments
-    mod.affect = "EDGES"
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.modifier_apply(modifier=mod.name)
-    return obj
-
-
-def rod(name: str, start, end, radius: float, mat, vertices: int = 10):
-    """A cylinder between two points, useful for the curved-looking trigger guard."""
-    a, b = Vector(start), Vector(end)
-    delta = b - a
-    bpy.ops.mesh.primitive_cylinder_add(vertices=vertices, radius=radius, depth=delta.length,
-                                        location=(a + b) / 2)
-    obj = bpy.context.object
-    obj.name = name
-    obj.data.materials.append(mat)
-    obj.rotation_mode = "QUATERNION"
-    obj.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(delta.normalized())
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    bevel(obj, min(radius * 0.35, 0.0008), 2)
-    return obj
 
 
 reset()
@@ -70,7 +44,7 @@ box("Barrel_Hood", (0.010, 0.031, 0.009), (-0.0118, -0.016, 0.116), gun_metal, 0
 # Six separate rear serrations per side catch highlights at first-person distance.
 for side in (-1, 1):
     for i in range(6):
-        y = 0.052 + i * 0.006
+        y = 0.044 + i * 0.006
         box("Slide_Serrations" if side == -1 and i == 0 else f"Slide_Serration_{side}_{i}",
             (0.0011, 0.0030, 0.025), (side * 0.0160, y, 0.111), gun_metal, 0.00035,
             rotation=(deg(-8), 0.0, 0.0))
@@ -88,6 +62,9 @@ cylinder("Bore", 0.0042, 0.0010, (0.0, -0.1180, 0.112), gun_rubber, vertices=20,
 
 # Polymer lower frame, dust cover and small steel controls.
 box("Frame", (0.0275, 0.142, 0.025), (0.0, 0.002, 0.083), gun_polymer, 0.003)
+# Round the back of the frame into the grip. Preserve the original overall length
+# used by finish() to centre the slide in the camera rig.
+box("Frame_Tail", (0.0268, 0.032088, 0.026), (0.0, 0.078, 0.083), gun_polymer, 0.004)
 box("Dust_Cover", (0.0270, 0.052, 0.018), (0.0, -0.054, 0.073), gun_polymer, 0.0025)
 box("Slide_Stop", (0.0014, 0.024, 0.006), (-0.0144, 0.029, 0.093), gun_metal, 0.0006)
 cylinder("Takedown_Pin", 0.0032, 0.0015, (-0.0143, -0.011, 0.084), gun_metal,
@@ -98,25 +75,25 @@ box("Grip", (0.0290, 0.045, 0.105), (0.0, 0.058, 0.035), gun_polymer, 0.004,
     rotation=(deg(-14), 0.0, 0.0))
 box("Grip_Backstrap", (0.026, 0.009, 0.078), (0.0, 0.078, 0.035), gun_rubber, 0.0025,
     rotation=(deg(-14), 0.0, 0.0))
-box("Magazine_Base_Plate", (0.031, 0.047, 0.007), (0.0, 0.0710, -0.0130), gun_rubber, 0.0025,
+box("Magazine_Base_Plate", (0.031, 0.047, 0.007), (0.0, 0.0460, -0.0130), gun_rubber, 0.0025,
     rotation=(deg(-14), 0.0, 0.0))
 
 # Fine stipple pads on both sides: shallow enough not to alter the old width, large enough to read.
 for side in (-1, 1):
     for row in range(7):
         for col in range(3):
-            y = 0.047 + col * 0.010 + (row % 2) * 0.0015
             z = 0.002 + row * 0.0105
+            y = 0.047 + col * 0.010 + (row % 2) * 0.0015 + (z - 0.035) * math.tan(deg(14))
             box(f"Grip_Stipple_{side}_{row}_{col}", (0.00065, 0.0050, 0.0040),
-                (side * 0.0147, y, z), gun_rubber, 0.0005)
+                (side * 0.01455, y, z), gun_rubber, 0.00020)
 
-# Rounded trapezoid-like guard and a slim, rearward-curving trigger.
-rod("Trigger_Guard", (-0.0115, -0.022, 0.066), (-0.0115, -0.011, 0.045), 0.0025, gun_polymer)
-rod("Trigger_Guard_Front", (-0.0115, -0.011, 0.045), (-0.0115, 0.023, 0.043), 0.0025, gun_polymer)
-rod("Trigger_Guard_Rear", (-0.0115, 0.023, 0.043), (-0.0115, 0.031, 0.065), 0.0025, gun_polymer)
-rod("Trigger_Guard_Right", (0.0115, -0.022, 0.066), (0.0115, -0.011, 0.045), 0.0025, gun_polymer)
-rod("Trigger_Guard_Right_Bottom", (0.0115, -0.011, 0.045), (0.0115, 0.023, 0.043), 0.0025, gun_polymer)
-rod("Trigger_Guard_Right_Rear", (0.0115, 0.023, 0.043), (0.0115, 0.031, 0.065), 0.0025, gun_polymer)
-rod("Trigger", (0.0, -0.001, 0.067), (0.0, 0.010, 0.052), 0.0019, gun_metal, 12)
+# The ends tuck into the frame and the rear shoulder meets the grip.
+band("Trigger_Guard", [
+    (-.026, .077), (-.024, .060), (-.017, .045), (-.012, .043),
+    (.018, .042), (.028, .044), (.032, .056), (.036, .068), (.044, .076),
+], .015, .005, gun_polymer)
+band("Trigger", [
+    (-.003, .076), (.003, .068), (.007, .061), (.007, .055), (.004, .051),
+], .007, .0055, gun_metal)
 
 finish("pistol", (0.04, 0.16, 0.24), max_triangles=14900)

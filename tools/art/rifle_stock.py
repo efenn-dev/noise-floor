@@ -1,6 +1,6 @@
 """Smooth the wooden surface in the game's rifle GLB during the wear bake.
 
-Use the Blender model's local space. Keep all the original metal, including
+Use the Blender export's local space. Keep the metal from hunting_rifle.py,
 both sling loops, and the small dark insert at the front. Only the wood and
 soft end pad need new topology. No scene-time geometry generation.
 """
@@ -11,15 +11,14 @@ import numpy as np
 # at the palm contacts. The raised cheek blends into the body of the wood.
 #    depth   radius   lower    upper   exponent
 WOOD = [
-    (-.34975, .0105, -.0090, .034, 2.4),
-    (-.346,   .0130, -.0116, .042, 2.7),
-    (-.332,   .0140, -.0130, .046, 2.8),
-    (-.288,   .0156, -.0168, .048, 3.1),
-    (-.235,   .0170, -.0212, .049, 3.5),
-    (-.171,   .0182, -.0247, .048, 4.0),
-    (-.130,   .0191, -.0268, .046, 4.2),
-    (-.107,   .0195, -.0279, .042, 4.2),
-    (-.087,   .0199, -.0290, .030, 4.2),
+    (-.34975, .0105, -.0090, .017, 3.1),
+    (-.346,   .0130, -.0116, .020, 3.2),
+    (-.332,   .0140, -.0130, .020, 3.5),
+    (-.288,   .0156, -.0168, .020, 3.6),
+    (-.235,   .0170, -.0212, .020, 3.8),
+    (-.171,   .0182, -.0247, .020, 4.0),
+    (-.130,   .0191, -.0268, .020, 4.2),
+    (-.087,   .0199, -.0290, .020, 4.2),
     (-.067,   .0200, -.0294, .018, 4.1),
     (-.010,   .0200, -.0305, .018, 4.0),
     ( .083,   .0198, -.0322, .021, 3.8),
@@ -27,21 +26,31 @@ WOOD = [
     ( .164,   .0164, -.0303, .022, 3.4),
     ( .189,   .0160, -.0268, .021, 3.6),
     ( .211,   .0169, -.0329, .021, 3.8),
-    ( .249,   .0189, -.0504, .025, 3.7),
-    ( .283,   .0203, -.0610, .034, 3.2),
-    ( .338,   .0221, -.0752, .037, 2.9),
-    ( .390,   .0230, -.0827, .034, 2.8),
-    ( .416,   .0230, -.0850, .031, 2.8),
-    ( .474,   .0226, -.0890, .023, 2.9),
-    ( .517,   .0219, -.0910, .016, 3.0),
-    ( .528,   .0216, -.0908, .014, 3.0),
+    ( .249,   .0189, -.0504, .022, 3.7),
+    ( .263,   .0194, -.0590, .028, 3.9),
+    ( .276,   .0199, -.0650, .035, 4.0),
+    ( .289,   .0203, -.0677, .035, 4.0),
+    ( .360,   .0218, -.0756, .029, 4.1),
+    ( .416,   .0223, -.0818, .024, 4.1),
+    ( .517,   .0219, -.0931, .015, 4.0),
+    ( .528,   .0216, -.0943, .014, 4.0),
+]
+# Narrow upper panel with a straight top and a small shoulder along the seam.
+# Leave the upper barrel and the dark bands at both ends visible.
+COVER = [
+    (-.331, .0106, .0190, .031, 3.4),
+    (-.328, .0126, .0180, .034, 3.6),
+    (-.300, .0131, .0180, .035, 3.7),
+    (-.144, .0146, .0180, .035, 3.7),
+    (-.121, .0146, .0180, .034, 3.6),
+    (-.118, .0126, .0190, .031, 3.4),
 ]
 PAD = [
-    (.52625, .0216, -.0908, .0140, 3.0),
-    (.528,   .0220, -.0912, .0141, 3.0),
-    (.535,   .0220, -.0927, .0130, 3.0),
-    (.539,   .0209, -.0915, .0118, 3.0),
-    (.54025, .0190, -.0893, .0095, 3.0),
+    (.52625, .0216, -.0940, .0140, 4.0),
+    (.528,   .0220, -.0948, .0141, 4.0),
+    (.535,   .0220, -.0955, .0135, 4.0),
+    (.539,   .0209, -.0943, .0123, 4.0),
+    (.54025, .0190, -.0921, .0100, 4.0),
 ]
 # At full aim Shooter fades the near end of the stock. A closed, recessed
 # cross section just beyond that fade hides the otherwise exposed interior.
@@ -132,9 +141,9 @@ def sculpt(doc, buf):
             raise ValueError("Unexpected rifle stream layout")
         mesh = surface(keys, steps)
         if keys is WOOD:
-            lining = surface(LINING, 1)
-            mesh = [np.vstack((a, b)) for a, b in zip(mesh[:3], lining[:3])] + [
-                np.vstack((mesh[3], lining[3] + len(mesh[0])))]
+            for extra in (surface(COVER, 3), surface(LINING, 1)):
+                mesh = [np.vstack((a, b)) for a, b in zip(mesh[:3], extra[:3])] + [
+                    np.vstack((mesh[3], extra[3] + len(mesh[0])))]
         if keys is PAD:
             source = [np.frombuffer(data[f["bufferView"]], "<u2" if f["type"] == "SCALAR" else "<f4")
                       .reshape(-1, n) for f, n in zip(fields, sizes)]

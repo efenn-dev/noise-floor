@@ -31,9 +31,9 @@ Crafting takes from pockets first and then nearby crates. These costs and perk c
 
 The five bodies have individual faces and remnants of their working clothes. Look for the apron, radio, glasses, messenger strap and clinic ID. Portraits follow the head within 12 metres. Work clothes follow the chest within 26 metres. Both use cached surfaces without physics. The animated skin and clothes keep their original rig, eye glow and named enemy tints.
 
-The hunting rifle has a continuous rounded stock. The grain follows the curve of the wood through the grip and over the top. The tan sling has a patterned shoulder pad and dark buckles. It follows the held pose and lies flat on a dropped rifle. Both poses use a fixed curve without cloth simulation. The original sights, attachment points and weapon stats remain intact.
+The hunting rifle takes visual cues from Emmitt’s SKS. The wood grain runs from the curved grip onto a straighter buttstock. A narrower upper handguard leaves a dark line of barrel visible above the wood. One rounded guard surrounds the curved trigger. The tan sling has a patterned shoulder pad and dark buckles. It follows the held pose and lies flat on a dropped rifle. Both poses use a fixed curve without cloth simulation. The original sights, attachment points and weapon stats remain intact.
 
-The pistol uses the original dark slide, grip and sights from the build before the workshop. The shotgun keeps its decorative shell carrier and the crossbow keeps its laminated limbs. The shell carrier does not report the ammo count.
+The pistol keeps the dark slide, grip texture and sights from the build before the workshop. The trigger and its guard now join the frame. The base and side texture follow the angle of the grip, and all six ridges on each side sit on the slide. The shotgun keeps its decorative shell carrier and the crossbow keeps its laminated limbs. The shell carrier does not report the ammo count.
 
 After a Blender export, run `python tools/art/weather_models.py` with NumPy. It paints the five residents and three long weapons, folds the underside of the hard hat above the eyes and bakes the stock and soft end pad using `tools/art/rifle_stock.py`. It skips the pistol. Repeating the bake on the same inputs produces identical bytes. The Godot post-import hook enables the paint before texture overrides are applied. Only the rifle stock uses the new grain coordinates. Its held material still fades when aiming. The near details use the First Light II geometry helper, so apply the street commit first.
 
@@ -64,9 +64,13 @@ The original workshop pass completed 3,824 headless checks across 20 files, with
 
 For the first amber stock, the isolated held and dropped weapon test passed 75 checks and exited cleanly. All 268 checks in the workshop file passed, but Godot reported 33 resources still in use at shutdown. The workbench repair test alone reproduced that report without loading the model.
 
-The [current rifle and pistol gallery](../.shots/first-light-ii/walnut/index.html) has 19 in-game views. Press B to compare 14 of them with the earlier weapons. The close view shows the old pistol’s offset grip base and small gaps around its trigger guard. The rifle’s original near-camera fade remains visible in aim. A recessed wood surface now hides the interior under the sights. The morning and afternoon aiming views show the correction.
+The [earlier walnut pass](../.shots/first-light-ii/walnut/index.html) has 19 in-game views. Its close view shows the old pistol’s offset grip base and small gaps around its trigger guard. The rifle’s original near-camera fade remains visible in aim. A recessed wood surface hides the interior under the sights. The morning and afternoon aiming views show the correction.
 
-The latest focused run passed 1,343 checks in seven files, including glove contact and 12 sight-view samples. Both GPU sessions completed their screenshots, then each logged 352 leaked objects and 33 retained resources at shutdown in this private checkout.
+The walnut pass completed 1,343 checks in seven files, including glove contact and 12 sight-view samples. Both GPU sessions completed their screenshots, then each logged 352 leaked objects and 33 retained resources at shutdown in this private checkout.
+
+The [current rifle and sidearm gallery](../.shots/first-light-ii/heritage/index.html) includes 22 in-game views. Press **B** on any of the 19 matching views to compare it with the walnut pass. The three extra close-ups show the rifle’s trigger guard, the upper handguard and the underside of the pistol.
+
+The latest run passed [1,369 checks across seven files](../.shots/first-light-ii/heritage/check.log). The added checks sample the width of both guards, clearance below each trigger, the pistol’s frame connections and the height of the rifle’s upper wood. The first export clipped the right index finger. The final export passes the original glove checks. The single GPU session saved all 22 frames and then reported the same [shutdown issue](../.shots/first-light-ii/heritage/console.txt) as the walnut pass. The dithered edge of the stock is still visible when aiming.
 
 `python tools/first_light_ii.py check-models` runs the targeted headless tests under the PC lock. `python tools/first_light_ii.py model-rehearsal` runs the camera script headlessly and checks the item transactions and panel bounds. Neither produces new screenshots.
 
