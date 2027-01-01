@@ -20,7 +20,8 @@ const READS := ["add_message", "alpha", "all_asleep", "as_player", "belt_link_wo
 		"gather_seconds", "gun_piece", "hand_gather", "heard_preview", "hub_key", "hub_stock", "loudness_of", "lying_name",
 		"machine_lines", "machine_port_words", "mast_key", "melee_damage", "missing_words", "named_alive", "node_hit",
 		"perk_offer_ready", "piece_material", "repair_cost", "resource_node", "stats_text", "stock_at", "supplies_lines",
-		"swing_cooldown", "vault_fraction", "weapon_stats", "when_text", "window_in_reach", "wreck_type", "zombie_within"]
+		"swing_cooldown", "vault_fraction", "weapon_stats", "when_text", "window_in_reach", "wire_short", "wreck_type",
+		"zombie_within"]
 ## Setting the world up, or a picture of it (command-line flags): a joiner's copy does these before it has a host.
 const SETUP := ["add_car", "add_player", "enable_horde_brains", "give_debug_kit", "know_houses", "place_country",
 		"place_downtown", "place_factory", "place_far", "place_park", "place_props", "place_rural", "place_start_stash", "place_street",
