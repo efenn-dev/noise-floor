@@ -18,6 +18,8 @@ The demonstrator uses a standby battery and has a shared 12-second recharge. Bot
 
 ## R1 and R2
 
+The [gameplay to-do list](FOUNDRY_ROADMAP.md) tracks the UI overhaul, practice-based mastery, vehicle damage and escape, and a mountainous route to the mine alongside the story milestones.
+
 | Step | Playable change | Field test |
 | --- | --- | --- |
 | R1 · October 1989 | Ivory enamel, orange bars, amber beacons, phosphor glass, a supply-crate charging dock and a civil defense gate. Maker stamps connect the build catalogue to the world. | Can a player tell what the new equipment does before reading a guide? |
