@@ -63,6 +63,7 @@ const ROWS := [
 	["Screens", ["locator_ping"], "", "locator range in metres. The dead can hear your ping"],
 	["Screens", ["locator_pa"], "", "sound the East Yard speaker remotely while linked"],
 	["Screens", ["locator_band"], "", "tune the locator to the next resource"],
+	["Screens", ["read_gauges"], "", "hold for exact vitals (always show numbers in Settings)"],
 	["Screens", ["help"], "", "this help"],
 	["Game", ["quicksave"], "", "save the game"],
 	["Game", ["quickload"], "", "load the last save"],

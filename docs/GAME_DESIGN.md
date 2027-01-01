@@ -176,6 +176,8 @@ One real minute = one in-game hour, so a full day is 24 real minutes. The sun is
 
 Each milestone is one cloud session or branch, sized to finish. Check the box when it's merged.
 
+- [ ] **Homeward survival instruments.** [Private playtest](HOMEWARD.md#reading-your-instruments) available. Read health, sprint effort, supplies and energy beside the Wayline 88. Get one action for the most immediate problem, even through a scope. Confirm legibility in a live shift before integration.
+
 - [ ] **First Light and factory controls.** Follow the foundry stacks home, recognize streets by their rooflines and see the weather reflected in the road. Press E to check a machine, turret or supply bin before deciding what to move. Unused ammunition can come back out in the field.
 
 **First playable = M1–M5:** walk a dark town, build a noisy machine line, and defend it from the zombies it attracts.

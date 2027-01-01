@@ -77,8 +77,9 @@ func refresh(delta: float, can_use: bool, top: float, bottom: float) -> void:
 		_read_in = 0.0
 		return
 	var view := get_viewport_rect().size
-	var fit := minf(1.12, minf(view.x * .325 / W, (bottom - maxf(top, 96)) / H))
-	fit = maxf(.48, fit)
+	# A long gun name plus a heat warning can use a third line at 960x540.
+	# Keep the receiver and its audio live even during a transient zero-size resize.
+	var fit := clampf(minf(view.x * .325 / W, (bottom - maxf(top, 88)) / H), .32, 1.12)
 	scale = Vector2.ONE * fit
 	position = (Vector2(view.x - 18.0, bottom) - size * fit).round()
 	var face := _sim.player_facing

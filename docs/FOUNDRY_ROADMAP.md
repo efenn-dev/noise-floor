@@ -4,13 +4,14 @@
 
 ## Next playtests after [Homeward R1 and R2](HOMEWARD.md)
 
-Emmitt requested all four changes. These are open tasks. The examples and order are proposals for testing. Start with the HUD so the costs of exertion, injury and travel are easy to read. Keep the current rescue ending and the option to play past it.
+Emmitt requested all four changes. The first [HUD playtest](HOMEWARD.md#reading-your-instruments) is in the private Homeward copy. The remaining examples and order are proposals for testing. Keep the current rescue ending and the option to play past it.
 
 ### 1. Make survival readable at a glance
 
-- [ ] Replace the long status sentence with a compact bank of 1989 instrument gauges. Put health and stamina on two different scales, with distinct icons and a clear cue for how far a sprint has drained the reserve. Keep food and water side by side with a can and a droplet. Show values on demand and offer an always-on numbers setting.
-- [ ] Give bleeding an immediate, unmistakable warning and show the bandage key. Give cold, fatigue and hunger their own shapes. A tired player should understand why a full meal did not refill sprint stamina. Use color, shape and plain language together. Keep low-priority reminders quiet.
-- [ ] Apply the same spacing, type and controls to pockets, crafting, the build catalogue, machine panels, skills and vehicle status. Protect the crosshair, scope, Wayline, hotbar and co-op prompts on small screens. Put the most urgent warning where the player is already looking.
+- [x] Replace the status sentence with a health bar, ten stamina cells and three separate dials. A pale trail marks recent exertion. The can, droplet and moon distinguish food, water and energy. Hold Alt for a reading or leave numbers enabled in Settings.
+- [x] Put one priority action beside the controls. Show H for a bandage on foot, E to get out of a car and a clear warning if the pack is empty. Keep the other low gauges readable. Explain cold, exhaustion and overload separately.
+- [x] Fit the gauges under the quick slots and keep the scanner clear of the sights, supplies, heat warning and first-game hints. Retract the gauges and slots while looking through a scope.
+- [ ] Apply the same spacing, type and controls to pockets, crafting, the build catalogue, machine panels, skills and vehicle status. Try a busy two-player inventory handoff on a small screen.
 - [ ] **Try it** at 1280×720 and 1600×900, day and night, with sound muted and color removed. Sprint away from a fight while bleeding and thirsty. Can the player identify what will kill them first and what to press without opening a menu?
 
 ### 2. Grow skills through the way you play

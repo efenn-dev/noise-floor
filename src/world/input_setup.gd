@@ -47,6 +47,7 @@ const KEYS := {
 	"locator_ping": [KEY_P],
 	"locator_pa": [KEY_F2],
 	"locator_band": [KEY_F3],
+	"read_gauges": [KEY_ALT],
 	"swap_hands": [KEY_Q],  # M14: melee weapon or gun in your hands (R reloads, via "refuel", when on foot)
 	"inspect": [KEY_V],  # V13: turn the held gun or melee weapon over in your hands
 	"help": [KEY_F1],  # P3: the controls screen (HelpScreen describes every action here)

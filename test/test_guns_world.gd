@@ -262,10 +262,13 @@ func test_crosshair_shows_the_spread() -> void:
 	main.sim.attach_part(scope["uid"])
 	await _frames(3)
 	check(main.scope_overlay.visible and not cross.visible, "V39: through a fitted scope, its own reticle and not the crosshair")
+	check(not main.hotbar_view.visible and not main._vitals.visible, "the slot bank clears the lens")
+	check(main._prompts.visible, "urgent actions still have a line below the lens")
 	eq(main.scope_overlay.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the scope view never catches the mouse")
 	main.shooter.hold_aim = false
 	await _frames(2)
 	check(cross.visible and not main.scope_overlay.visible, "letting go shows the gun crosshair again")
+	check(main.hotbar_view.visible and main._vitals.visible, "back to the field instruments")
 	main.sim.guns.raising = 0.0
 	check(main.shooter.fire() != -2, "a shot")
 	await _frames(2)

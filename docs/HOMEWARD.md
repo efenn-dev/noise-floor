@@ -16,6 +16,14 @@ Start with `play.bat --demo-homeward --time=8.3 --no-hints` for the short yard t
 
 The demonstrator uses a standby battery and has a shared 12-second recharge. Both players can tune independently and see the gate total. On a legacy save the gate yields to an occupied site. The handset remains usable. The counter is evidence, never a rescue victory or a reward for farming zombies.
 
+## Reading your instruments
+
+Try a sprint toward the scrap pile with the Wayline out. The cross marks health. The lightning bolt marks stamina. Its ten cells drain as you run, and the pale trail shows what you just spent. Let go of Shift to catch your breath. If your stamina comes back but you still cannot sprint, check the moon for energy and the weight in the top right. Sleep restores energy. A heavy pack can also stop you sprinting.
+
+The tin and droplet show food and water. **Z** eats and **X** drinks. Watch the strip under the dials for the next action. Bleeding gets priority. **H** uses a bandage on foot. In a car, **H** sounds the horn, so get clear and use **E** to get out first. If you have no bandages, the strip says so. A snowflake shows warmth as it drops.
+
+For less text, clear **Always show HUD numbers** in Settings. Hold **Alt** to check the readings. Low gauges still show a value. **Tab** opens your pockets. In build mode the materials list includes nearby crates. A magnified scope hides the slots and gauges but leaves the warning strip in view.
+
 ## R1 and R2
 
 The [gameplay to-do list](FOUNDRY_ROADMAP.md) tracks the UI overhaul, practice-based mastery, vehicle damage and escape, and a mountainous route to the mine alongside the story milestones.
