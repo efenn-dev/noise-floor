@@ -1,6 +1,8 @@
-"""A detailed traditional bolt-action hunting rifle (M14), held close in first person.
+"""First-person bolt-action hunting rifle and semi-automatic SKS game props.
 
     blender.exe -b --factory-startup --python tools/art/hunting_rifle.py
+    blender.exe -b --factory-startup --python tools/art/hunting_rifle.py -- sks
+    python tools/art/weather_models.py
 
 Not a build piece: the box passed to finish() is its placement envelope. The muzzle points to
 the front (-Y in Blender, -Z in Godot). The asymmetrical bolt fixes the old lateral placement,
@@ -77,6 +79,7 @@ def sling_loop(name: str, y: float, z: float):
 
 
 reset()
+sks = sys.argv[-2:] == ["--", "sks"]
 
 gun_metal = material("Gun Metal", (0.050, 0.060, 0.066), 0.88, 0.28)
 gun_wood = material("Gun Wood", (0.22, 0.075, 0.024), 0.0, 0.38)
@@ -118,16 +121,25 @@ profile("Butt_Pad", [
 box("Receiver", (0.034, 0.205, 0.043), (0.0, 0.034, 0.126), gun_metal, 0.0045)
 cylinder("Receiver_Ring", 0.021, 0.044, (0.0, -0.055, 0.127), gun_metal, vertices=24,
          rotation=(deg(90), 0.0, 0.0), bevel=0.001)
-profile("Magazine_Plate", [
-    (-.016, .012, .055, .063), (.009, .014, .050, .063),
-    (.039, .014, .036, .063), (.069, .014, .033, .063), (.073, .013, .034, .063),
-], gun_metal, .0018)
-# A dark centre visible at the ends of the short top panel.
-box("Forend_Shadow", (.020, .291, .020), (0.0, -.211, .113), gun_metal, .0025)
-box("Bolt_Body", (0.010, 0.082, 0.010), (-0.017, 0.090, 0.132), gun_metal, 0.002)
-rod("Bolt_Handle", (-0.020, 0.103, 0.131), (-0.048, 0.103, 0.105), 0.0046, gun_metal, 14)
-cylinder("Bolt_Knob", 0.0070, 0.012, (-0.053, 0.103, 0.101), gun_metal, vertices=16,
-         rotation=(0.0, deg(55), 0.0), bevel=0.0012)
+if sks:
+    profile("Magazine_Plate", [
+        (-.016, .012, .055, .063), (.009, .014, .050, .063),
+        (.039, .014, .036, .063), (.069, .014, .033, .063), (.073, .013, .034, .063),
+    ], gun_metal, .0018)
+    box("Forend_Shadow", (.020, .291, .020), (0.0, -.211, .113), gun_metal, .0025)
+    # A straight tab and burnished rim in place of the hunter's long angled handle.
+    box("Carrier", (.009, .087, .016), (-.016, .009, .133), gun_metal, .002)
+    cylinder("Tab", .005, .023, (-.027, .038, .133), gun_metal, vertices=16,
+             rotation=(0, deg(90), 0), bevel=.0007)
+    cylinder("Rim", .008, .006, (-.038, .038, .133), gun_metal, vertices=20,
+             rotation=(0, deg(90), 0), bevel=.001)
+    box("Cover", (.026, .092, .011), (0, .083, .142), gun_metal, .004)
+else:
+    box("Floorplate", (.024, .076, .008), (0, .036, .055), gun_metal, .002)
+    box("Bolt_Body", (0.010, 0.082, 0.010), (-0.017, 0.090, 0.132), gun_metal, 0.002)
+    rod("Bolt_Handle", (-0.020, 0.103, 0.131), (-0.048, 0.103, 0.105), 0.0046, gun_metal, 14)
+    cylinder("Bolt_Knob", 0.0070, 0.012, (-0.053, 0.103, 0.101), gun_metal, vertices=16,
+             rotation=(0.0, deg(55), 0.0), bevel=0.0012)
 
 # Open trigger guard, separate curved trigger and rear safety tab.
 band("Trigger_Guard", [
@@ -158,4 +170,4 @@ box("Rear_Sight_Right", (0.006, 0.022, 0.009), (0.006, -0.096, 0.149), gun_metal
 sling_loop("Sling_Swivel_Front", -0.275, 0.058)
 sling_loop("Sling_Swivel_Rear", 0.405, 0.002)
 
-finish("hunting_rifle", (0.09, 0.2, 1.1), max_triangles=14900)
+finish("sks" if sks else "hunting_rifle", (0.09, 0.2, 1.1), max_triangles=14900)

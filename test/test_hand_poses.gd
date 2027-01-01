@@ -283,7 +283,7 @@ func test_a_free_hand_turns_its_forearm_to_the_shoulder() -> void:
 ## hand cradles it palm-up with the forearm running back and down to the left; it keeps that sliding along the
 ## barrel (the shotgun's pump) and lets go of it when it leaves the barrel's line (a reload).
 func test_long_guns_rest_in_a_palm_up_cradle() -> void:
-	for gun: String in ["hunting_rifle", "shotgun", "crossbow"]:
+	for gun: String in ["hunting_rifle", "sks", "shotgun", "crossbow"]:
 		var holder := Node3D.new()
 		holder.position = Vector3(0.2, -0.25, -0.5)
 		Hands.attach(holder, gun, Hands.GUNS)
@@ -321,7 +321,7 @@ func test_long_guns_rest_in_a_palm_up_cradle() -> void:
 func test_both_hands_hold_a_long_gun_from_outside() -> void:
 	if not ResourceLoader.exists(ARM):
 		return
-	for gun: String in ["hunting_rifle", "shotgun", "crossbow"]:
+	for gun: String in ["hunting_rifle", "sks", "shotgun", "crossbow"]:
 		var holder := (load(Shooter.MODELS[gun]) as PackedScene).instantiate() as Node3D
 		var solids := _solids(holder)
 		check(_into(solids, Hands.GUNS[gun]["right"][0] + Vector3(0, 0, 0.12)) > 0.0, "%s: the probe finds the middle of the stock inside" % gun)

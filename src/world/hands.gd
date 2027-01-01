@@ -43,6 +43,8 @@ const GUNS := {
 	# point inside it. A left hand's place is also in Shooter's reload keys and pump_pose.
 	"hunting_rifle": {"right": [Vector3(-0.017, -0.018, 0.219), Vector3(-15, 0, 0)],
 			"left": [Vector3(-0.02, -0.013, -0.17), Vector3(90, 0, 0)]},
+	"sks": {"right": [Vector3(-0.017, -0.018, 0.219), Vector3(-15, 0, 0)],
+			"left": [Vector3(-0.02, -0.013, -0.17), Vector3(90, 0, 0)]},
 	"shotgun": {"right": [Vector3(0.017, -0.03, 0.267), Vector3(-15, 0, 0)],
 			"left": [Vector3(0.0, -0.036, -0.23), Vector3(90, 0, 0)]},
 	"crossbow": {"right": [Vector3(0.011, -0.05, 0.145), Vector3(-15, 0, 0)],
@@ -60,6 +62,8 @@ const GUNS := {
 const CRADLES := {
 	"hunting_rifle": {"palm": Vector3(0.3, 1.0, 0.0), "wrist": Vector3(-0.6, -0.5, 0.62),
 			"forearm": Vector3(-0.45, -0.25, 0.85), "pose": "RifleForeEnd"},
+	"sks": {"palm": Vector3(0.3, 1.0, 0.0), "wrist": Vector3(-0.6, -0.5, 0.62),
+			"forearm": Vector3(-0.45, -0.25, 0.85), "pose": "RifleForeEnd"},
 	"shotgun": {"palm": Vector3(0.3, 1.0, 0.0), "wrist": Vector3(-0.6, -0.5, 0.62),
 			"forearm": Vector3(-0.45, -0.25, 0.85), "pose": "ForeEnd"},
 	"crossbow": {"palm": Vector3(0.3, 1.0, 0.0), "wrist": Vector3(-0.6, -0.5, 0.62),
@@ -72,6 +76,8 @@ const CRADLES := {
 ## forward along a straight stock, so its wrist bends 50 degrees for the forearm to run down to the elbow.
 const STOCKS := {
 	"hunting_rifle": {"palm": Vector3(-0.81, 0.5, 0.3), "wrist": Vector3(0.45, 0.22, 0.86),
+			"forearm": Vector3(0.5, -0.62, 0.6), "pose": "RifleStock"},
+	"sks": {"palm": Vector3(-0.81, 0.5, 0.3), "wrist": Vector3(0.45, 0.22, 0.86),
 			"forearm": Vector3(0.5, -0.62, 0.6), "pose": "RifleStock"},
 	"shotgun": {"palm": Vector3(-0.81, 0.5, 0.3), "wrist": Vector3(0.45, 0.22, 0.86),
 			"forearm": Vector3(0.5, -0.62, 0.6), "pose": "ShotgunStock"},

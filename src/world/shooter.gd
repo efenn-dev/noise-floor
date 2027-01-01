@@ -8,6 +8,7 @@ extends Node3D
 const MODELS := {
 	"pistol": "res://assets/models/pistol.glb",
 	"hunting_rifle": "res://assets/models/hunting_rifle.glb",
+	"sks": "res://assets/models/sks.glb",
 	"shotgun": "res://assets/models/shotgun.glb",
 	"crossbow": "res://assets/models/crossbow.glb",
 }
@@ -37,6 +38,7 @@ const GUN_LOOKS := {
 const HOLD := {
 	"pistol": Vector3(0.2, -0.2, -0.42),
 	"hunting_rifle": Vector3(0.18, -0.2, -0.5),
+	"sks": Vector3(0.18, -0.2, -0.5),
 	"shotgun": Vector3(0.19, -0.21, -0.53),
 	"crossbow": Vector3(0.18, -0.23, -0.56),
 }
@@ -55,6 +57,11 @@ const ATTACHMENT_ANCHORS := {
 		"magazine": Vector3(-0.015, -0.034, 0.060),
 		"sight": Vector3(-0.015, 0.0663, -0.010),
 		"stock": Vector3(-0.015, -0.024, 0.5403),
+	},
+	"sks": {
+		"muzzle": Vector3(-0.0181, 0.0398, -0.5403),
+		"sight": Vector3(-0.015, 0.0663, -0.010),
+		"stock": Vector3(-0.0181, -0.024, 0.5403),
 	},
 	# Exported bounds: x +/-0.035, y -0.090..0.090, z -0.620..0.620.
 	"shotgun": {
@@ -80,40 +87,44 @@ const PART_OFFSETS := {
 const SIGHT_POINTS := {
 	"pistol": {"rear": Vector3(0, 0.0785, 0.084), "front": Vector3(0, 0.0785, -0.076)},
 	"hunting_rifle": {"rear": Vector3(-0.015, 0.0635, -0.07), "front": Vector3(-0.015, 0.0635, -0.5)},
+	"sks": {"rear": Vector3(-0.015, 0.0635, -0.07), "front": Vector3(-0.015, 0.0635, -0.5)},
 	"shotgun": {"rear": Vector3(0.0, 0.089, 0.181), "front": Vector3(0.0, 0.089, -0.564)},
 	"crossbow": {"rear": Vector3(0.0, 0.085, 0.145), "front": Vector3(0.0, 0.085, -0.420)},
 }
 const ADS_POSES := {
 	"pistol": [Vector3(0, -0.0785, -0.42), Vector3.ZERO],
 	"hunting_rifle": [Vector3(0.015, -0.0635, -0.62), Vector3.ZERO],  # further out, so the stock's comb doesn't fill the view
+	"sks": [Vector3(0.015, -0.0635, -0.62), Vector3.ZERO],
 	"shotgun": [Vector3(0.0, -0.089, -0.66), Vector3.ZERO],
 	"crossbow": [Vector3(0.0, -0.085, -0.65), Vector3.ZERO],
 }
 const SCOPE_SIGHT_POINTS := {
 	"pistol": {"rear": Vector3(0.0, 0.1245, 0.115), "front": Vector3(0.0, 0.1245, -0.125)},
 	"hunting_rifle": {"rear": Vector3(-0.015, 0.1113, 0.110), "front": Vector3(-0.015, 0.1113, -0.130)},
+	"sks": {"rear": Vector3(-0.015, 0.1113, 0.110), "front": Vector3(-0.015, 0.1113, -0.130)},
 	"crossbow": {"rear": Vector3(0.0, 0.130, 0.110), "front": Vector3(0.0, 0.130, -0.130)},
 }
 const SCOPE_ADS_POSES := {
 	"pistol": [Vector3(0.0, -0.1245, -0.42), Vector3.ZERO],
 	"hunting_rifle": [Vector3(0.015, -0.1113, -0.62), Vector3.ZERO],
+	"sks": [Vector3(0.015, -0.1113, -0.62), Vector3.ZERO],
 	"crossbow": [Vector3(0.0, -0.130, -0.65), Vector3.ZERO],
 }
 const FLASH_TIME := 0.06
 ## V33: what a gun hit says, by the zone it landed in.
 const ZONE_WORDS := {"head": "Headshot!", "torso": "Hit", "arm": "Arm hit", "leg": "Leg hit"}
-const KICK_DEG := {"pistol": 2.0, "hunting_rifle": 5.0, "shotgun": 9.0, "crossbow": 0.8}
+const KICK_DEG := {"pistol": 2.0, "hunting_rifle": 5.0, "sks": 3.1, "shotgun": 9.0, "crossbow": 0.8}
 const KICK_BACK := 12.0  # how fast the kick comes back down, per second
 const AIM_FOV := 35.0  # P2/V15: right click (hold) with a scope aims at this field of view
 ## V39 (Emmitt: "I found a scope but it doesn't zoom in much and has no reticle"): 35 degrees was barely 2x.
 ## Each gun's scope now zooms to its own field of view (the normal view is 75): about 4.4x on the hunting rifle,
 ## 2.9x on the crossbow, 1.9x on a pistol. Others keep AIM_FOV.
-const SCOPE_FOV := {"hunting_rifle": 20.0, "crossbow": 30.0, "pistol": 45.0}
+const SCOPE_FOV := {"hunting_rifle": 20.0, "sks": 25.0, "crossbow": 30.0, "pistol": 45.0}
 ## V16: on iron sights the gun skips what's closer to your eye than this, so the stock under your cheek doesn't
 ## fill the bottom of the view (the receiver, sights and both hands are farther out). Q6: only the gun's own
 ## surfaces fade out (distance fade, per pixel); it used to be the camera's near plane, which also sliced the
 ## right glove and sleeve into a hollow horn shape.
-const ADS_NEAR := {"hunting_rifle": 0.34, "shotgun": 0.35, "crossbow": 0.34}
+const ADS_NEAR := {"hunting_rifle": 0.34, "sks": 0.34, "shotgun": 0.35, "crossbow": 0.34}
 const ADS_FADE_BAND := 0.03  # the last few cm before ADS_NEAR dither in, so the cut edge isn't a hard line
 const IRON_FOV_MULT := 0.85  # V15: iron sights narrow the normal field of view by 15%
 const ADS_SWAY_MULT := 0.12
@@ -152,6 +163,17 @@ const RIFLE_RELOAD_KEYS := [
 	[0.72, Vector3(0.04, 0.065, 0.09), Vector3(-5, 5, 12), Vector3(0.035, 0.02, 0.11), Vector3(35, -15, -25), "Pinch", "in_gun"],
 	[0.80, Vector3(0.04, 0.065, -0.03), Vector3(-5, 5, 12), Vector3(0.035, 0.02, 0.11), Vector3(35, -15, -25), "Pinch", "in_gun"],
 	[0.90, Vector3(0.02, 0.03, 0.0), Vector3(-2, 2, 5), Vector3(-0.02, -0.013, -0.17), Vector3(90, 0, 0), "Grip", "in_gun"],
+	[1.0, Vector3.ZERO, Vector3.ZERO, Vector3(-0.02, -0.013, -0.17), Vector3(90, 0, 0), "Grip", "in_gun"],
+]
+# One push into the fixed magazine, with the support hand returning to the same cradle.
+const SKS_RELOAD_KEYS := [
+	[0.0, Vector3.ZERO, Vector3.ZERO, Vector3(-0.02, -0.013, -0.17), Vector3(90, 0, 0), "Grip", "in_gun"],
+	[0.15, Vector3(0.03, 0.03, 0.03), Vector3(-7, 3, 23), Vector3(-0.10, -0.16, -0.12), Vector3(25, 5, 0), "Open", "in_gun"],
+	[0.28, Vector3(0.05, 0.05, 0.04), Vector3(-8, 5, 26), Vector3(-0.18, -0.42, -0.04), Vector3(20, 5, -8), "Pinch", "in_gun"],
+	[0.45, Vector3(0.05, 0.05, 0.04), Vector3(-8, 5, 26), Vector3(-0.10, 0.13, -0.01), Vector3(20, 0, -26), "Pinch", "in_gun"],
+	[0.58, Vector3(0.05, 0.04, 0.045), Vector3(-11, 5, 26), Vector3(-0.04, 0.060, -0.01), Vector3(20, 0, -26), "Pinch", "in_gun"],
+	[0.74, Vector3(0.04, 0.055, 0.06), Vector3(-7, 5, 18), Vector3(0.022, 0.065, 0.045), Vector3(50, 0, -24), "Open", "in_gun"],
+	[0.84, Vector3(0.03, 0.035, -0.01), Vector3(-6, 4, 8), Vector3(-0.12, 0.045, -0.085), Vector3(64, 0, -12), "Open", "in_gun"],
 	[1.0, Vector3.ZERO, Vector3.ZERO, Vector3(-0.02, -0.013, -0.17), Vector3(90, 0, 0), "Grip", "in_gun"],
 ]
 ## One shell step. Gunplay repeats this short sequence until full and a trigger pull can interrupt between steps.
@@ -209,6 +231,8 @@ var _mag_in_hand: Dictionary = {}  # gun base -> the prop parented to Hand_L
 var _fade_materials: Dictionary = {}  # Q6: gun base -> its own surfaces' distance-faded materials (ADS_NEAR)
 var _drop_mag: MeshInstance3D
 var _last_cooldown := 0.0
+var _bolt_uid := -1
+var _bolt_progress := 0.0
 
 ## Guns with the same authored material share one object-space material across every place they are shown.
 static var _material_cache: Dictionary = {}
@@ -373,6 +397,8 @@ static func _gun_material(source: StandardMaterial3D, texture: String, tile_m: f
 static func reload_pose(gun_id: String, p: float) -> Dictionary:
 	if gun_id == "pistol":
 		return _sample_hand_pose(PISTOL_RELOAD_KEYS, p)
+	if gun_id == "sks":
+		return _sample_hand_pose(SKS_RELOAD_KEYS, p)
 	if gun_id == "hunting_rifle":
 		return _sample_hand_pose(RIFLE_RELOAD_KEYS, p)
 	if gun_id == "shotgun":
@@ -392,6 +418,8 @@ static func reload_pose(gun_id: String, p: float) -> Dictionary:
 static func reload_sounds(gun_id: String) -> Array:
 	if gun_id == "pistol":
 		return [[0.18, "mag_out"], [0.62, "mag_in"], [0.74, "slide_rack"]]
+	if gun_id == "sks":
+		return [[0.15, "bolt_open"], [0.58, "round_in"], [0.74, "bolt_close"]]
 	if gun_id == "hunting_rifle":
 		return [[0.12, "bolt_open"], [0.47, "round_in"], [0.56, "round_in"],
 				[0.65, "round_in"], [0.72, "bolt_close"]]
@@ -422,6 +450,26 @@ static func passed_pump_sounds(previous_progress: float, current_progress: float
 	if previous_progress < 0.67 and current_progress >= 0.67:
 		sounds.append("pump_forward")
 	return sounds
+
+
+## Use the hunter's existing cooldown for a dip and two mechanical cues.
+## Track the actual fired piece so switching rifles can't transfer a cycle.
+func _cycle_bolt(base: String, show: bool) -> float:
+	if _bolt_uid < 0:
+		return 0.0
+	if not show or base != "hunting_rifle" or _bolt_uid != int(sim.guns.gun()["uid"]) \
+			or sim.guns.reloading > 0.0 or is_inspecting():
+		_bolt_uid = -1
+		return 0.0
+	var p := 1.0 - sim.guns.cooldown / float(sim.guns.stats()["cooldown"])
+	if _bolt_progress < 0.23 and p >= 0.23:
+		SoundView.play_at(self, "bolt_open", camera.global_position, -5.0)
+	if _bolt_progress < 0.68 and p >= 0.68:
+		SoundView.play_at(self, "bolt_close", camera.global_position, -5.0)
+	_bolt_progress = p
+	if p >= 1.0:
+		_bolt_uid = -1
+	return smoothstep(0.12, 0.42, p) * (1.0 - smoothstep(0.55, 0.92, p))
 
 
 ## Every cue crossed by a forward progress step, in order. The open lower bound prevents repeats.
@@ -614,6 +662,7 @@ func _process(delta: float) -> void:
 				scar.transparency = 1.0 - left / 1.5
 	var base: String = sim.gear.gun().get("base", "")
 	var show := sim.guns.in_hand() and sim.ready_throw == "" and not builder.active and not sim.player.dead
+	var bolt := _cycle_bolt(base, show)
 	var remaining := sim.guns.reloading
 	var reload_started := remaining > 0.0 and (_last_reloading <= 0.0 or remaining > _last_reloading + 0.001)
 	if reload_started:
@@ -672,6 +721,8 @@ func _process(delta: float) -> void:
 						if _last_cooldown > 0.0 else 0.0
 				pump_cues = passed_pump_sounds(previous_pump, pump_progress)
 			var hip_rotation: Vector3 = pose["rotation"]
+			hip_position += Vector3(0.0, -0.045, 0.036) * bolt
+			hip_rotation += Vector3(-0.055, 0.0, 0.14) * bolt
 			var ads: Dictionary = aim_pose(b, sim.guns.scoped())
 			node.position = hip_position.lerp(ads["position"] as Vector3, _aim_weight) \
 					+ Vector3(0.0, 0.0, 0.06 * _kick * 10.0)
@@ -744,6 +795,8 @@ func fire() -> int:
 		_say(why)
 		return -2
 	_latest_group = ticket
+	_bolt_uid = int(sim.guns.gun().get("uid", -1)) if base == "hunting_rifle" else -1
+	_bolt_progress = 0.0
 	last_hit_id = -1
 	_pellet_count = 0
 	_shell_killed = false

@@ -5,6 +5,7 @@ extends SceneTree
 ## host checks that all of it happened in its world, the joiner that its copy still agrees with the host's.
 ## -- --role=host|joiner --link-port=N [--fail-first] (a join to a dead port before the real one) [--rejoin] (leave, come back)
 ## [--reload] (then the host saves and loads with the joiner in the game: the joiner must land in the loaded world)
+## [--sks] use the SKS instead of the hunting rifle for the paired repair and shot.
 
 var opts := {}
 var role := ""
@@ -278,7 +279,7 @@ func _pane(sim: SimWorld, r: int) -> String:
 func _supply_rifle(kid: PlayerSlot) -> Dictionary:
 	var rifle: Dictionary = kid.gear.equipped.get("primary", {})
 	if rifle.is_empty():
-		rifle = kid.gear.make("hunting_rifle", "civilian", "white")
+		rifle = kid.gear.make("sks" if opts.has("sks") else "hunting_rifle", "civilian", "white")
 		rifle.parts.sight = kid.gear.make("scope", "civilian", "white")
 		kid.gear.pieces.append(rifle)
 		kid.gear.equip(rifle.uid)
@@ -343,7 +344,8 @@ func _bench_and_fire(g: GuestWorld, r: int) -> bool:
 	ok = await _until(func() -> bool: return not impacts.is_empty() and _serviced(g, r, gun), 6.0) and ok
 	await _wait(0.35)
 	g.flight.landed.disconnect(record)
-	ok = ok and impacts.size() == 1 and impacts[0].owner == g.local and impacts[0].base == "hunting_rifle" \
+	var expected := "sks" if opts.has("sks") else "hunting_rifle"
+	ok = ok and impacts.size() == 1 and impacts[0].owner == g.local and impacts[0].base == expected \
 			and impacts[0].fx == "glass" and impacts[0].serial == g.last_impact
 	print("PAIR joiner: repaired rifle and one confirmed glass impact: %s, actions %d, impacts %d, serial %d" % [
 			ok, g.seq - before, impacts.size(), g.last_impact])

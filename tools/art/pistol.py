@@ -72,18 +72,18 @@ cylinder("Takedown_Pin", 0.0032, 0.0015, (-0.0143, -0.011, 0.084), gun_metal,
 
 # Slanted grip with a separate backstrap and magazine base. Its centre is the placement anchor.
 box("Grip", (0.0290, 0.045, 0.105), (0.0, 0.058, 0.035), gun_polymer, 0.004,
-    rotation=(deg(-14), 0.0, 0.0))
+    rotation=(deg(14), 0.0, 0.0))
 box("Grip_Backstrap", (0.026, 0.009, 0.078), (0.0, 0.078, 0.035), gun_rubber, 0.0025,
-    rotation=(deg(-14), 0.0, 0.0))
-box("Magazine_Base_Plate", (0.031, 0.047, 0.007), (0.0, 0.0460, -0.0130), gun_rubber, 0.0025,
-    rotation=(deg(-14), 0.0, 0.0))
+    rotation=(deg(14), 0.0, 0.0))
+box("Magazine_Base_Plate", (0.031, 0.047, 0.007), (0.0, 0.0700, -0.0130), gun_rubber, 0.0025,
+    rotation=(deg(14), 0.0, 0.0))
 
 # Fine stipple pads on both sides: shallow enough not to alter the old width, large enough to read.
 for side in (-1, 1):
     for row in range(7):
         for col in range(3):
             z = 0.002 + row * 0.0105
-            y = 0.047 + col * 0.010 + (row % 2) * 0.0015 + (z - 0.035) * math.tan(deg(14))
+            y = 0.047 + col * 0.010 + (row % 2) * 0.0015 - (z - 0.035) * math.tan(deg(14))
             box(f"Grip_Stipple_{side}_{row}_{col}", (0.00065, 0.0050, 0.0040),
                 (side * 0.01455, y, z), gun_rubber, 0.00020)
 

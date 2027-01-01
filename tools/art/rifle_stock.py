@@ -35,6 +35,29 @@ WOOD = [
     ( .517,   .0219, -.0931, .015, 4.0),
     ( .528,   .0216, -.0943, .014, 4.0),
 ]
+# The hunter has a higher cheek and a single tapered fore-end. Keep the wrist
+# and palm contacts common to both models, including the two sling anchors.
+HUNTER = [
+    (-.34975, .0105, -.0090, .031, 2.8),
+    (-.346,   .0130, -.0116, .034, 3.1),
+    (-.332,   .0140, -.0130, .035, 3.2),
+    (-.288,   .0156, -.0168, .036, 3.4),
+    (-.235,   .0170, -.0212, .036, 3.7),
+    (-.171,   .0182, -.0247, .036, 4.0),
+    (-.130,   .0191, -.0268, .035, 4.2),
+    (-.087,   .0199, -.0290, .033, 4.2),
+    (-.070,   .0200, -.0294, .032, 4.1),
+    (-.060,   .0200, -.0295, .018, 4.1),
+    *(key for key in WOOD if -.060 < key[0] < .249),
+    (.249, .0189, -.0504, .025, 3.7),
+    (.283, .0203, -.0610, .034, 3.2),
+    (.338, .0221, -.0752, .037, 2.9),
+    (.390, .0230, -.0827, .034, 2.8),
+    (.416, .0230, -.0850, .031, 2.8),
+    (.474, .0226, -.0890, .023, 3.2),
+    (.517, .0219, -.0931, .015, 3.8),
+    (.528, .0216, -.0943, .014, 4.0),
+]
 # Narrow upper panel with a straight top and a small shoulder along the seam.
 # Leave the upper barrel and the dark bands at both ends visible.
 COVER = [
@@ -86,7 +109,7 @@ def surface(keys, steps):
     scale = (abs(np.sin(a))**power + abs(np.cos(a))**power)**(-1 / power)
     x = width * np.sin(a) * scale
     y = 0.5 * (low + high - (high - low) * np.cos(a) * scale)
-    if keys is WOOD:
+    if keys is WOOD or keys is HUNTER:
         # A shallow, rounded finger groove and a softened crown. The lower
         # contour still meets the support hand on the original animation.
         inset = np.clip(1 - ((z + .207) / .079)**2 - ((y - .004) / .010)**2, 0, 1)
@@ -124,13 +147,29 @@ def surface(keys, steps):
     return (np.vstack(verts), np.vstack(normals), np.vstack(coords), np.array(faces))
 
 
-def sculpt(doc, buf):
+def sculpt(doc, buf, sks):
     """Replace complete tightly packed attribute streams, preserving all others."""
     views = doc["bufferViews"]
     accessors = doc["accessors"]
     data = [buf[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]] for v in views]
     parts = {doc["materials"][p["material"]]["name"]: p for p in doc["meshes"][0]["primitives"]}
-    for name, keys, steps in (("Gun Wood", WOOD, 4), ("Gun Rubber", PAD, 2)):
+    # The short tab changes the export's horizontal bounds. Align both
+    # models by the dark nose insert so they can share the same hand poses.
+    if sks:
+        shift = None
+        for material in ("Gun Rubber", "Gun Metal"):
+            field = accessors[parts[material]["attributes"]["POSITION"]]
+            view = field["bufferView"]
+            pos = np.frombuffer(data[view], "<f4").reshape(-1, 3).copy()
+            if shift is None:
+                tip = pos[pos[:, 2] < -.5, 0]
+                shift = CENTER - (float(tip.max()) + float(tip.min())) / 2
+            if abs(shift) > 1e-7:
+                pos[:, 0] += shift
+                field.update(min=pos.min(axis=0).tolist(), max=pos.max(axis=0).tolist())
+                data[view] = pos.tobytes()
+    stock = WOOD if sks else HUNTER
+    for name, keys, steps in (("Gun Wood", stock, 4), ("Gun Rubber", PAD, 2)):
         part = parts[name]
         attrs = part["attributes"]
         streams = [attrs[key] for key in ("POSITION", "NORMAL", "TEXCOORD_0")] + [part["indices"]]
@@ -140,8 +179,10 @@ def sculpt(doc, buf):
                 any(f.get("byteOffset", 0) or "byteStride" in views[f["bufferView"]] for f in fields)):
             raise ValueError("Unexpected rifle stream layout")
         mesh = surface(keys, steps)
-        if keys is WOOD:
-            for extra in (surface(COVER, 3), surface(LINING, 1)):
+        if keys is stock:
+            extras = [(COVER, 3), (LINING, 1)] if sks else [(LINING, 1)]
+            for profile, density in extras:
+                extra = surface(profile, density)
                 mesh = [np.vstack((a, b)) for a, b in zip(mesh[:3], extra[:3])] + [
                     np.vstack((mesh[3], extra[3] + len(mesh[0])))]
         if keys is PAD:
