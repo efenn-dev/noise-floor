@@ -33,7 +33,7 @@ func test_the_data_and_the_nodes() -> void:
 		check(not WorldMap.on_road(Vector2(n["pos"].x, n["pos"].z), 1.0), "%s: its spot is off the road" % n["id"])
 		check(not WorldMap.on_road(Vector2(n["prop_pos"].x, n["prop_pos"].z), 1.5), "%s: its model is off the road" % n["id"])
 		check(WorldMap.area_at(n["pos"]) not in ["town", "park"], "%s: out in the new world" % n["id"])
-	for kind: String in ["scrap_heap", "well", "fuel_tank", "timber"]:
+	for kind: String in ["scrap_heap", "well", "fuel_tank", "timber", "coal_seam", "oil_seep"]:
 		check(kinds.has(kind), "there is a %s to work" % kind)
 	check(not _node(sim, "scrap_heap", "rich").is_empty() and not _node(sim, "scrap_heap", "poor").is_empty(),
 			"some nodes are rich, some poor")
@@ -62,7 +62,8 @@ func test_extractors_make_their_resource_at_the_nodes_purity() -> void:
 	var sim := _sim()
 	var made := {}
 	for pair: Array in [["scrap_heap", "salvager", "scrap_metal"], ["well", "water_pump", "dirty_water"],
-			["fuel_tank", "fuel_pump", "gas_can"], ["timber", "sawmill", "plank"]]:
+			["fuel_tank", "fuel_pump", "gas_can"], ["timber", "sawmill", "plank"],
+			["coal_seam", "coal_drill", "coal"], ["oil_seep", "pumpjack", "crude_oil"]]:
 		var n := _node(sim, pair[0])
 		var inv := Inventory.new()
 		inv.give_all({"metal_plate": 100, "nails": 100, "scrap_metal": 100, "plank": 100})

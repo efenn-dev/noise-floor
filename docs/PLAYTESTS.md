@@ -18,7 +18,7 @@ Add an entry after playing at least 30 minutes on `main` via `play.bat`. Short a
 
 ## 2026-12-31 (after 1 AM) — Emmitt and the kid joining each other's games, build 6966ea6
 - Broken: "we couldn't bind the pistol to 3 or 2." Dragging a weapon onto a number key was refused, and a soda had taken key 3 from the pistol. Fixed 2026-12-31.
-- Wanted: "He was complaining that he couldn't move his arms or something after joining my game." A joiner can only walk so far: swinging, looting and building there are Phase C.
+- Wanted: "He was complaining that he couldn't move his arms or something after joining my game." A joiner could only walk: swinging, looting and building there came with Phase C, 2026-12-31.
 - Works: both ways of joining got through (the kid into Emmitt's game at 1:09, Emmitt into the kid's at 1:12).
 
 ## 2026-12-31 — Emmitt watching the kid play (day 4 of the kid's own game), build c8fe3dc

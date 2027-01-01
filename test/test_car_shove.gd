@@ -5,6 +5,39 @@ extends "res://test/base_test.gd"
 const MAIN := "res://scenes/main.tscn"
 
 
+func test_a_sideways_jolt_cannot_shove_a_zombie_across_the_bumper() -> void:
+	var sim := SimWorld.new()
+	var car := CarBody.new()
+	car.gravity_scale = 0
+	car.contact_monitor = true
+	car.max_contacts_reported = 6
+	car.collision_mask = Layers.ZOMBIE
+	car.size = Vector3(1.9, 1.5, 4.4)
+	car._add_shape()
+	tree.root.add_child(car)
+	car.set_physics_process(false)
+	var bodies: Array[ZombieBody] = []
+	for sign_z: float in [1.0, -1.0]:
+		var z := ZombieBody.new()
+		z.position = Vector3(0.55 * sign_z, -0.7, 2.45 * sign_z)
+		z.brain = sim.horde.spawn("shambler", z.position)
+		tree.root.add_child(z)
+		z.set_physics_process(false)
+		bodies.append(z)
+	for i in 4:
+		await tree.physics_frame
+	# Low-speed wheel slip points diagonally, but the two bumpers haven't turned.
+	car.linear_velocity = Vector3(0.45, 0.0, 0.7)
+	car._shove_zombies()
+	for z: ZombieBody in bodies:
+		check(car.get_colliding_bodies().has(z), "body touching bumper at %s" % z.position)
+		check(z.brain.knockback.x * z.position.x > 0.0, "shove toward nearest side at %s, got %s" % [z.position, z.brain.knockback])
+		check(z.brain.knockback.z * z.position.z > 0.0, "clear of front or rear bumper")
+		z.queue_free()
+	car.queue_free()
+	await tree.process_frame
+
+
 func test_car_creeps_out_through_zombies_at_the_bumper() -> void:
 	GameSession.skip_menu = true
 	GameSession.skip_hints = true

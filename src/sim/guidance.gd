@@ -46,7 +46,7 @@ const DIG_HOWTO := [
 	"New goal: dig in. Build a Hub at your base (B, Hub; it needs a workbench first). O shows the goals.",
 	"Hub built. E on it: hand in the Salvage rig (20 planks, 20 scrap metal, 10 nails) and it unlocks the Salvager.",
 	"Salvage rig done. Build a Salvager on a scrap heap's yellow spot: there's a small heap just east of Main Street (M shows it).",
-	"Salvager built. Power it (a generator and a pole in reach): it digs scrap on its own. 10 pieces proves it. A belt from its front into a crate keeps them.",
+	"Salvager built. Power it (a generator and a Power line to it): it digs scrap on its own. 10 pieces proves it. A belt from its front into a crate keeps them.",
 ]
 const DIG_DONE := "Your base digs its own scrap. A Sawmill does the same for planks on a timber stand (the Lumber yard milestone; one stands west of Main Street), water and fuel pumps too."
 var dig_active := false
@@ -323,7 +323,7 @@ func shelter_complete(build: BuildGrid, player_pos: Vector3 = Vector3.INF) -> bo
 ## V29: whether the player is protected from the first-night wave right now. Unlike objective progress,
 ## a finished hut elsewhere does not protect you: you must be standing inside it.
 func is_sheltered(build: BuildGrid, player_pos: Vector3) -> bool:
-	var cell := BuildGrid.world_to_cell(player_pos)
+	var cell := BuildGrid.cell_at(player_pos)  # upstairs, the room up there
 	if _player_foundation(build, cell):
 		var room := _room(build, cell)
 		return bool(room["enclosed"]) and bool(room["door"]) and int(room["walls"]) >= 3 \

@@ -30,6 +30,7 @@ func _busy_world() -> SimWorld:
 	sim.build.place("press", Vector2i(2, 0), E, sim.inventory)
 	sim.build.place("generator", Vector2i(3, 0), E, sim.inventory)
 	sim.power.load_fuel(sim.build.key_for("generator", Vector2i(3, 0)), sim.inventory)
+	sim.power.wire_nearby()
 	sim.factory.machines[Vector2i(0, 0)].input["scrap_metal"] = 15
 	sim.build.place("door", Vector2i(0, 0), N, sim.inventory)
 	sim.toggle_door(sim.build.key_for("door", Vector2i(0, 0), N))

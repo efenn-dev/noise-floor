@@ -136,7 +136,11 @@ func _draw_arc(visible_now: bool) -> void:
 
 func _sync_projectiles() -> void:
 	var live := {}
-	for bolt: Dictionary in sim.projectiles:
+	var bolts := sim.projectiles.duplicate()
+	for shot: Dictionary in sim.flight.flying:
+		if shot["base"] == "crossbow":
+			bolts.append(shot)
+	for bolt: Dictionary in bolts:
 		var id := int(bolt["id"])
 		live[id] = true
 		if not _flying.has(id):
@@ -146,7 +150,8 @@ func _sync_projectiles() -> void:
 		node.global_position = bolt["pos"]
 		var velocity: Vector3 = bolt["velocity"]
 		if velocity.length() > 0.05:
-			node.look_at(node.global_position + velocity, Vector3.UP)
+			var up := Vector3.RIGHT if absf(velocity.normalized().y) > 0.999 else Vector3.UP
+			node.look_at(node.global_position + velocity, up)
 	for body: Dictionary in sim.thrown:
 		var id := int(body["id"])
 		live[id] = true
@@ -164,8 +169,18 @@ func _sync_projectiles() -> void:
 
 
 func _sync_pickups() -> void:
+	for container_id: String in _pickups.keys():
+		if not sim.projectile_pickups.has(container_id) or not sim.loot.containers.has(container_id) \
+				or sim.loot.inventory(container_id).count("bolt") <= 0:
+			(_pickups[container_id] as Node).queue_free()
+			_pickups.erase(container_id)
 	for container_id: String in sim.projectile_pickups:
-		if not sim.loot.containers.has(container_id) or _pickups.has(container_id):
+		if _pickups.has(container_id):
+			var existing: StaticBody3D = _pickups[container_id]
+			if existing.position != sim.projectile_pickups[container_id]:
+				existing.position = sim.projectile_pickups[container_id]
+			continue
+		if not sim.loot.containers.has(container_id) or sim.loot.inventory(container_id).count("bolt") <= 0:
 			continue
 		var body := StaticBody3D.new()
 		body.name = "RecoveredBolt"
@@ -181,10 +196,6 @@ func _sync_pickups() -> void:
 		body.add_child(collision)
 		add_child(body)
 		_pickups[container_id] = body
-	for container_id: String in _pickups.keys():
-		if not sim.loot.containers.has(container_id) or sim.loot.inventory(container_id).count("bolt") <= 0:
-			(_pickups[container_id] as Node).queue_free()
-			_pickups.erase(container_id)
 
 
 func _play_events() -> void:
@@ -242,12 +253,12 @@ func _model(item: String) -> Node3D:
 	return node
 
 
-func _bolt_model() -> Node3D:
+static func _bolt_model() -> Node3D:
 	var root := Node3D.new()
 	var shaft := MeshInstance3D.new()
 	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = 0.006
-	cylinder.bottom_radius = 0.006
+	cylinder.top_radius = 0.009
+	cylinder.bottom_radius = 0.009
 	cylinder.height = 0.55
 	shaft.mesh = cylinder
 	shaft.rotation_degrees.x = 90.0
@@ -256,4 +267,10 @@ func _bolt_model() -> Node3D:
 	material.roughness = 0.85
 	shaft.material_override = material
 	root.add_child(shaft)
+	# The fletching makes the tail readable against work clothes and gravel.
+	var vanes := TownMesh.new()
+	for i in 3:
+		var basis := Basis(Vector3.BACK, i * TAU / 3.0)
+		vanes.box(basis * Vector3(0, 0.017, 0.19), Vector3(0.004, 0.027, 0.088), Color("e0a13f"), basis)
+	vanes.finish(root, "Fletching", TownMesh.paint())
 	return root

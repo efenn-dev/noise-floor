@@ -10,6 +10,8 @@ extends RefCounted
 ## caller: guns, melee, thrown things, bodies).
 
 const KINDS := {
+	"grit": {"amount": 14, "lifetime": 0.56, "speed": Vector2(0.8, 2.5), "gravity": -6.0, "spread": 62.0,
+			"size": Vector2(0.04, 0.11), "color": Color(0.42, 0.33, 0.23, 0.8)},
 	"blood": {"amount": 24, "lifetime": 0.55, "speed": Vector2(1.6, 3.6), "gravity": -9.8, "spread": 38.0,
 			"size": Vector2(0.05, 0.11), "color": Color(0.32, 0.02, 0.02)},
 	"blood_head": {"amount": 40, "lifetime": 0.7, "speed": Vector2(2.2, 5.0), "gravity": -9.8, "spread": 60.0,
@@ -17,16 +19,18 @@ const KINDS := {
 	"glass": {"amount": 34, "lifetime": 0.9, "speed": Vector2(1.2, 3.6), "gravity": -9.8, "spread": 75.0,
 			"size": Vector2(0.02, 0.05), "color": Color(0.82, 0.92, 0.97, 0.9)},
 	"wood": {"amount": 18, "lifetime": 0.8, "speed": Vector2(1.0, 3.0), "gravity": -9.8, "spread": 60.0,
-			"size": Vector2(0.03, 0.07), "color": Color(0.46, 0.33, 0.19)},
-	"spark": {"amount": 16, "lifetime": 0.32, "speed": Vector2(2.4, 5.5), "gravity": -9.8, "spread": 55.0,
-			"size": Vector2(0.015, 0.04), "color": Color(1.0, 0.72, 0.28)},
+			"size": Vector2(0.03, 0.074), "color": Color(0.79, 0.55, 0.29)},
+	"spark": {"amount": 22, "lifetime": 0.36, "speed": Vector2(2.4, 5.5), "gravity": -9.8, "spread": 55.0,
+			"size": Vector2(0.026, 0.06), "color": Color(1.0, 0.72, 0.28)},
 	"sweet": {"amount": 34, "lifetime": 0.5, "speed": Vector2(2.6, 6.0), "gravity": -6.0, "spread": 70.0,
 			"size": Vector2(0.03, 0.08), "color": Color(1.0, 0.92, 0.45)},
 	"dust": {"amount": 12, "lifetime": 0.9, "speed": Vector2(0.4, 1.4), "gravity": -0.6, "spread": 55.0,
 			"size": Vector2(0.1, 0.26), "color": Color(0.55, 0.52, 0.47, 0.75)},
 }
 
-static var _meshes: Dictionary = {}  # kind -> QuadMesh with its billboard material
+static var _meshes: Dictionary = {}
+const MAX_SCARS := 48
+const SCAR_TIME := 12.0
 
 const SPLAT := preload("res://assets/textures/blood_splat.png")
 const MAX_STAINS := 48
@@ -99,12 +103,17 @@ static func spawn(parent: Node, pos: Vector3, normal: Vector3, kind: String) -> 
 	var k: Dictionary = KINDS.get(kind, KINDS["dust"])
 	var p := CPUParticles3D.new()
 	p.name = "Impact_" + kind
+	# The emitter may advance on tree entry. Anchor the entire burst before that
+	# first frame, even under a moving camera or a translated scene root.
+	p.emitting = false
 	p.top_level = true
+	p.local_coords = true
 	p.one_shot = true
 	p.explosiveness = 0.95
 	p.amount = k["amount"]
 	p.lifetime = k["lifetime"]
 	p.direction = normal if normal.length() > 0.1 else Vector3.UP
+	p.position = pos + p.direction * 0.03
 	p.spread = k["spread"]
 	p.initial_velocity_min = k["speed"].x
 	p.initial_velocity_max = k["speed"].y
@@ -118,15 +127,37 @@ static func spawn(parent: Node, pos: Vector3, normal: Vector3, kind: String) -> 
 	fade.set_color(1, Color(k["color"], 0.0))
 	p.color_ramp = fade
 	p.mesh = _mesh(kind)
+	if kind in ["glass", "wood", "spark"]:
+		p.particle_flag_align_y = true
+		p.angular_velocity_min = -620
+		p.angular_velocity_max = 620
+		p.angle_min = -180
+		p.angle_max = 180
 	p.finished.connect(p.queue_free)
 	parent.add_child(p)
-	p.position = pos + p.direction * 0.03  # just off the surface (top_level, so this is world space)
 	p.emitting = true
 	return p
 
 
-static func _mesh(kind: String) -> QuadMesh:
+static func _mesh(kind: String) -> Mesh:
 	if not _meshes.has(kind):
+		if kind in ["glass", "wood", "spark"]:
+			var chip: PrimitiveMesh = PrismMesh.new() if kind == "glass" else BoxMesh.new()
+			if kind == "glass":
+				(chip as PrismMesh).size = Vector3(0.68, 1.65, 0.12)
+			else:
+				(chip as BoxMesh).size = Vector3(0.28, 2.6, 0.28) if kind == "spark" else Vector3(0.27, 1.58, 0.17)
+			var finish := StandardMaterial3D.new()
+			finish.vertex_color_use_as_albedo = true
+			finish.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			finish.roughness = 0.14 if kind == "glass" else 0.67
+			if kind == "spark":
+				finish.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				finish.albedo_color = Color(3.4, 1.65, 0.5)
+				finish.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			chip.material = finish
+			_meshes[kind] = chip
+			return chip
 		var q := QuadMesh.new()
 		q.size = Vector2.ONE
 		var mat := StandardMaterial3D.new()
@@ -138,6 +169,47 @@ static func _mesh(kind: String) -> QuadMesh:
 		q.material = mat
 		_meshes[kind] = q
 	return _meshes[kind]
+
+
+## Two irregular rings share a mesh per surface. No projection onto an object behind the hit.
+static func scar(parent: Node, event: Dictionary) -> MeshInstance3D:
+	var kind: String = event.fx
+	var key := "scar_" + kind
+	if not _meshes.has(key):
+		var rim := Color("bcbaba") if kind == "spark" else (Color("d29a5e") if kind == "wood" else Color("b8b09f"))
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 11:
+			var a := float(i) * TAU / 11.0
+			var b := float(i + 1) * TAU / 11.0
+			for layer in 2:
+				var scale := 1.0 if layer == 0 else 0.64
+				var ra := (0.052 + 0.009 * sin(i * 7.2)) * scale
+				var rb := (0.052 + 0.009 * sin(((i + 1) % 11) * 7.2)) * scale
+				st.set_color(rim if layer == 0 else Color("201e19"))
+				for pt: Vector3 in [Vector3.ZERO, Vector3(cos(a), 0, sin(a)) * ra, Vector3(cos(b), 0, sin(b)) * rb]:
+					st.set_normal(Vector3.UP)
+					st.add_vertex(pt + Vector3.UP * layer * 0.001)
+		var paint := StandardMaterial3D.new()
+		paint.vertex_color_use_as_albedo = true
+		paint.roughness = 0.92
+		st.set_material(paint)
+		_meshes[key] = st.commit()
+	var mark := MeshInstance3D.new()
+	mark.name = "RoundStrike"
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mark.mesh = _meshes[key]
+	mark.top_level = true
+	parent.add_child(mark)
+	var basis := basis_facing(event.normal)
+	mark.global_transform = Transform3D(basis, event.pos + basis.y * 0.006)
+	if kind == "wood":
+		mark.scale = Vector3(0.65, 1, 1.65)
+	if event.base == "shotgun":
+		mark.scale *= 0.56
+	mark.set_meta("key", event.get("piece", ""))
+	mark.set_meta("time", SCAR_TIME)
+	return mark
 
 
 ## A white dot fading to clear at its edge.

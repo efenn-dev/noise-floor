@@ -13,11 +13,11 @@ const OVERHANG := 0.3
 const CANOPY_THICK := 0.45
 ## Sign boards: [board colour, text colour] by shop.
 const SIGN_COLORS := {
-	"grocery": [Color(0.16, 0.42, 0.2), Color(0.95, 0.93, 0.85)],
-	"pharmacy": [Color(0.92, 0.92, 0.9), Color(0.75, 0.12, 0.12)],
-	"hardware": [Color(0.78, 0.4, 0.1), Color(0.1, 0.1, 0.1)],
-	"police": [Color(0.12, 0.2, 0.42), Color(0.95, 0.95, 0.95)],
-	"gas_station": [Color(0.72, 0.12, 0.1), Color(0.98, 0.95, 0.85)],
+	"grocery": [Color("235146"), Color("ffedbd")],
+	"pharmacy": [Color("f0dfbc"), Color("912d28")],
+	"hardware": [Color("e0a03c"), Color("242c2f")],
+	"police": [Color("233e56"), Color("f2ddaf")],
+	"gas_station": [Color("a83326"), Color("fff0cf")],
 }
 
 var sim: SimWorld
@@ -75,7 +75,7 @@ func _shop(s: Dictionary, roof_mat: Material, ceiling_mat: Material) -> void:
 	var colors: Array = SIGN_COLORS.get(s["name"], [Color(0.3, 0.3, 0.3), Color.WHITE])
 	var door: Vector2i = s["door_cell"]
 	var sx := clampf((door.x + 0.5) * BuildGrid.GRID, r.position.x + 3.0, r.end.x - 3.0)
-	var board_w := minf(r.size.x - 1.0, 1.0 + 0.62 * String(s["sign"]).length())
+	var board_w := sign_width(s)
 	var board_mat := StandardMaterial3D.new()
 	board_mat.albedo_color = colors[0]
 	board_mat.roughness = 0.6
@@ -92,6 +92,10 @@ func _shop(s: Dictionary, roof_mat: Material, ceiling_mat: Material) -> void:
 	label.rotation.y = 0.0 if s["north"] else PI
 	add_child(label)
 	signs.append(label)
+
+
+static func sign_width(shop: Dictionary) -> float:
+	return minf(shop.rect.size.x - 1.0, 1.0 + 0.62 * String(shop.sign).length())
 
 
 func _prop(p: Dictionary) -> StaticBody3D:

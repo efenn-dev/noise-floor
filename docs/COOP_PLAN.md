@@ -1,5 +1,9 @@
 # Co-op plan: The kid plays with Emmitt
 
+**Private build update, 31 December 2026.** Phase C now includes the factory panels. In the [linked trial](FOUNDRY_ROADMAP.md), `fire_round` sends origin, direction, weapon ID, aim and a trigger number. The host checks the weapon, runs the flight and sends numbered impact effects at refresh time. Guest hit reports for bullets, pellets and bolts are retired.
+
+The railway and Ballistics III build uses the discovery and join tag `noise-floor-rail-flight-1`. Both players need this build. The guest can swap station roles. The host synchronizes the line, cart and cargo, resolves cover, creates impact noise and drives the horde. A numbered pass near a teammate is played locally by that listener. Bone, direction and material cues on impact are transient. Surviving ammunition uses the existing recovery path. Old saves default to an empty railway. The Diversion practice scene is solo. The original plan follows.
+
 *Written 2026-10-19 by Claude Fable 5.1 at Emmitt's request ("my son really wants to play with me so could you start planning for that"). This is a plan, not a build. It says what two-player means for this game, the one design I recommend, the order of work, and the three decisions Emmitt owns.*
 
 ## In plain words
@@ -57,7 +61,7 @@ The sim's one `player` becomes `players[]`, with everything that was one-per-gam
 - The joiner receives the world as the host has it (seed, every piece, machines, containers' searched flags, zombies) and builds it with the same code a save-load uses today; then a steady stream of small refreshes: players, zombies within view, belt items, machine states, pieces changed, the clock. Order of magnitude on a home network: a few dozen kilobytes a second. Fine.
 - The other player is drawn as a capsule with a name tag for now; the local player walks and looks as today. No actions yet.
 
-### Phase C — the kid can play (2 sessions)
+### Phase C — the kid can play (2 sessions) — DONE 2026-12-31 (see the devlog)
 
 - Every action the drawing code asks the sim for (E, swing, fire, build, take down, loot moves, equip, use, hotbar, car, workbench, hub, sensors) goes through one small gate: run locally, send to the host. The host runs it and the refresh carries the result. Messages come back to the player who acted.
 - HUD, screens and the build menu read the local player. The objectives panel shows the shared chapters.

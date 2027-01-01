@@ -14,6 +14,7 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from guard_art import band  # noqa: E402
 from kit import box, cylinder, deg, finish, material, reset  # noqa: E402
 
 
@@ -81,7 +82,8 @@ gun_metal = material("Gun Metal", (0.050, 0.060, 0.066), 0.88, 0.28)
 gun_wood = material("Gun Wood", (0.22, 0.075, 0.024), 0.0, 0.38)
 gun_rubber = material("Gun Rubber", (0.012, 0.014, 0.014), 0.0, 0.93)
 
-# A continuous, shaped walnut stock: broad butt, narrow wrist, then a tapered fore-end.
+# Base envelope for finish(). The wear bake replaces the wood and pad with
+# the final profiles from rifle_stock.py in the centred game coordinate system.
 profile("Stock_Butt", [
     (0.520, 0.021, -0.004, 0.086),
     (0.455, 0.023, -0.001, 0.105),
@@ -116,20 +118,25 @@ profile("Butt_Pad", [
 box("Receiver", (0.034, 0.205, 0.043), (0.0, 0.034, 0.126), gun_metal, 0.0045)
 cylinder("Receiver_Ring", 0.021, 0.044, (0.0, -0.055, 0.127), gun_metal, vertices=24,
          rotation=(deg(90), 0.0, 0.0), bevel=0.001)
-box("Magazine_Plate", (0.030, 0.082, 0.008), (0.0, 0.034, 0.066), gun_metal, 0.0015)
+profile("Magazine_Plate", [
+    (-.016, .012, .055, .063), (.009, .014, .050, .063),
+    (.039, .014, .036, .063), (.069, .014, .033, .063), (.073, .013, .034, .063),
+], gun_metal, .0018)
+# A dark centre visible at the ends of the short top panel.
+box("Forend_Shadow", (.020, .291, .020), (0.0, -.211, .113), gun_metal, .0025)
 box("Bolt_Body", (0.010, 0.082, 0.010), (-0.017, 0.090, 0.132), gun_metal, 0.002)
 rod("Bolt_Handle", (-0.020, 0.103, 0.131), (-0.048, 0.103, 0.105), 0.0046, gun_metal, 14)
 cylinder("Bolt_Knob", 0.0070, 0.012, (-0.053, 0.103, 0.101), gun_metal, vertices=16,
          rotation=(0.0, deg(55), 0.0), bevel=0.0012)
 
 # Open trigger guard, separate curved trigger and rear safety tab.
-rod("Trigger_Guard", (-0.013, 0.092, 0.069), (-0.013, 0.074, 0.038), 0.0024, gun_metal)
-rod("Trigger_Guard_Bottom", (-0.013, 0.074, 0.038), (-0.013, 0.145, 0.040), 0.0024, gun_metal)
-rod("Trigger_Guard_Rear", (-0.013, 0.145, 0.040), (-0.013, 0.151, 0.068), 0.0024, gun_metal)
-rod("Trigger_Guard_Right", (0.013, 0.092, 0.069), (0.013, 0.074, 0.038), 0.0024, gun_metal)
-rod("Trigger_Guard_Right_Bottom", (0.013, 0.074, 0.038), (0.013, 0.145, 0.040), 0.0024, gun_metal)
-rod("Trigger_Guard_Right_Rear", (0.013, 0.145, 0.040), (0.013, 0.151, 0.068), 0.0024, gun_metal)
-rod("Trigger", (0.0, 0.097, 0.067), (0.0, 0.109, 0.047), 0.0019, gun_metal, 12)
+band("Trigger_Guard", [
+    (.082, .064), (.080, .043), (.082, .029), (.090, .022), (.101, .020),
+    (.128, .020), (.140, .023), (.146, .033), (.148, .063),
+], .014, .0048, gun_metal)
+band("Trigger", [
+    (.109, .063), (.114, .050), (.119, .043), (.119, .036), (.114, .029),
+], .007, .006, gun_metal)
 box("Safety", (0.009, 0.019, 0.004), (-0.011, 0.138, 0.151), gun_metal, 0.001)
 
 # Tapered free-floating barrel, crown/bore and simple iron sights.

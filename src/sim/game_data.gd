@@ -4,7 +4,7 @@ extends RefCounted
 
 const DIR := "res://data/"
 const KINDS := ["foundation", "wall", "door", "barricade", "window", "belt", "machine", "bed", "storage", "generator", "solar",
-		"pole", "trap", "turret", "prop", "workbench",
+		"pole", "wire", "trap", "turret", "prop", "workbench",
 		# M15: automated defense
 		"hopper", "sensor", "floodlight", "noisemaker", "bear_trap", "tripwire", "fence", "repair_station",
 		# M16: heat
@@ -14,7 +14,11 @@ const KINDS := ["foundation", "wall", "door", "barricade", "window", "belt", "ma
 		# F3: belt routing
 		"splitter", "merger",
 		# F5: supply carts
-		"cart_stop"]
+		"cart_stop",
+		# Upper floors
+		"ramp",
+		# The railway
+		"rail", "rail_station"]
 
 var items: Dictionary = {}       # id -> {name}
 var buildables: Dictionary = {}  # id -> {name, kind, size: Vector3, cost: {item: int}}
@@ -109,7 +113,10 @@ func load_from(raw_items: Dictionary, raw_buildables: Dictionary, raw_kit: Dicti
 			"watts_out": float(b.get("watts_out", 0.0)),  # power a generator or panel makes
 			"fuel": b.get("fuel", ""),
 			"burn_time": float(b.get("burn_time", 0.0)),  # seconds of full load per fuel item
-			"reach": float(b.get("reach", 0.0)),          # how far a power pole connects
+			"fuel_max": int(b.get("fuel_max", PowerGrid.MAX_CANS)),  # how many of them a generator holds
+			"reach": float(b.get("reach", 0.0)),          # how long a power line may be: this pole's, or any line's
+			"wires": int(b.get("wires", 0)),              # how many power lines a pole takes
+			"per": float(b.get("per", 0.0)),              # a power line costs its cost once for every this many metres
 			"damage": float(b.get("damage", 0.0)),        # trap: per second; turret: per shot
 			"slow": float(b.get("slow", 1.0)),            # trap: speed factor for zombies on it
 			"range": float(b.get("range", 0.0)),          # turret reach in m
@@ -118,6 +125,8 @@ func load_from(raw_items: Dictionary, raw_buildables: Dictionary, raw_kit: Dicti
 			"ammo_cap": int(b.get("ammo_cap", 0)),
 			"sense": str(b.get("sense", "")),  # M15: a sensor's kind ("motion" or "noise"; F5: "night", the dusk timer)
 			"action": str(b.get("action", "")),  # F5: a sensor's action when built ("" = the first in action_order)
+			"lift": bool(b.get("lift", false)),  # a belt that goes straight up a floor
+			"slope": bool(b.get("slope", false)),  # a belt that goes up a floor over two squares
 			"sound": int(b.get("sound", 1)),
 			"cap": int(b.get("cap", 0)),          # F5: a cart stop's cart: how many items it carries
 			"speed": float(b.get("speed", 0.0)),  # F5: and how fast it drives (m/s)  # F5: how many walls' worth of sound an edge piece stops (a soundproof wall: 2)
@@ -180,6 +189,10 @@ func validate() -> PackedStringArray:
 				errors.append("machine '%s' can switch to unknown recipe '%s'" % [id, r])
 		if b["kind"] in ["generator", "solar"] and b["watts_out"] <= 0.0:
 			errors.append("%s '%s' needs a positive watts_out" % [b["kind"], id])
+		if b["kind"] == "pole" and b["wires"] < 2:
+			errors.append("pole '%s' needs to take 2 wires or more" % id)
+		if b["kind"] == "wire" and (b["per"] <= 0.0 or b["reach"] <= 0.0):
+			errors.append("wire '%s' needs a positive reach and per (the metres its cost buys)" % id)
 		if b["kind"] == "generator" and (not items.has(b["fuel"]) or b["burn_time"] <= 0.0):
 			errors.append("generator '%s' needs a known fuel item and a positive burn_time" % id)
 		if b["kind"] == "trap" and (b["damage"] <= 0.0 or b["slow"] <= 0.0 or b["slow"] > 1.0):

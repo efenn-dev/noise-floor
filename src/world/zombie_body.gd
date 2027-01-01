@@ -75,6 +75,8 @@ const LOOKS := {
 const LOOPED := ["Idle", "Walk", "Run", "Punch", "Crawl"]
 const MOANS := 13  # assets/sounds/zombie/moan_NN.wav (CC0, assets/CREDITS.md)
 const GRUNTS := 11  # assets/sounds/zombie/grunt_NN.wav
+static var others: Array[Vector3] = []  # co-op C: where the other living players stand (main.gd, each frame, on the host)
+static var player_dead := false  # and whether this PC's player isn't one of the living
 static var puppet_all := false  # Co-op B: on a joiner every body follows the brain the host refreshes (_puppet)
 
 var brain: ZombieBrain
@@ -121,6 +123,10 @@ var body_variant := ""
 var _anim: AnimationPlayer
 var _last_hp := INF
 var _flinch := 0.0  # seconds left of the hit reaction
+var _impact_tilt := Vector2.ZERO
+var _impact_left := 0.0
+var _knee_left := 0.0
+var _bolts: Array[Node3D] = []
 var _voice: AudioStreamPlayer3D
 var _next_moan := 3.0
 var _was_attacking := false
@@ -193,6 +199,7 @@ func setup(p_brain: ZombieBrain, p_player: Node3D) -> void:
 				mesh.set_surface_override_material(i, _material_for_look(source, texture, float(mapping["tile_m"]), tint))
 			elif tint != source.albedo_color:
 				mesh.set_surface_override_material(i, _plain_material_for_look(source, tint))
+	ResidentDetails.dress(_model, body_variant, float(look.get("dim", 0.0)))
 	_build_hitboxes()  # V33: after the body and its size are final
 	_show_glow()
 
@@ -397,6 +404,7 @@ func _init() -> void:
 	_build_mesh()
 	agent = NavigationAgent3D.new()
 	agent.path_desired_distance = 0.6
+	agent.path_height_offset = 0.5  # the walking map floats two of its 0.25 m steps up: on a ramp that kept a point out of reach
 	agent.target_desired_distance = 0.6
 	agent.radius = RADIUS
 	agent.height = HEIGHT
@@ -414,7 +422,7 @@ func _physics_process(delta: float) -> void:
 		brain.climb_landing = Vector3.INF
 		_end_climb_collision()
 	if (_frame + brain.id) % 10 == 0:
-		_far = player != null and global_position.distance_to(player.global_position) > REST_BEYOND
+		_far = player != null and global_position.distance_to(_nearest_feet()) > REST_BEYOND
 	_rest(_far and not brain.is_dead() and (brain.state == ZombieBrain.State.IDLE or brain.state == ZombieBrain.State.WANDER)
 			and brain.knockback == Vector3.ZERO and brain.hp >= _last_hp and brain.screaming <= 0.0)
 	if resting:
@@ -554,14 +562,30 @@ func _steer() -> Vector3:
 		dir = _flat(agent.get_next_path_position() - global_position)
 	if dir.length() < 0.05:
 		dir = _flat(brain.target_pos - global_position)  # no path (or path ends short): head straight in
+	# Upper floors: as near as it can walk, and what it's after is still a floor over it.
+	brain.cut_off = agent.is_navigation_finished() and brain.target_pos.y - global_position.y > ZombieBrain.ARM
 	return dir if dir.length() > 0.3 else Vector3.ZERO
+
+
+## The player it minds (co-op C): the nearest living one, as Horde.nearest_player picks.
+func _nearest_feet() -> Vector3:
+	var best := player.global_position
+	if others.is_empty():
+		return best
+	var best_d := _flat(best - global_position).length_squared() if not player_dead else INF
+	for at: Vector3 in others:
+		var d := _flat(at - global_position).length_squared()
+		if d < best_d:
+			best_d = d
+			best = at
+	return best
 
 
 func _has_line_of_sight() -> bool:
 	if player == null:
 		return false
 	var from := global_position + Vector3.UP * brain.eye_height()
-	var to := player.global_position + Vector3.UP * 1.5
+	var to := _nearest_feet() + Vector3.UP * 1.5
 	var query := PhysicsRayQueryParameters3D.create(from, to, Layers.WORLD | Layers.BUILT, [get_rid()])
 	if player is CollisionObject3D:
 		query.exclude = [get_rid(), player.get_rid()]
@@ -704,6 +728,41 @@ func _set_body(index: int) -> void:
 	_anim.play("Idle")
 
 
+## The imported model faces +Z, so its local tilt is turned through PI by _set_body.
+func react_to_round(event: Dictionary) -> void:
+	var incoming: Vector3 = event.direction
+	var local := global_basis.inverse() * incoming
+	var side := signf(to_local(event.pos).x)
+	_impact_tilt = Vector2(-local.z * 0.12, local.x * 0.12 + side * (0.13 if event.zone == "arm" else 0.035))
+	_impact_left = 0.33
+	if event.zone == "leg":
+		_knee_left = 0.65
+	if not event.embedded:
+		return
+	var socket := _model.find_child(str(event.bone), true, false) as Node3D if event.bone != "" else null
+	if socket == null:
+		return
+	# Bolt is purely visual. The host tracks recoverable ammo on the corpse.
+	var bolt := Thrower._bolt_model()
+	socket.add_child(bolt)
+	var up := Vector3.RIGHT if absf(incoming.y) > 0.99 else Vector3.UP
+	bolt.global_transform = Transform3D(Basis.looking_at(incoming, up), event.pos - incoming * 0.18)
+	_bolts.append(bolt)
+	if _bolts.size() > 4:
+		var old: Node3D = _bolts.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
+
+
+func clear_reactions() -> void:
+	for bolt: Node3D in _bolts:
+		if is_instance_valid(bolt):
+			bolt.queue_free()
+	_bolts.clear()
+	_impact_left = 0.0
+	_knee_left = 0.0
+
+
 ## Pick the animation from what the brain is doing and how fast the body really moves.
 func _animate(delta: float) -> void:
 	if brain.hp < _last_hp and not brain.is_dead():
@@ -718,6 +777,15 @@ func _animate(delta: float) -> void:
 	var climb_wave := sin(PI * brain.climb_fraction())
 	_model.rotation.x = deg_to_rad(float(brain.stats.get("climb_tilt_deg", 35.0))) * climb_wave if climbing else 0.0
 	_model.position.y = -float(brain.stats.get("climb_dip", 0.22)) * climb_wave if climbing else 0.0
+	_impact_left = maxf(0.0, _impact_left - delta)
+	_knee_left = maxf(0.0, _knee_left - delta)
+	_model.rotation.z = 0.0
+	if not brain.is_dead() and not climbing:
+		var kick := sin(sqrt(1.0 - _impact_left / 0.33) * PI) if _impact_left > 0.0 else 0.0
+		_model.rotation.x += _impact_tilt.x * kick
+		_model.rotation.z = _impact_tilt.y * kick
+		if _knee_left > 0.0 and not brain.stats.has("crawl_anim_speed"):
+			_model.position.y -= 0.13 * sin(_knee_left / 0.65 * PI)
 	if brain.is_dead() and death_style == "forward":
 		var tip := forward_tilt(_fall)  # V35: over forwards, toward you, about its feet
 		_model.rotation.x = tip

@@ -47,6 +47,7 @@ func _add_truck(t: Dictionary) -> StaticBody3D:
 	body.position = t["pos"]
 	body.rotation.y = float(t["yaw"])
 	body.set_meta("container_id", t["id"])  # E searches its back; a swing strips it once the horn's quiet
+	body.set_meta("shot_surface", "Steel")
 	var path := "res://assets/models/%s.glb" % type
 	if ResourceLoader.exists(path):
 		var model := (load(path) as PackedScene).instantiate() as Node3D
@@ -73,6 +74,7 @@ func _add_pile(p: Dictionary) -> StaticBody3D:
 	body.position = p["pos"]
 	body.rotation.y = float(hash(str(p["id"])) % 628) / 100.0  # each pile lies its own way
 	body.set_meta("resource_node", p["id"])
+	body.set_meta("shot_surface", NodeView.PROP_SURFACES.get(model_id, "Cover"))
 	var path := "res://assets/models/%s.glb" % model_id
 	if ResourceLoader.exists(path):
 		var model := (load(path) as PackedScene).instantiate() as Node3D

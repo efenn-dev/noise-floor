@@ -8,6 +8,8 @@ const SAVE_FOLDER := "user://saves"
 const LEGACY_SAVE_PATH := "user://save.json"
 const SAVE_PATH := SAVE_FOLDER + "/slot_1.json"
 const AUTOSAVE_SECONDS := 300.0
+## A game started straight from flags (play.bat --demo-belts) saves here, never over someone's slot.
+const TRY_OUT_PATH := "user://try_out.json"
 
 ## Path of a save to load as soon as the scene has rebuilt the town ("" = start fresh).
 static var pending_load := ""
@@ -38,6 +40,13 @@ static var build_printed := false
 static var net_role := ""
 ## Co-op B: the name typed on the join screen (the host sees it over your head).
 static var net_name := ""
+
+
+## For a game started by flags: nobody picked a slot, so its saves (autosave too) go to a file of their own.
+static func keep_off_slots() -> void:
+	if not skip_menu and not started and save_path == SAVE_PATH:
+		save_path = TRY_OUT_PATH
+		current_slot_name = "Trying things out"
 
 
 static func slot_path(slot: int) -> String:
@@ -200,6 +209,16 @@ static func migrate_legacy_save() -> String:
 
 ## The build being played, for the title screen, the session log and the console. "dev build" when
 ## play.bat didn't write one (running from the editor, a test, a cloud session).
+## Whether another copy's version line names the same build as this one's (its first word is the commit; two PCs may
+## write it at different lengths). A copy without one can't be told apart, so it passes.
+static func same_version(other: String) -> bool:
+	var mine := version_line().get_slice(" ", 0)
+	var theirs := other.get_slice(" ", 0)
+	if other in ["", "dev build"] or version_line() == "dev build":
+		return true
+	return mine.begins_with(theirs) or theirs.begins_with(mine)
+
+
 static func version_line() -> String:
 	if not FileAccess.file_exists(version_path):
 		return "dev build"

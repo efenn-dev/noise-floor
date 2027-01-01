@@ -21,6 +21,7 @@ const ROAD_MAX := 180.0
 const WANDER_MIN := 70.0
 const WANDER_MAX := 120.0
 const SPREAD := 4.0  # a wave stands this far either way of its starting point
+const CROWD_REACH := 500.0  # the wave limit (max_alive) counts the living this near what they'd come for: the town and all round it, not the far land's own
 const MIN_FLAT := 70.0  # and never closer than this in a straight line (a parallel street can be far by road)
 
 var cfg: Dictionary
@@ -91,7 +92,7 @@ func tick(dt: float, noise: NoiseField, night: bool, horde: Horde) -> Dictionary
 	var wanted := difficulty.count(count_rule, int(cfg[kind]), 1) if difficulty != null else int(cfg[kind])
 	var loud := loud_multiplier()
 	wanted = roundi(wanted * loud)
-	var size := mini(wanted, int(cfg["max_alive"]) - horde.alive_count())
+	var size := mini(wanted, int(cfg["max_alive"]) - horde.alive_near(lure["pos"], CROWD_REACH))
 	if size <= 0:
 		return {}
 	var by_road := kind != "wanderers"

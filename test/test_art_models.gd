@@ -4,7 +4,8 @@ extends "res://test/base_test.gd"
 ## and generators carry the status lamp FactoryView recolours, and turrets the Head it aims.
 
 const LAMP_ALLOWANCE := 0.2  # tools/art/kit.py: a lamp or turret head may rise this far above the box
-const OVERHANG := {"power_pole": Vector3(0.4, 0.0, 0.05), "floodlight": Vector3(0.4, 0.0, 0.05)}  # the crossbar is wider than the pole (M15: the floodlight is a pole too)
+const OVERHANG := {"power_pole": Vector3(0.4, 0.0, 0.05), "power_tower": Vector3(1.25, 0.0, 0.0), "floodlight": Vector3(0.4, 0.0, 0.05),
+		"belt_lift": Vector3(0.0, 0.0, 0.35)}  # the crossbar is wider than the pole (M15: the floodlight is a pole too)
 const SLACK := 0.01
 
 
@@ -20,7 +21,8 @@ func test_models_fit_their_pieces() -> void:
 		var meshes := root.find_children("*", "MeshInstance3D", true, false)
 		var lamp := root.get_node_or_null("Lamp")
 		var head := root.get_node_or_null("Head")
-		check(meshes.size() <= 2, "%s is one merged mesh plus its lamp or head (%d meshes)" % [id, meshes.size()])
+		var signs := 2 if id == "rail_station" else (1 if id == "pumpjack" else 0)  # a board for loading and one for unloading; the beam
+		check(meshes.size() <= 2 + signs, "%s is one merged mesh plus its lamp or head (%d meshes)" % [id, meshes.size()])
 		if data.buildables[id]["kind"] in ["machine", "generator"]:
 			check(lamp is MeshInstance3D, "%s has a Lamp directly under the model root" % id)
 		if data.buildables[id]["kind"] == "turret":
@@ -41,6 +43,8 @@ func test_models_fit_their_pieces() -> void:
 func test_models_face_the_right_way() -> void:
 	# Pieces face -Z (BuildGrid), so a model's OUTPUT_ORANGE paint is at -Z and INPUT_BLUE at +Z.
 	for id: String in BuildView.MODELS:
+		if id == "rail_station":
+			continue  # its two signs hang over the middle, one shown at a time
 		var root := (load(BuildView.MODELS[id]) as PackedScene).instantiate() as Node3D
 		for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 			var xf := _transform_to(root, m)

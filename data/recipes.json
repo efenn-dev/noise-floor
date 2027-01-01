@@ -14,6 +14,9 @@
 	"salvage_scrap": { "name": "Scrap metal", "time": 4.0, "in": {}, "out": { "scrap_metal": 1 } },
 	"pump_water": { "name": "Well water", "time": 10.0, "in": {}, "out": { "dirty_water": 1 } },
 	"pump_fuel": { "name": "Gas", "time": 45.0, "in": {}, "out": { "gas_can": 1 } },
+	"dig_coal": { "name": "Coal", "time": 4.0, "in": {}, "out": { "coal": 1 } },
+	"pump_crude": { "name": "Crude oil", "time": 6.0, "in": {}, "out": { "crude_oil": 1 } },
+	"refine_gas": { "name": "Gas", "time": 12.0, "in": { "crude_oil": 2 }, "out": { "gas_can": 1 } },
 	"saw_planks": { "name": "Planks", "time": 4.0, "in": {}, "out": { "plank": 1 } },
 	"collect_rain": {
 		"name": "Rainwater",
@@ -105,6 +108,78 @@
 		"time": 4.0,
 		"in": { "metal_plate": 2 },
 		"out": { "wall_panel": 1 }
+	},
+	"bench_repair_kit": {
+		"name": "Repair kit",
+		"station": "workbench",
+		"time": 1.0,
+		"in": { "scrap_metal": 3, "nails": 6 },
+		"out": { "repair_kit": 1 }
+	},
+	"bench_pistol": {
+		"name": "Pistol",
+		"station": "workbench",
+		"time": 1.0,
+		"in": { "metal_plate": 6, "scrap_metal": 4 },
+		"gear": "pistol"
+	},
+	"bench_hunting_rifle": {
+		"name": "Hunting rifle",
+		"station": "workbench",
+		"perk": "gunsmith",
+		"time": 1.0,
+		"in": { "metal_plate": 10, "plank": 4, "scrap_metal": 4 },
+		"gear": "hunting_rifle"
+	},
+	"bench_shotgun": {
+		"name": "Pump shotgun",
+		"station": "workbench",
+		"perk": "gunsmith",
+		"time": 1.0,
+		"in": { "metal_plate": 8, "plank": 3, "scrap_metal": 4 },
+		"gear": "shotgun"
+	},
+	"bench_crossbow": {
+		"name": "Crossbow",
+		"station": "workbench",
+		"time": 1.0,
+		"in": { "plank": 6, "metal_plate": 4, "nails": 8 },
+		"gear": "crossbow"
+	},
+	"bench_knife": {
+		"name": "Knife",
+		"station": "workbench",
+		"time": 1.0,
+		"in": { "scrap_metal": 3, "plank": 1 },
+		"gear": "knife"
+	},
+	"bench_bat": {
+		"name": "Baseball bat",
+		"station": "workbench",
+		"time": 1.0,
+		"in": { "plank": 3 },
+		"gear": "bat"
+	},
+	"bench_pipe": {
+		"name": "Pipe",
+		"station": "workbench",
+		"time": 1.0,
+		"in": { "scrap_metal": 4 },
+		"gear": "pipe"
+	},
+	"bench_axe": {
+		"name": "Axe",
+		"station": "workbench",
+		"time": 1.0,
+		"in": { "metal_plate": 3, "plank": 2 },
+		"gear": "axe"
+	},
+	"bench_machete": {
+		"name": "Machete",
+		"station": "workbench",
+		"time": 1.0,
+		"in": { "metal_plate": 4, "plank": 1 },
+		"gear": "machete"
 	},
 	"bench_standard": {
 		"name": "Standard rounds",

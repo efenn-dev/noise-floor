@@ -452,6 +452,8 @@ func _note_block_feedback() -> void:
 	for event: Dictionary in sim.noise.recent:
 		if event.get("kind", "") != "block" or _seen_event(_seen_blocks, event):
 			continue
+		if int(event.get("by", sim.local)) != sim.local:
+			continue  # co-op C: somebody else's guard
 		_block_jolt = BLOCK_JOLT_TIME
 		if feel != null:
 			feel.add_trauma(ViewFeel.TRAUMA_BLOCK)

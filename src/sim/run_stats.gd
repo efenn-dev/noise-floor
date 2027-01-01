@@ -69,6 +69,8 @@ var turret_fed := false
 var hub_belt := 0
 ## F5: items supply carts brought home.
 var cart_items := 0
+## Items the railway carried.
+var rail_items := 0
 ## P5: items gathered by hand at resource nodes.
 var gathered := 0
 ## R1b: items taken from forage piles, and crashed supply trucks searched.
@@ -384,6 +386,8 @@ func summary_lines() -> PackedStringArray:
 		out.append("Searched %d crashed supply truck%s." % [trucks_searched, "" if trucks_searched == 1 else "s"])  # R1b
 	if cart_items > 0:
 		out.append("Supply carts brought home %d item%s." % [cart_items, "" if cart_items == 1 else "s"])  # F5
+	if rail_items > 0:
+		out.append("The railway carried %d item%s." % [rail_items, "" if rail_items == 1 else "s"])
 	out.append(_loud_line("Loudest one-off sound", loudest_sound))
 	out.append(_loud_line("Loudest machine or engine", loudest_continuous))
 	out.append_array(_p3_lines())

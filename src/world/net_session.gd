@@ -5,7 +5,8 @@ extends Node
 ## beacon on BEACON_PORT every second (a joiner's title screen lists it: no typing), hands each joiner a slot
 ## (`rpc_hello` -> `rpc_welcome`), the world as a save (`rpc_snapshot`: the joiner writes it to JOIN_FILE and reloads
 ## the scene as a load) and then NetSync refreshes at REFRESH_HZ (`rpc_refresh`). A joiner sends its position up at
-## STATE_HZ (`rpc_player_state`); the host trusts it. Host and joiner both `attach` the SimWorld main.gd built.
+## STATE_HZ (`rpc_player_state`) and everything it does the moment it does it (co-op C: `rpc_action`, from GuestWorld);
+## the host trusts it. Host and joiner both `attach` the SimWorld main.gd built.
 ## Pure link; the words and the world are main.gd's and NetSync's.
 
 const PORT := 40611
@@ -13,7 +14,9 @@ const BEACON_PORT := 40612
 const REFRESH_HZ := 10.0
 const STATE_HZ := 20.0
 const BEACON_EVERY := 1.0
-const GAME_TAG := "noise-floor"
+# Both copies must have the same world and the same actions. Change this with either, so that an older copy isn't
+# offered during discovery or let in by the handshake, even when both say "dev build".
+const GAME_TAG := "noise-floor-power-lines-1"
 const JOIN_FILE := "user://net_join.json"
 const MAX_PEERS := 4
 ## Milliseconds without an answer before the other side counts as gone. A joiner's PC stands still while it builds the
@@ -38,8 +41,11 @@ var peers: Dictionary = {}  # host: peer id -> slot
 var games: Dictionary = {}  # joiner's title screen: "address:port" -> {name, address, port, version, seen}
 var status := ""
 var snapshot_ready := false
+var _settled := false  # on a joiner: refreshes flow, so a silent link means a lost one
+var halted := false  # on a joiner: the host has a menu up, so their world stands still
 var beacon_address := "255.255.255.255"  # tests point it at 127.0.0.1
-var counts := {"refreshes_sent": 0, "refreshes_got": 0, "states_got": 0, "beacons_got": 0}
+var counts := {"refreshes_sent": 0, "refreshes_got": 0, "states_got": 0, "beacons_got": 0,
+		"actions_sent": 0, "actions_got": 0}
 var _peer: ENetMultiplayerPeer
 var _beacon: PacketPeerUDP
 var _listen: PacketPeerUDP
@@ -134,13 +140,26 @@ func stop_listening() -> void:
 
 ## The world this link talks about: the host's live sim (refreshes come from it) or the joiner's copy (they go into it).
 func attach(p_sim: SimWorld) -> void:
+	var was := sim
 	sim = p_sim
 	sync = NetSync.new(sim) if role == "host" else null
 	if role == "host" and player_name != "" and not sim.players.is_empty():
 		sim.players[0].look = Settings.survivor
 		sim.players[0].name = player_name  # the host's slot carries the host's name (over its head on the other screen)
+	if role == "host" and was != null and was != sim:  # the host loaded a save: whoever is in gets that world
+		var before := peers.duplicate()
+		peers.clear()
+		_live.clear()
+		_waiting.clear()
+		for id: int in before:
+			var s: PlayerSlot = was.players[int(before[id])]
+			_let_in(id, s.name, s.look)
 	if role == "joiner":
-		_be_patient(1, LIVE_PATIENCE)
+		if _linked():
+			rpc_id(1, "rpc_ready")
+		_settled = false  # patient until the first refresh: this PC hasn't listened to the link while it loaded
+		if sim is GuestWorld:
+			(sim as GuestWorld).send = _send_action
 
 
 func _be_patient(id: int, ms: int) -> void:
@@ -149,8 +168,21 @@ func _be_patient(id: int, ms: int) -> void:
 		p.set_timeout(32, ms, ms)
 
 
+func _linked() -> bool:
+	return _peer != null and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+
+
+## Co-op C: what I just did in my copy of the world, for the host to do in the real one.
+func _send_action(d: Dictionary) -> void:
+	if role == "joiner" and _linked():
+		rpc_id(1, "rpc_action", var_to_bytes(d))
+		counts["actions_sent"] += 1
+
+
 func close() -> void:
 	role = ""
+	if sim is GuestWorld:
+		(sim as GuestWorld).send = Callable()
 	stop_listening()
 	if _beacon != null:
 		_beacon.close()
@@ -176,6 +208,7 @@ func close() -> void:
 
 
 func _process(delta: float) -> void:
+	delta /= maxf(Engine.time_scale, 0.01)  # everyone asleep speeds the game up, not the link
 	if role == "host":
 		_beacon_t += delta
 		if _beacon != null and _beacon_t >= BEACON_EVERY:
@@ -187,6 +220,7 @@ func _process(delta: float) -> void:
 			if _refresh_t >= 1.0 / REFRESH_HZ:
 				var d := sync.refresh(_refresh_t)
 				_refresh_t = 0.0
+				d["halted"] = get_tree().paused
 				_send_refresh(d)
 	elif role == "joiner":
 		if local_slot < 0 and _join_t >= 0.0:
@@ -194,13 +228,12 @@ func _process(delta: float) -> void:
 			if _join_t > JOIN_TIMEOUT:
 				_join_t = -1.0
 				_fail("Nobody answered at %s: is the host's game running?" % _address)
-		var linked := _peer != null and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
-		if linked and sim != null and local_slot >= 0 and local_slot < sim.players.size():  # not once the host has gone
+		if _linked() and sim != null and local_slot >= 0 and local_slot < sim.players.size():  # not once the host has gone
 			_state_t += delta
 			if _state_t >= 1.0 / STATE_HZ:
 				_state_t = 0.0
 				var st := NetSync.player_state(sim, local_slot)
-				rpc_id(1, "rpc_player_state", st[0], st[1], st[2], st[3])
+				rpc_id(1, "rpc_player_state", st[0], st[1], st[2])
 	if _listen != null:
 		while _listen.get_available_packet_count() > 0:
 			var bytes := _listen.get_packet()
@@ -238,7 +271,7 @@ func _send_refresh(d: Dictionary) -> void:
 func _on_connected() -> void:
 	status = "Connected: asking for a place..."
 	_be_patient(1, LOAD_PATIENCE)
-	rpc_id(1, "rpc_hello", player_name, Settings.survivor)
+	rpc_id(1, "rpc_hello", player_name, Settings.survivor, GAME_TAG)
 
 
 func _on_peer_left(id: int) -> void:
@@ -248,6 +281,7 @@ func _on_peer_left(id: int) -> void:
 		_live.erase(id)
 		_waiting.erase(id)
 		if sim != null and slot < sim.players.size():
+			sim.as_player(slot, sim.leave_game)
 			sim.players[slot].away = true
 			sim.add_message("%s left the game" % sim.players[slot].name, 5.0)
 
@@ -261,16 +295,26 @@ func _fail(why: String) -> void:
 
 ## A joiner says who it is; the host gives it a slot (its old one by name, if free), the world, and tells everyone.
 @rpc("any_peer", "call_remote", "reliable")
-func rpc_hello(p_name: String, p_look := "") -> void:
+func rpc_hello(p_name: String, p_look := "", rules := "") -> void:
 	if role != "host" or sim == null:
 		return
 	var id := multiplayer.get_remote_sender_id()
+	if rules != GAME_TAG:
+		_peer.disconnect_peer(id)
+		return
 	_drop_old_link(id, p_name)
+	_let_in(id, p_name, p_look)
+
+
+## Gives a joiner its slot and the world as it is now.
+func _let_in(id: int, p_name: String, p_look: String) -> void:
 	var slot := _slot_for(p_name)
 	sim.players[slot].away = false
 	sim.players[slot].look = p_look if SurvivorBody.MODELS.has(p_look) else ""
 	peers[id] = slot
 	_be_patient(id, LOAD_PATIENCE)
+	sync.acks.erase(slot)  # their PC counts its actions from one again
+	sync.forget()
 	rpc_id(id, "rpc_welcome", slot)
 	rpc_id(id, "rpc_snapshot", pack(NetSync.snapshot(sim)))
 	sim.add_message("%s joined the game" % p_name, 5.0)
@@ -283,6 +327,7 @@ func _drop_old_link(id: int, p_name: String) -> void:
 	for old: int in peers.keys():
 		var link := _peer.get_peer(old)
 		if old != id and sim.players[int(peers[old])].name == p_name and (link == null or link.get_remote_address() == address):
+			sim.as_player(int(peers[old]), sim.leave_game)
 			peers.erase(old)
 			_live.erase(old)
 			_waiting.erase(old)
@@ -303,9 +348,30 @@ func _slot_for(p_name: String) -> int:
 	return i
 
 
+## The host is about to load a save, and hears nothing while it does: whoever is in has to wait for it.
+func say_loading() -> void:
+	if role != "host" or peers.is_empty():
+		return
+	for id: int in peers:
+		_be_patient(id, LOAD_PATIENCE)
+		rpc_id(id, "rpc_loading")
+	_peer.host.flush()  # now: this PC stands still from the next frame
+
+
+@rpc("authority", "call_remote", "reliable")
+func rpc_loading() -> void:
+	_be_patient(1, LOAD_PATIENCE)
+	if sim != null:
+		sim.add_message("%s is loading a save: hold on" % sim.players[0].name, 30.0)
+
+
 @rpc("authority", "call_remote", "reliable")
 func rpc_welcome(slot: int) -> void:
 	local_slot = slot
+	if sim is GuestWorld:  # another world is on its way (the host loaded a save): nothing goes to or from this one
+		(sim as GuestWorld).send = Callable()
+	sim = null
+	_be_patient(1, LOAD_PATIENCE)
 	status = "In (slot %d). Loading the world..." % slot
 	welcomed.emit(slot)
 
@@ -331,22 +397,49 @@ func rpc_refresh(bytes: PackedByteArray) -> void:
 		return
 	var d: Variant = unpack(bytes)
 	if d is Dictionary:
+		if not _settled:
+			_settled = true
+			_be_patient(1, LIVE_PATIENCE)
 		NetSync.apply_refresh(sim, d, local_slot)
 		counts["refreshes_got"] += 1
+		if bool(d.get("halted", false)) != halted:
+			halted = not halted
+			sim.add_message(("%s has paused the game" if halted else "%s is back") % sim.players[0].name, 5.0)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func rpc_player_state(pos: Vector3, facing: Vector3, lit: bool, sneaking: bool) -> void:
+func rpc_player_state(pos: Vector3, facing: Vector3, doing: int) -> void:
 	if role != "host" or sim == null:
 		return
 	var id := multiplayer.get_remote_sender_id()
 	var slot := int(peers.get(id, -1))
-	if slot > 0:
-		if not _live.has(id):
-			_live[id] = true
-			_be_patient(id, LIVE_PATIENCE)
-		NetSync.apply_player_state(sim, slot, pos, facing, lit, sneaking)
+	if slot > 0 and _live.has(id):
+		NetSync.apply_player_state(sim, slot, pos, facing, doing)
 		counts["states_got"] += 1
+
+
+## A joiner has the world up and is ready for the refreshes.
+@rpc("any_peer", "call_remote", "reliable")
+func rpc_ready() -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if role == "host" and peers.has(id):
+		_live[id] = true
+		_be_patient(id, LIVE_PATIENCE)
+
+
+## Co-op C: a joiner did something in its copy of the world; it happens here, as that player.
+@rpc("any_peer", "call_remote", "reliable")
+func rpc_action(bytes: PackedByteArray) -> void:
+	if role != "host" or sim == null or sync == null:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not _live.has(id):
+		return  # stale input while the host is replacing the world
+	var slot := int(peers.get(id, -1))
+	var d: Variant = bytes_to_var(bytes)
+	if slot > 0 and d is Dictionary:
+		sync.run_action(slot, d)
+		counts["actions_got"] += 1
 
 
 ## Dictionaries go as compressed Variant bytes (no objects in them; DEFLATE, which decompresses without a size).

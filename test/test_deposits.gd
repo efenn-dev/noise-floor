@@ -1,7 +1,7 @@
 extends "res://test/base_test.gd"
 ## Deposits (Emmitt, 2026-12-31: "There isn't a great way to keep feeding the factory raw materials. We might need to do
 ## a rust system where there are nodes to mine"): hit a scrap heap or a timber stand for its material, a glowing spot
-## counts double, every deposit has a tall sign, and four more stand near the start (left out of a save whose player
+## counts double, and four more stand near the start (left out of a save whose player
 ## has built there).
 
 const N := BuildGrid.Side.NORTH
@@ -186,24 +186,23 @@ func test_building_by_a_deposit_later_does_not_remove_it() -> void:
 	check(not again.resource_node("yard_scrap_south").is_empty(), "the deposit and your Salvager are both there")
 
 
-func test_every_deposit_has_a_sign_you_can_see() -> void:
+func test_every_deposit_is_drawn_with_no_sign_over_it() -> void:
 	var sim := _sim()
 	var view := NodeView.new()
 	tree.root.add_child(view)
 	view.setup(sim)
 	await tree.process_frame
-	eq(view.signs.size(), sim.resource_nodes.size(), "a sign each")
-	for n: Dictionary in sim.resource_nodes:
-		var box: AABB = (view.signs[n["id"]] as MeshInstance3D).mesh.get_aabb()
-		var tall: float = (NodeView.PROP_BOXES[n["model"]] as Vector3).y
-		check(box.end.y > 7.0 and box.end.y > tall + 3.0, "%s's stands over it and the roofs (%.1f m)" % [n["id"], box.end.y])
-		check(absf(box.position.y) < 0.05, "%s's stands on the ground" % n["id"])
-		check(ResourceLoader.exists("res://assets/icons/%s.png" % sim.hand_gather(n)["item"]), "%s's has its picture" % n["id"])
+	eq([view.props.size(), view.spots.size()], [sim.resource_nodes.size(), sim.resource_nodes.size()], "a heap and a painted spot each")
+	for i in sim.resource_nodes.size():
+		var n: Dictionary = sim.resource_nodes[i]
+		var tall := 0.0
+		for m: MeshInstance3D in view.props[i].find_children("*", "MeshInstance3D", true, false):
+			tall = maxf(tall, (m.global_transform * m.get_aabb()).end.y - view.props[i].position.y)
+		check(tall < (NodeView.PROP_BOXES[n["model"]] as Vector3).y + 0.3, "%s: nothing stands over it (%.1f m)" % [n["id"], tall])
 		check(ResourceLoader.exists("res://assets/icons/piece_%s.png" % n["extractor"]), "%s's spot has its machine's picture" % n["id"])
 	sim.settle_nodes([], ["yard_scrap_west"])
 	view.drop_missing()
-	check(not view.signs.has("yard_scrap_west"), "a deposit the save does without isn't drawn")
-	eq([view.props.size(), view.spots.size()], [sim.resource_nodes.size(), sim.resource_nodes.size()], "nor its spot")
+	eq([view.props.size(), view.spots.size()], [sim.resource_nodes.size(), sim.resource_nodes.size()], "a deposit the save does without isn't drawn")
 	tree.root.remove_child(view)
 	view.free()
 

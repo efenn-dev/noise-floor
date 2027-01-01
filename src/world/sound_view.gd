@@ -16,12 +16,15 @@ const LOOPS := {"smelter": "hum_smelter", "press": "hum_press", "purifier": "hum
 		# M17a: work on the water tower (hammering borrows the press, the pump the generator's engine)
 		"tower_hammer": "hum_press", "tower_pump": "engine_generator",
 		"cart": "engine_car",  # F5: a supply cart on the road
+		"rail_cart": "rail_roll",
+		"salvager": "hum_press", "sawmill": "hum_press", "water_pump": "hum_purifier", "fuel_pump": "hum_purifier",
+		"coal_drill": "hum_smelter", "pumpjack": "hum_press", "refinery": "hum_purifier", "coal_generator": "engine_generator",
 		"horn_truck": "horn"}  # R1b: a crashed truck's stuck horn (the one-off, looped: _looped)
 const STEPS := ["step_1", "step_2", "step_3", "step_4"]
 const EVENTS := {"footstep_walk": STEPS, "footstep_sprint": STEPS, "melee_hit": ["hit_body"],
 		"block": ["bash"],  # V15: a guarded hit reuses the existing solid thud
 		"zombie_bash": ["bash"], "wreck": ["bash"], "door": ["door"], "horn": ["horn"],
-		"gather_scrap_heap": ["bash"], "gather_timber": ["bash"],  # P5: pulling scrap, chopping planks
+		"gather_scrap_heap": ["bash"], "gather_timber": ["bash"], "gather_coal_seam": ["bash"],  # P5: pulling scrap, chopping planks
 		# M14: guns (the sim's shot loudness sets the volume) and the reload click
 		"gunshot_pistol": ["shot_pistol"], "gunshot_rifle": ["shot_rifle"],
 		"gunshot_shotgun": ["shot_shotgun"], "gunshot_crossbow": ["shot_crossbow"],
@@ -32,6 +35,8 @@ const EVENTS := {"footstep_walk": STEPS, "footstep_sprint": STEPS, "melee_hit": 
 		"weapon_break": ["weapon_break"],  # V9: a weapon snapping
 		"bottle_break": ["bottle_break"], "pipe_bomb": ["pipe_bomb"],
 		"glass_break": ["glass_break"], "glass_clear": ["glass_break"],
+		"strike_steel": ["strike_steel"], "strike_timber": ["strike_timber"],
+		"strike_stone": ["strike_stone"], "strike_ground": ["strike_ground"],
 		"vault": STEPS, "wood_hit": ["bash"], "wood_break": ["wood_break"],  # W2, V17
 		"chop": ["chop"], "tree_fall": ["tree_fall"], "metal_strip": ["metal_strip"]}  # P11
 const CHOREOGRAPHED_RELOADS: Array[String] = ["pistol", "hunting_rifle", "shotgun", "crossbow"]
@@ -287,6 +292,9 @@ func _update_hums(recount: bool = true) -> void:
 		if s["kind"] == "car":  # the engine revs with speed
 			var car: Dictionary = sim.vehicles.cars.get(key.trim_prefix("car:"), {})
 			p.pitch_scale = 0.8 + minf(float(car.get("speed", 0.0)) / 20.0, 1.1)
+			p.position = s["pos"]
+		elif s["kind"] == "rail_cart":  # it clicks over the joints as fast as it goes
+			p.pitch_scale = clampf(absf(float(sim.rails.carts.get(key, {}).get("v", 0.0))) / 6.0, 0.35, 1.0)
 			p.position = s["pos"]
 	for key: String in _hums.keys():
 		if not live.has(key):

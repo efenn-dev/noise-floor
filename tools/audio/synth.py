@@ -233,6 +233,22 @@ def car_engine() -> np.ndarray:
     return normalize(out + rumble + hiss, -4)
 
 
+def rail_roll() -> np.ndarray:
+    """An iron cart on its rails at 6 m/s: a low rolling rumble and hiss, and the clack-clack of its two axles over each
+    2 m joint. The game slows it with the cart."""
+    n = seconds(2)
+    rumble = normalize(shape(noise(n), lambda f: lp(170, 2)(f) * (1 + 2 * bp(75, 0.8)(f))), 0) * 0.55
+    hiss = normalize(shape(noise(n), bp(2600, 1.1)), 0) * 0.07
+    out = rumble + hiss
+    clack_n = seconds(0.12)
+    for k in range(6):  # three joints a second
+        for late, loud in ((0.0, 1.0), (0.1667, 0.8)):  # the axles are 1 m apart
+            ring = np.sin(2 * np.pi * 640 * t_axis(clack_n)) * decay(clack_n, 0.018, attack=0.001) * 0.35
+            knock = oneshot_noise(clack_n, bp(950, 0.8)) * decay(clack_n, 0.014, attack=0.001)
+            place(out, (normalize(knock, 0) + ring) * 0.55 * loud, k / 3 + late)
+    return normalize(out, -4)
+
+
 def horn() -> np.ndarray:
     """A car horn: two buzzy tones a little under a minor third apart, through a tinny resonance."""
     n = seconds(0.75)
@@ -712,6 +728,43 @@ def sting_horde() -> np.ndarray:
     return fade_edges(normalize(out, -1))
 
 
+def impact(surface: str) -> np.ndarray:
+    """A hard leading edge, then the particular object ringing or shedding chips."""
+    n = seconds({"steel": 0.92, "timber": 0.31, "stone": 0.43, "ground": 0.23}[surface])
+    t = t_axis(n)
+    x = oneshot_noise(n, bp(3200, 1.2)) * decay(n, 0.009, 0.0004)
+    if surface == "steel":
+        for hz, amp, tail in [(327, .32, .15), (576, .34, .22), (1313, .24, .16),
+                              (1871, .17, .081), (3347, .11, .074)]:
+            x += amp * np.sin(2 * np.pi * hz * t) * decay(n, tail)
+        x += .36 * oneshot_noise(n, bp(605, .45)) * decay(n, .075)
+    elif surface == "timber":
+        x += 3.8 * oneshot_noise(n, bp(225, .7)) * decay(n, .043)
+        x += .67 * np.sin(2 * np.pi * (182 * t - 230 * t**2)) * decay(n, .036)
+        place(x, .36 * oneshot_noise(n, bp(1800, 1.0)) * decay(n, .02), .026, wrap=False)
+    elif surface == "stone":
+        x += 1.6 * oneshot_noise(n, bp(880, .88)) * decay(n, .028)
+        for offset in (.024, .061, .11, .143, .235, .29):
+            place(x, oneshot_noise(n, bp(rng.uniform(1800, 4800), .57)) *
+                  decay(n, .007) * (.37 - offset), offset, wrap=False)
+    else:
+        x = oneshot_noise(n, lp(940)) * decay(n, .045) + .14 * x
+    return fade_edges(x, 1.0) * (.86 / np.max(np.abs(x)))
+
+
+def pass_by(bolt: bool) -> np.ndarray:
+    """A narrow rush of air or a sharper crack crossing the listener."""
+    n = seconds(.21 if bolt else .115)
+    t = t_axis(n)
+    u = t / t[-1]
+    x = oneshot_noise(n, bp(840 if bolt else 3200, 1.1))
+    x += .27 * np.sin(2 * np.pi * (810 if bolt else 2740) * t * (1 - .35 * u))
+    x *= np.exp(-32 * (u - .41)**2)
+    if not bolt:
+        x += noise(n) * decay(n, .008)
+    return fade_edges(x, 1.0) * (.73 / np.max(np.abs(x)))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--only", nargs="*", default=None, help="make only these sounds (by file name)")
@@ -719,7 +772,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     OUT.mkdir(parents=True, exist_ok=True)
     loops = {"hum_smelter": smelter, "hum_press": press, "hum_purifier": purifier, "hum_canner": canner,
-             "engine_generator": generator, "engine_car": car_engine, "wind_day": lambda: wind(False),
+             "engine_generator": generator, "engine_car": car_engine, "rail_roll": rail_roll, "wind_day": lambda: wind(False),
              "wind_night": lambda: wind(True)}
     shots = {"swing": swing, "hit_body": hit_body, "bash": bash, "turret_shot": turret_shot, "door": door,
              "build_place": build_place, "click": click, "horn": horn,
@@ -740,6 +793,8 @@ def main() -> None:
              "weapon_break": weapon_break,  # V9
              "glass_break": glass_break, "wood_break": wood_break,  # W2
              "chop": chop, "tree_fall": tree_fall, "metal_strip": metal_strip,  # P11
+             **{"strike_" + s: lambda s=s: impact(s) for s in ("steel", "timber", "ground", "stone")},
+             "bolt_pass": lambda: pass_by(True), "round_pass": lambda: pass_by(False),
              "sweet_hit": sweet_hit}  # a deposit's glowing spot
     global rng
     for name, make in loops.items():

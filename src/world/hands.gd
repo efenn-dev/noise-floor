@@ -118,6 +118,8 @@ static func cradle_basis(palm: Vector3, forearm: Vector3, side: String) -> Basis
 ## rolled about its grip axis so that, with the weapon in its resting pose (`rest`, camera space), the forearm
 ## runs off toward the bottom corner of the screen instead of up past the camera.
 static func attach(weapon: Node3D, id: String, table: Dictionary, rest: Basis = Basis()) -> void:
+	if table == GUNS:
+		WeaponFinish.dress(weapon, id)
 	var cfg: Dictionary = table.get(id, {})
 	for side: String in ["right", "left"]:
 		if not cfg.has(side):

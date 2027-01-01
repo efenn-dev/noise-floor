@@ -6,6 +6,8 @@ extends Node3D
 ## season's colours like the town's trees (apply_season). No rules live here.
 ## P11: every tree's trunk body carries "trees" (per collision shape: [id, kind, foot]; `tree_at` reads it), so a melee
 ## hit knows which tree it struck; a tree the sim fells (Salvage) tips over away from you and is gone.
+## The far land is drawn by one of these a region (FarView), with `lean` on: every region shares one mesh a kind, and
+## nothing is solid until make_solid says somebody's near.
 
 const TRUNK := Vector2(0.28, 2.6)  # radius and height of a scale-1 trunk collider (StreetPlan.COLLIDERS "tree")
 const WRECK_MODELS := {"sedan": "res://assets/models/sedan.glb", "pickup": "res://assets/models/pickup.glb"}
@@ -40,11 +42,16 @@ var _tree_at: Dictionary = {}  # P11: tree id -> [MultiMesh, instance index, Col
 var _gone: Dictionary = {}  # tree id -> true once hidden
 var _falling: Array = []  # [id, seconds so far, tip axis]
 var _seen_changes := -1
+var lean := false  # a far region: shared meshes, solid only when asked (set before setup)
+var solid := true  # whether the colliders are there (always, unless lean)
+var _lists: Dictionary = {}  # lean: kind -> its list, for make_solid
+static var _shared: Dictionary = {}  # kind -> [mesh, its box, its place in the model, {surface: leaf material}]
 
 
 ## W3d: `edge_wall` false for a second CountryView that only scatters (the farms' corn, fences and hay).
 func setup(p_plan: Dictionary, edge_wall: bool = true) -> void:
 	plan = p_plan
+	solid = not lean
 	var by_kind := {}
 	for t: Dictionary in plan.get("trees", []):
 		var kind := str(t.get("kind", "tree"))
@@ -57,6 +64,8 @@ func setup(p_plan: Dictionary, edge_wall: bool = true) -> void:
 		(by_kind[p["kind"]] as Array).append(p)
 	for kind: String in by_kind:
 		_scatter(kind, by_kind[kind])
+	if lean:
+		_lists = by_kind
 	_add_wrecks(plan.get("wrecks", []))
 	if edge_wall:
 		_add_edge_wall()
@@ -81,47 +90,99 @@ static func bounds(root: Node3D) -> AABB:
 	return box
 
 
-## Every `kind` in `list` from one MultiMesh, standing on the ground, each with its collider (COLLIDE).
-func _scatter(kind: String, list: Array) -> void:
+## `kind`'s mesh with its textures on: [mesh, box, its place in the model, {surface: leaf material}]; [] without a model.
+static func _dressed(kind: String) -> Array:
 	var path := "res://assets/models/%s.glb" % kind
-	if list.is_empty() or not ResourceLoader.exists(path):
-		return
+	if not ResourceLoader.exists(path):
+		return []
 	var model := (load(path) as PackedScene).instantiate() as Node3D
 	var box := bounds(model)
 	var meshes := model.find_children("*", "MeshInstance3D", true, false)
 	var source := meshes[0] as MeshInstance3D
 	var local := source.transform
 	var mesh: Mesh = source.mesh.duplicate()
+	var leaves := {}
 	model.free()
 	for s in mesh.get_surface_count():
 		var mat := mesh.surface_get_material(s) as StandardMaterial3D
 		if mat == null:
 			continue
 		if mat.resource_name in ["Leaves", "Leaves Dark"] and kind == "tree":
-			_leaf_materials[s] = mat
+			leaves[s] = mat
 		elif PROP_LOOKS.has(mat.resource_name):
 			var m: Dictionary = PROP_LOOKS[mat.resource_name]
 			mesh.surface_set_material(s, Shooter._gun_material(mat, String(m["texture"]), float(m["tile_m"]), mat.albedo_color, m))
-	if kind == "tree":
+	return [mesh, box, local, leaves]
+
+
+## Every `kind` in `list` from one MultiMesh, standing on the ground, each with its collider (COLLIDE).
+func _scatter(kind: String, list: Array) -> void:
+	if list.is_empty():
+		return
+	if lean and not _shared.has(kind):
+		_shared[kind] = _dressed(kind)
+	var look: Array = _shared[kind] if lean else _dressed(kind)
+	if look.is_empty():
+		return
+	var mesh: Mesh = look[0]
+	var box: AABB = look[1]
+	var local: Transform3D = look[2]
+	if kind == "tree" and not lean:
 		_tree_mesh = mesh
+		_leaf_materials = look[3]
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
 	mm.instance_count = list.size()
-	var body := StaticBody3D.new()
-	body.name = "Solid_" + kind
-	body.collision_layer = Layers.WORLD
-	body.collision_mask = 0
-	var collide: String = COLLIDE.get(kind, "")
-	var tree_ids := []  # P11: per collision shape, in order
 	for i in list.size():
 		var it: Dictionary = list[i]
 		var sc := float(it.get("scale", 1.0))
 		var basis := Basis(Vector3.UP, float(it["yaw"])).scaled(Vector3.ONE * sc)
 		var at: Vector3 = (it["pos"] as Vector3) + Vector3(0, -box.position.y * sc, 0)  # kit models are centred on their box
 		mm.set_instance_transform(i, Transform3D(basis, at) * local)
-		if collide == "":
-			continue
+		if kind in TREES:  # P11: which tree this is, for the axe; its trunk goes in at [2] when it's solid
+			_tree_at[Salvage.tree_id(it["pos"])] = [mm, i, null, Transform3D(basis, at) * local, it["pos"]]
+	var multi := MultiMeshInstance3D.new()
+	multi.name = "Country_" + kind
+	multi.multimesh = mm
+	add_child(multi)
+	if kind == "tree":
+		trees = multi
+	if solid:
+		_solidify(kind, list, box)
+
+
+## The far land: puts the colliders in, or takes them out again.
+func make_solid(on: bool) -> void:
+	if on == solid or not lean:
+		return
+	solid = on
+	if not on:
+		for body: Node in get_children():
+			if body is StaticBody3D and String(body.name).begins_with("Solid_"):
+				remove_child(body)
+				body.queue_free()
+		for id: String in _tree_at:
+			_tree_at[id][2] = null
+		return
+	for kind: String in _lists:
+		if not (_shared.get(kind, []) as Array).is_empty():
+			_solidify(kind, _lists[kind], _shared[kind][1])
+
+
+## The colliders for every `kind` in `list` (COLLIDE), whose model fills `box`.
+func _solidify(kind: String, list: Array, box: AABB) -> void:
+	var collide: String = COLLIDE.get(kind, "")
+	if collide == "":
+		return
+	var body := StaticBody3D.new()
+	body.name = "Solid_" + kind
+	body.collision_layer = Layers.WORLD
+	body.collision_mask = 0
+	var tree_ids := []  # P11: per collision shape, in order
+	for i in list.size():
+		var it: Dictionary = list[i]
+		var sc := float(it.get("scale", 1.0))
 		var cs := CollisionShape3D.new()
 		if collide == "trunk":
 			var cyl := CylinderShape3D.new()
@@ -132,25 +193,17 @@ func _scatter(kind: String, list: Array) -> void:
 			if kind in TREES:  # P11: which tree this trunk is, for the axe
 				var id := Salvage.tree_id(it["pos"])
 				tree_ids.append([id, kind, it["pos"]])
-				_tree_at[id] = [mm, i, cs, Transform3D(basis, at) * local, it["pos"]]
+				_tree_at[id][2] = cs
+				cs.disabled = _gone.has(id)
 		else:
 			var shape := BoxShape3D.new()
 			shape.size = box.size * sc
 			cs.shape = shape
 			cs.transform = Transform3D(Basis(Vector3.UP, float(it["yaw"])), (it["pos"] as Vector3) + Vector3(0, box.size.y * sc / 2.0, 0))
 		body.add_child(cs)
-	var multi := MultiMeshInstance3D.new()
-	multi.name = "Country_" + kind
-	multi.multimesh = mm
-	add_child(multi)
-	if kind == "tree":
-		trees = multi
 	if not tree_ids.is_empty():
 		body.set_meta("trees", tree_ids)
-	if body.get_child_count() > 0:
-		add_child(body)
-	else:
-		body.free()
+	add_child(body)
 
 
 ## P11: the tree a melee hit or a look struck: [id, kind, foot], or [] if `col` (and its shape `shape`) isn't one.
@@ -172,7 +225,7 @@ func _process(delta: float) -> void:
 		for id: String in salvage.felled:
 			if _tree_at.has(id) and not _gone.has(id):
 				_gone[id] = true
-				(_tree_at[id][2] as CollisionShape3D).set_deferred("disabled", true)
+				_block(id, false)
 				if id == falls and is_inside_tree():
 					_falling.append([id, maxf(hold_fall, 0.0) * FALL_TIME, _fall_axis(_tree_at[id][4])])
 				else:
@@ -182,7 +235,7 @@ func _process(delta: float) -> void:
 				_gone.erase(id)
 				var info: Array = _tree_at[id]
 				(info[0] as MultiMesh).set_instance_transform(info[1], info[3])
-				(info[2] as CollisionShape3D).set_deferred("disabled", false)
+				_block(id, true)
 			elif salvage.stage(id) == "sapling" and not _falling.any(func(f: Array) -> bool: return f[0] == id):
 				_show_stage(id)
 	for f: Array in _falling:
@@ -194,6 +247,12 @@ func _process(delta: float) -> void:
 			continue
 		(info[0] as MultiMesh).set_instance_transform(info[1], tipped(info[3], info[4], f[2], t))
 	_falling = _falling.filter(func(f: Array) -> bool: return fall_fraction(float(f[1])) < 1.0)
+
+
+## Tree `id`'s trunk in the way or out of it, if it has one just now.
+func _block(id: String, on: bool) -> void:
+	if _tree_at[id][2] != null:
+		(_tree_at[id][2] as CollisionShape3D).set_deferred("disabled", not on)
 
 
 ## P11: how far over a tree is `seconds` after it was felled (0-1; held at hold_fall for screenshots).
@@ -326,14 +385,25 @@ static func texture_props(model: Node3D) -> void:
 
 ## M16-style: the season's leaf colours on every countryside tree at once.
 func apply_season(season: String) -> void:
-	if _tree_mesh == null:
-		return
+	if _tree_mesh != null:
+		_tint(_tree_mesh, _leaf_materials, season)
+
+
+## The far land's leafy trees, every region's at once.
+static func season_far(season: String) -> void:
+	if not _shared.has("tree"):
+		_shared["tree"] = _dressed("tree")
+	if not (_shared["tree"] as Array).is_empty():
+		_tint(_shared["tree"][0], _shared["tree"][3], season)
+
+
+static func _tint(mesh: Mesh, leaves: Dictionary, season: String) -> void:
 	var colors := SeasonLook.leaves(season)
-	for s: int in _leaf_materials:
-		var original: StandardMaterial3D = _leaf_materials[s]
+	for s: int in leaves:
+		var original: StandardMaterial3D = leaves[s]
 		if not colors.has(original.resource_name):
-			_tree_mesh.surface_set_material(s, original)
+			mesh.surface_set_material(s, original)
 			continue
 		var mat := original.duplicate() as StandardMaterial3D
 		mat.albedo_color = colors[original.resource_name]
-		_tree_mesh.surface_set_material(s, mat)
+		mesh.surface_set_material(s, mat)

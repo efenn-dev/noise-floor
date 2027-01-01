@@ -88,6 +88,12 @@ static func holds_rural(d: Dictionary) -> bool:
 	return int(d.get("version", 0)) >= FIRST_WITH_RURAL
 
 
+## True if the save already holds the far land's buildings and old railway (and its zombies). No VERSION of its own: a copy
+## of the game from before it still loads the save.
+static func holds_far(d: Dictionary) -> bool:
+	return d.has("far_skipped")
+
+
 ## W3c: true if the save already holds West and East Street's houses (and their zombies).
 static func holds_suburbs(d: Dictionary) -> bool:
 	return int(d.get("version", 0)) >= FIRST_WITH_SUBURBS
@@ -130,7 +136,7 @@ static func to_dict(sim: SimWorld) -> Dictionary:
 				"recipe": m.recipe_id})
 	var belts := []
 	for cell: Vector2i in sim.factory.belts:
-		belts.append({"cell": _v2(cell), "items": sim.factory.belts[cell].items})
+		belts.append({"cell": _v2(cell), "items": sim.factory.belts[cell].items, "down": sim.factory.belts[cell].down})
 	var routers := []  # F3: what splitters and mergers hold (no version bump: an older save just has none)
 	for cell: Vector2i in sim.factory.routers:
 		var r: Factory.Router = sim.factory.routers[cell]
@@ -206,11 +212,14 @@ static func to_dict(sim: SimWorld) -> Dictionary:
 		"crates": crates,
 		"suburbs_skipped": sim.suburbs_skipped.duplicate(),  # W3c
 		"rural_skipped": sim.rural_skipped.duplicate(),  # W3d
+		"far_skipped": sim.far_skipped.duplicate(),  # the far land: having this at all says its pieces are in here (holds_far)
 		"crate_gear": crate_gear,
 		"generators": sim.power.generators,
+		"wires": sim.power.wire_list(),
 		"stoves": sim.climate.to_dict(),
 		"projects": sim.projects.to_dict(),
 		"carts": sim.carts.to_dict(),  # F5: the home stop and each cart's trip and load
+		"rails": sim.rails.to_dict(),
 		"projects_done": sim.projects.done.duplicate(),
 		"milestones": sim.milestones.to_dict(),
 		"learning": sim.learning.to_dict(),  # P10
@@ -383,8 +392,12 @@ static func apply(sim: SimWorld, d: Dictionary) -> String:
 		var belt: Factory.Belt = sim.factory.belts.get(_to_v2(bd["cell"]))
 		if belt != null:
 			belt.items = []
+			belt.down = bool(bd.get("down", false))  # belt lifts
 			for e: Dictionary in bd["items"]:
-				belt.items.append({"item": e["item"], "pos": float(e["pos"]), "prev": float(e["prev"])})
+				var entry := {"item": e["item"], "pos": float(e["pos"]), "prev": float(e["prev"])}
+				if e.has("from"):
+					entry["from"] = int(e["from"])
+				belt.items.append(entry)
 	var made: Dictionary = d.get("made", {})  # F6: none before (counting starts on load)
 	sim.factory.made = _count_dict(made.get("total", {}))
 	sim.made_mark = _count_dict(made.get("mark", {}))
@@ -418,6 +431,8 @@ static func apply(sim: SimWorld, d: Dictionary) -> String:
 		sim.suburbs_skipped = Array(d.get("suburbs_skipped", []))
 	if holds_rural(d):  # W3d, likewise
 		sim.rural_skipped = Array(d.get("rural_skipped", []))
+	if holds_far(d):
+		sim.far_skipped = Array(d["far_skipped"])
 	for key: String in d["crates"]:
 		if sim.storages.has(key):
 			sim.storages[key].give_all(_ints(d["crates"][key]))
@@ -430,10 +445,17 @@ static func apply(sim: SimWorld, d: Dictionary) -> String:
 			var g: Dictionary = d["generators"][key]
 			sim.power.generators[key] = {"cans": int(g["cans"]), "fuel": float(g["fuel"]), "running": false,
 					"load": 0.0, "muffled": bool(g["muffled"]), "boxed": bool(g.get("boxed", false))}
+	if d.has("wires"):
+		sim.power.set_wires((d["wires"] as Array).filter(func(w: Array) -> bool:
+				return sim.build.pieces.has(w[0]) and sim.build.pieces.has(w[1])))
+	else:
+		sim.power.wire_nearby()  # before power lines: what a pole or a neighbour joined by itself gets real ones
 	sim.climate.from_dict(d.get("stoves", {}))  # M16: none before 11
 	sim.projects.load_dict(d.get("projects", {}), d.get("projects_done", []))  # M17a: phase 0 before 12
 	sim.carts.from_dict(d.get("carts", {}))  # F5: none before
 	sim._carts_seen = sim.carts.delivered
+	sim.rails.from_dict(d.get("rails", {}))  # none before the railway
+	sim._rails_seen = sim.rails.delivered
 	sim.milestones.load_dict(d.get("milestones", {}))  # F2
 	sim.learning.load_dict(d.get("learning", {}))  # P10: a save from before knows every piece
 	sim.salvage.load_dict(d.get("salvage", {}))  # P11: none before

@@ -9,9 +9,14 @@ extends RefCounted
 ## Zombies walk it: Director waves start out of sight along a road and follow route() to the noise, and road
 ## hordes keep to it. RoadView draws the new roads; nothing else in src/sim knows a road's shape.
 ##
+## The far land (Emmitt: "make the world big like Satisfactory"): nine times the ground. HEART is the map as it was;
+## everything seeded inside it (CountryPlan) works from HEART and the roads without "far", so old saves keep every tree
+## where it stood. Beyond it the old roads carry on ("far"), a ring road joins them, and FarPlan says what's there.
+##
 ## Coordinates: metres, x east, z south (north is -Z), as everywhere else.
 
-const EXTENT := Rect2(-360, -460, 720, 760)  # x -360..360, z -460..300
+const HEART := Rect2(-360, -460, 720, 760)  # x -360..360, z -460..300
+const EXTENT := Rect2(-1080, -1240, 2160, 2280)  # x -1080..1080, z -1240..1040
 const LEG := 40.0  # longest stretch between route waypoints (each leg gets the lure time to walk)
 const SAMPLE := 10.0  # spacing of the points spawn_points() picks from
 
@@ -51,13 +56,45 @@ const ROADS := [
 			"points": [Vector2(-60, -106), Vector2(-95, -160), Vector2(-150, -225), Vector2(-200, -300), Vector2(-200, -460)]},
 	{"id": "highway", "kind": "highway", "width": 16.0, "drawn": true,
 			"points": [Vector2(262, -460), Vector2(262, 60), Vector2(262, 300)]},
+	# The far land: the old roads carried on to the new edge...
+	{"id": "north_far", "kind": "asphalt", "width": 6.0, "drawn": true, "far": true,
+			"points": [Vector2(0, -460), Vector2(0, -700), Vector2(0, -1240)]},
+	{"id": "south_far", "kind": "asphalt", "width": 8.0, "drawn": true, "far": true,
+			"points": [Vector2(0, 300), Vector2(0, 520), Vector2(0, 1040)]},
+	{"id": "county_far", "kind": "asphalt", "width": 6.0, "drawn": true, "far": true,
+			"points": [Vector2(-360, 60), Vector2(-620, 60), Vector2(-1080, 60)]},
+	{"id": "highway_north", "kind": "highway", "width": 16.0, "drawn": true, "far": true,
+			"points": [Vector2(262, -460), Vector2(262, -700), Vector2(262, -1240)]},
+	{"id": "highway_south", "kind": "highway", "width": 16.0, "drawn": true, "far": true,
+			"points": [Vector2(262, 300), Vector2(262, 520), Vector2(262, 1040)]},
+	{"id": "farm_lane_far", "kind": "dirt", "width": 5.0, "drawn": true, "far": true,
+			"points": [Vector2(-170, 300), Vector2(-170, 520)]},
+	{"id": "woods_far", "kind": "dirt", "width": 4.0, "drawn": true, "far": true,
+			"points": [Vector2(-200, -460), Vector2(-240, -600), Vector2(-180, -740)]},
+	# ...a road east off the highway, and the ring that joins them all.
+	{"id": "east_road", "kind": "asphalt", "width": 6.0, "drawn": true, "far": true,
+			"points": [Vector2(262, 60), Vector2(620, 60), Vector2(1080, 60)]},
+	{"id": "ring_north", "kind": "asphalt", "width": 6.0, "drawn": true, "far": true,
+			"points": [Vector2(262, -700), Vector2(0, -700)]},
+	{"id": "coal_road", "kind": "dirt", "width": 6.0, "drawn": true, "far": true,
+			"points": [Vector2(0, -700), Vector2(-180, -740), Vector2(-420, -740), Vector2(-560, -800)]},
+	{"id": "ring_west", "kind": "dirt", "width": 6.0, "drawn": true, "far": true,
+			"points": [Vector2(-420, -740), Vector2(-500, -560), Vector2(-620, -300), Vector2(-620, 60)]},
+	{"id": "ring_south", "kind": "asphalt", "width": 6.0, "drawn": true, "far": true,
+			"points": [Vector2(-620, 60), Vector2(-620, 400), Vector2(-500, 520), Vector2(-300, 520), Vector2(-170, 520), Vector2(0, 520),
+				Vector2(262, 520), Vector2(500, 520), Vector2(620, 400), Vector2(620, 60)]},
+	{"id": "oil_road", "kind": "dirt", "width": 6.0, "drawn": true, "far": true,
+			"points": [Vector2(620, 60), Vector2(620, -140), Vector2(740, -240)]},
+	{"id": "ring_east", "kind": "dirt", "width": 6.0, "drawn": true, "far": true,
+			"points": [Vector2(620, -140), Vector2(600, -420), Vector2(460, -640), Vector2(262, -700)]},
+	{"id": "far_farm_drive", "kind": "dirt", "width": 5.0, "drawn": true, "far": true,
+			"points": [Vector2(-300, 520), Vector2(-300, 640)]},
 ]
 
 ## Where roads leave the map, by name (the way a wave "comes from").
 const EXITS := {
-	"north": Vector2(0, -460), "north-west": Vector2(-200, -460), "west": Vector2(-360, 60),
-	"south": Vector2(0, 300), "south-west": Vector2(-170, 300),
-	"highway north": Vector2(262, -460), "highway south": Vector2(262, 300),
+	"north": Vector2(0, -1240), "west": Vector2(-1080, 60), "south": Vector2(0, 1040), "east": Vector2(1080, 60),
+	"highway north": Vector2(262, -1240), "highway south": Vector2(262, 1040),
 }
 
 ## The areas later phases fill (rectangles in x/z).
@@ -73,6 +110,14 @@ const AREAS := {
 	"cabin": Rect2(-245, -325, 38, 40),         # W3d: the hunting cabin, in a clearing west of the track
 	"highway": Rect2(246, -460, 32, 760),
 	"junkyard": Rect2(140, -70, 70, 60),        # F1: scrap heaps (resource nodes)
+	# The far land (FarPlan):
+	"rail_yard": Rect2(94, -158, 28, 30),       # where the old railway ends, by East Street's north end
+	"coal_hills": Rect2(-700, -960, 260, 240),  # coal seams, spoil heaps and the old mine's headframe
+	"oil_field": Rect2(690, -400, 260, 260),    # oil seeps, rusted pumpjacks and storage tanks
+	"pine_forest": Rect2(-1060, -640, 400, 600),
+	"south_farm_far": Rect2(-420, 560, 240, 180),
+	"highway_north": Rect2(246, -1240, 32, 780),
+	"highway_south": Rect2(246, 300, 32, 740),
 }
 
 static var _graph: Dictionary = {}  # built once: {"nodes": [Vector2], "adj": [[ [node, length], ... ]]}
@@ -119,9 +164,12 @@ static func nearest(at: Vector2) -> Dictionary:
 	return best
 
 
-## Whether `at` (x/z) is on a road's surface, `margin` metres either side counted too.
-static func on_road(at: Vector2, margin: float = 0.0) -> bool:
+## Whether `at` (x/z) is on a road's surface, `margin` metres either side counted too. `heart`: only the roads there were
+## before the far land (what the seeded countryside round the town was laid by).
+static func on_road(at: Vector2, margin: float = 0.0, heart: bool = false) -> bool:
 	for road: Dictionary in ROADS:
+		if heart and road.get("far", false):
+			continue
 		var pts: Array = road["points"]
 		for i in pts.size() - 1:
 			var q := Geometry2D.get_closest_point_to_segment(at, pts[i], pts[i + 1])
@@ -235,18 +283,21 @@ static func spawn_points(at: Vector3, min_d: float, max_d: float) -> Array:
 ## W3e: zombies wandering the roads between the places, so a trip across the map isn't empty: `count` spots
 ## beside the roads (2.5-4.5 m off the edge), out in the open (no area but the woods or the highway), at least
 ## ROADSIDE_FROM_START from where a new game starts and ROADSIDE_APART from each other; one is a runner. Seeded.
+## Within HEART, or with `far` out beyond it.
 ## [{type, pos, facing}] for SimWorld.spawn_park_zombies.
 const ROADSIDE_FROM_START := 120.0
 const ROADSIDE_APART := 40.0
+const ROADSIDE_AREAS := ["", "woods", "highway", "highway_north", "highway_south", "pine_forest"]
 
 
-static func roadside_zombies(seed_value: int, count: int) -> Array:
+static func roadside_zombies(seed_value: int, count: int, far: bool = false) -> Array:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([seed_value, "roadside"])
+	rng.seed = hash([seed_value, "roadside_far" if far else "roadside"])
 	var spots: Array = []
 	for pt: Dictionary in spawn_points(Vector3.ZERO, ROADSIDE_FROM_START, INF):
 		var at: Vector3 = pt["pos"]
-		if area_at(at) in ["", "woods", "highway"] and EXTENT.grow(-20.0).has_point(Vector2(at.x, at.z)):
+		if area_at(at) in ROADSIDE_AREAS and HEART.grow(20.0 if far else -20.0).has_point(Vector2(at.x, at.z)) != far \
+				and EXTENT.grow(-40.0).has_point(Vector2(at.x, at.z)):
 			spots.append(at)
 	var out: Array = []
 	var tries := 0
@@ -263,7 +314,7 @@ static func roadside_zombies(seed_value: int, count: int) -> Array:
 		for o: Dictionary in out:
 			crowded = crowded or (o["pos"] as Vector3).distance_to(p) < ROADSIDE_APART
 		if crowded or on_road(Vector2(p.x, p.z), 1.0) or Vector2(p.x, p.z).length() < ROADSIDE_FROM_START \
-				or not area_at(p) in ["", "woods", "highway"]:
+				or not area_at(p) in ROADSIDE_AREAS:
 			continue
 		out.append({"type": "shambler", "pos": p, "facing": Vector3(-side.x, 0, -side.y)})
 	if not out.is_empty():

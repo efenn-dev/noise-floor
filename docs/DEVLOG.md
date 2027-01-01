@@ -2,6 +2,230 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — Power lines you run yourself, and no flags on the deposits
+
+Emmitt: "I want them like in Satisfactory where you have to connect power poles across large distances to get power connected. I wouldn't mind connecting power to each device that needs it either", and "I think we can remove the flags from the resource deposits" (a scanner that finds them is being made separately).
+
+**Built:**
+- **Nothing joins by itself any more.** Pick the **Power line** (B, Power), click one thing, click the other. Every machine, turret, light and sensor needs its own line; one line each.
+- **Power poles** reach 30 m and take six lines. With a line in your hand, a click on the ground stands a pole there, joins it and carries on from it, so a long run is click, walk, click. E on a pole starts a line from it.
+- **Power tower** (new, after your first pole): 12 m of steel that reaches 120 m to the next tower and takes eight lines. About nine of them bring the coal hills' power home. R switches between standing poles and towers.
+- **Taking lines off:** click two joined things again, or hold right-click on something to take all of its lines off. A line costs 1 scrap metal every 10 m and gives all of it back.
+- **A yellow lightning bolt** floats over anything of yours that no generator or solar panel reaches.
+- **Fences that touch** share one line.
+- **The flags are gone** from the deposits: pole, flags, picture box and night lamp. The painted spot on the ground with the machine's picture stays.
+
+**Older saves keep their power:** a base from before gets lines laid, free, wherever the old poles and neighbours carried it.
+
+**Both PCs need this build** (link tag `noise-floor-power-lines-1`).
+
+**Try it on the PC:** `play.bat --demo-power --at=farms --time=12 --zombies=0`, and `--demo-power=wire` with a line already in your hand.
+
+**Known gaps:** lines aren't on the map (M) yet; zombies can wreck a pole or a tower but not a line by itself; the water tower's pump still finds a pole within 12 m on its own. While you drive hard with zombies after you, the engine now and then says it found no path for one; that zombie walks straight at you for that moment.
+
+**Tests:** new `test_power_lines.gd` (163 checks, with wiring by hand in the real game) and a build-line check in `test_hud_layout.gd`. The complete set ran on the combined game on 31 December: all passed but one check that only failed when its file ran first (corrected), and both linked-copy checks passed. Copies of three real saved worlds load with every piece and all their power.
+
+## 2026-12-31 — Everything in one game
+
+Emmitt: "I want all the recent updates in the game, including the one's Codex has finished so we can test it in the real build".
+
+**In it:** co-op where the joiner can do everything, upper floors, ramps and belts that climb, the railway, the bigger map with coal and oil; and from Codex: First Light (the town's new streets, houses and sky), the machine screen on E, the workbench, the repainted weapons and zombies, shots that fly and mark what they hit, the shooting range and the Diversion drill.
+
+**Joined up:**
+- Shots know what the far land's landmarks, coal and oil are made of.
+- The link's version tag changed (`noise-floor-far-land-1`): both PCs need this build, and an older copy isn't offered in the join list.
+- The preview packer has a coal plant shortcut.
+- Messages at the top keep a readable width. In a small window the space between the two corner blocks was one word wide, so a long message ran down the screen and off the bottom (Emmitt saw it in a picture). Now it goes under the blocks, as wide as the window (`main.gd` `_place_messages`; six window sizes in `test_hud_layout.gd`).
+
+**Not in it:** the semi-automatic rifle Codex is still working on.
+
+**Try it on the PC:** `play.bat`, then `play.bat --demo-coal --time=12`, `play.bat --demo-rails --time=12 --zombies=0` and `play.bat --demo-floors --time=12 --zombies=0`.
+
+## 2026-12-31 — The bigger map, with coal and oil
+
+Emmitt: "Start on the bigger map with coal and oil", after "I want to make the world big like Satisfactory with rails we can build to transport goods or people across the map".
+
+**Built:**
+- **Nine times the ground.** The map is now 2.2 by 2.3 km. The town and everything round it stands exactly where it did, down to each tree; the wall of trees at the old edge is thinned out and the roads run on.
+- **New places:** the coal hills (north-west), the oil field (north-east), a rail yard by East Street's north end, a big pine forest (west), a far farm (south-west) and two more stretches of highway. A headframe, a derrick, old pumpjacks and oil tanks show you where to go once you're close; the map gets you there.
+- **Coal and oil:** both can be got by hand (E, or swing at a coal seam). The **coal drill** opens after the salvager, the **pumpjack** after the fuel pump.
+- **Coal generator** (after the coal drill): 300 W, and loud. A belt can feed it, so a drill, a few belts and a generator run themselves once started with a lump or two. Belts feed the gas generator too.
+- **Refinery** (after the pumpjack): two barrels of crude oil make a can of gas.
+- **An old railway** runs from the coal hills and from the oil field to the rail yard, with about one square in ten missing. Mend the gaps, put a station at each end, and a cart brings it home. The map shows the gaps as red dots.
+- **The map (M) zooms** with the mouse wheel and drags.
+- **Carts are faster:** 10 m/s, was 6.
+
+**Changed on the way:**
+- Waves now count only the living zombies within 500 m of the noise toward their limit. Before, a crowd on the other side of the map could hold a wave back.
+- The salvager, sawmill, water pump and fuel pump were silent to you (never to zombies). They hum now.
+
+**Older saves** get the new land once, laid round whatever you've built. They still open in the build before this one.
+
+**Try it on the PC:** `play.bat --demo-coal --time=12` (a coal plant at the hills), `play.bat --at=coal --time=12`, `play.bat --at=oil --time=12`, `play.bat --map --time=12`.
+
+**Found by the logs, not by a failing test:** the navigation server printed "4142 edge errors" in five test files. A `NavigationRegion3D` tells the server where it stands a physics frame late, and not at all while the game is paused, so the 1036 flat ground tiles could all lie on one spot while the zombies' paths were worked out. `NavBaker._put` now tells the server itself, before the tile gets its mesh (`test_nav_tiles.gd`). In a loaded game the far tiles bake in the background for about ten seconds, as they always did in a new one; until then a zombie out there has no path and walks straight.
+
+**Tests:** new `test_far_land.gd`, `test_far_world.gd` (the running game, a new one and an older save), `test_coal_oil.gd` and `test_nav_tiles.gd`. Every test file and both linked-copy checks ran on 31 December: one outdated count (`test_furniture_world.gd` left out the far land's furniture), corrected. After the navigation fix, the files that use it ran again and passed.
+
+**Known gaps:** the ground is flat everywhere (the coal hills are spoil heaps, not hills); no lake and no new town; nothing needs steel or plastic yet; you can't ride the cart. A truck carries almost 800 m by day, so driving one brings in the dead of the new places as well.
+
+**Next:** riding the cart, then the recruitable helper. Each waits for Emmitt's word.
+
+## 2026-12-31 — Family build candidate
+
+Claude's first railway now runs in the same game as the upper floors, co-op actions, factory stock controls, First Light II and Ballistics III. Build track between two stations with a crate beside each. A guest can reverse the line with E, take nails back from a turret and fire a bolt to distract a group. Use the same build on both PCs. The older preview cannot interpret rail actions.
+
+Extract the same family ZIP on both PCs. Run **Play Noise Floor.bat**, choose **Host a game** on one PC and **Join a game** on the other. The host owns the save. The range, Diversion and railway demonstration run separately. The next check is an in-person game on two PCs.
+
+`tools/make_preview.py` packages the committed game with Godot 4.7. The preview keeps its own saves, skips the updater and carries no personal files. The paired test now follows a 12-scrap shipment out and back through a guest's station interaction, a reload and a reconnect.
+
+Driving out of a crowd is more reliable. A sideways jolt could aim the next shove across the bumper, trapping the car. The push now follows the car's orientation. Its strength, damage at speed and fuel costs are unchanged.
+
+## 2026-12-31 — Ballistics III · Diversion
+
+**Try the Diversion.cmd** starts a solo drill in the private copy. Get through the gate with six living shamblers out of the lane. Shoot the steel shutter with a crossbow, wait for the last one to move, then walk through. Press T and compare the same shot on timber, the pane or a rifle shot into steel. N switches to night. [Controls and two-player test](FOUNDRY_ROADMAP.md).
+
+The normal game uses the same material contacts. The host places the sound where the shot lands. Nearby zombies still weigh it against the launch, other sounds and their sight of a player. A shell can make eight marks but rings the same surface once. Glass breaking uses the existing shatter. A shot passing close to a teammate gives the listener a short crack or a bolt hiss.
+
+Sparks, splinters, masonry dust, ground grit and glass shards start at contact. Surface marks expire after 12 seconds. A surviving bolt follows the bone that was hit. A struck arm can delay a swing for 0.65 seconds, and a leg hit visibly dips before the existing limp. Blood-off still substitutes dust.
+
+Practice uses real movement and hearing with no player damage. Marks, reactions and bolt decorations are temporary. Normal recovery and save formats are unchanged. Both players need the same build for co-op. The next checks are in-person timing, the sound mix and a diversion across two PCs. The railway remains on its own branch.
+
+## 2026-12-31 — Two-story factory playtest
+
+Claude's upper floors, sloped belts and machine models at 3260773 now share the private build with the workshop and linked shooting. Walls keep their previous shortcut. The machine panel and dismantle receipt still show loose contents. Taking a slab down moves a dropped weapon, a surviving bolt and their interaction points to the surface below. Two turrets directly above one another keep their own ammunition.
+
+Use **Try the Two-Story Factory.cmd**. Look for the ramp on the right, walk up and turn back toward the yard. The scoped rifle is ready. Shoot the pane, then try the sill. The normal private game has the same rules. The practice equipment, free power and window are specific to the walkthrough. Keep both PCs on the same revision. Still to try on two machines are moving targets under delay, simultaneous building and breaking a support during a firefight.
+
+## 2026-12-31 — Linked shots and the workbench in a private trial
+
+Both players can now shoot the same window. The shooter sees recoil and spends a round immediately. The host checks the equipped gun, rolls the spread and follows each projectile to its first contact. Both players see the impact. A guest can switch weapons while a bolt is in the air and keep the credit. Shotgun pellets share a single request. The host can correct a rejected shot without spending ammunition.
+
+This trial adds First Light II's clothing and workbench from 97b1b13 and the amber rifle and canvas sling from 425a36a to the previous b7d7b5a preview. Try crafting a kit, repairing a scoped rifle and then firing it through glass. The paired test checks the results after a host reload and repeats the interaction on reconnect. See the [linked playtest](FOUNDRY_ROADMAP.md#linked-playtest) for the two-PC check.
+
+Drops at different heights keep separate stacks. The bolt pickup model and its collision shape follow any change of position together. Collecting a bolt stops the game creating a fresh pickup every frame for the empty container.
+
+Use matching copies. The host tests the pose it sees when a shot arrives. Delay on moving targets still needs playtesting. The range is a separate solo drill. Upper floors and machine art are under review in another checkout.
+
+## 2026-12-31 — First Light II, Foundry Range and co-op C together in a private build
+
+The host and guest can now open the same factory panel. Each click sends the selected amount or attachment to the host. A guest sees the counts change immediately while the host confirms the result. Two players can ask for the last nail, and only the first gets it. A late Fit click cannot remove another player's newly fitted scope. A scope received from someone else keeps its condition and gets a fresh number if its original number is taken. Dismantling uses the existing shared action, with separate receipts for construction materials and contents.
+
+Try loading five nails and taking one back as a guest. Collect a finished plate from a smelter, reload the host's save, then rejoin. Both players should see four nails left in the turret and one fewer plate in the machine. Use the same build on both PCs. Flight and the Foundry Range remain solo trials. The [roadmap](FOUNDRY_ROADMAP.md) lists the remaining linked shooting work.
+
+Reloads now release the previous simulation and its network listeners. The paired test watches the scene's instance ID across a reload and fails on engine errors even if both roles print OK. The three starting revisions were ded952d for co-op, fc26247 for the town and 445f976 for the range. Keep the later floor, weapon and workbench passes separate until reviewed.
+
+## 2026-12-31 — The first railway
+
+Emmitt: "First railway: track laid like belts, one cart, two stations that load and unload crates".
+
+**Built:**
+- **Track** (1 plank, 1 scrap metal a square; open once you've built a belt): drag to lay a row, like a belt. Corners bend by themselves, whichever way each square was laid. It goes on bare ground, on foundations and on upper floors, and you can walk over it. A new square snaps on to an open end, and the build line says whether it joins.
+- **Rail station** (6 metal plates, 6 planks, 8 nails; open once you've laid track): a square of track with a crane over it. Put a storage crate beside it (within 4 m). The first one you build loads the cart (blue sign, arrow down), the second unloads it (orange sign, arrow up). E swaps the two.
+- **The cart** comes by itself once unbroken track joins two stations. It carries up to 100 items at 6 m/s, slows for the stations and round-trips for as long as there's something to carry.
+- **The station's lamp:** green, it works; amber, it's waiting for something (nothing in the crates, no crate, or the far crates are full); red, no unbroken track to another station. Looking at a station says it in words.
+- **The cart waits for people.** Stand on the track and it stops short of you.
+- **A gap or a wall across the track** stops the cart where it is, with its load. Mend it and it goes on. A door over the track lets it through, so a base can keep its wall.
+- **Noise:** a running cart is 42 loud (a supply cart is 50) and silent while it stands, with a rolling, clacking sound of its own.
+- Taking a station down gives you what the cart carried. If zombies wreck it, the load lies where the cart stood.
+- The map shows track, stations and carts. A joiner sees the same cart in the same place and can lay track and swap stations.
+
+**Try it on the PC:** `play.bat --demo-rails --time=12 --zombies=0`.
+
+**Tests:** new `test_railway.gd` (joining, corners, pairs, the round trip, what stops it, saves) and `test_railway_world.gd` (laying it by hand, how it's drawn, walking over it); a joiner's railway in `test_guest_world.gd`.
+
+**Known gaps:** one cart a line and two stations a line; no points or crossings; track stays on its own floor; you can't ride the cart. The cart takes anything in the crates, and goes straight through zombies and parked cars.
+
+**Next:** riding it, then a bigger map with coal and oil. Each waits for Emmitt's word.
+
+## 2026-12-31 — Belts up and down, and machines that look used
+
+Emmitt: "some of our building items/machines could do with an overhaul as well. The belt looked kind of simple and probably doesn't go down a ramp. Speaking of which, we need a conveyer belt that transports materials up and down like in Satisfactory".
+
+**Built:**
+- **Sloped belt** (3 metal plates, 2 nails; open once you've built a belt): two squares long, one floor high. Feed its foot and it carries up, feed its top and it carries down; it turns round by itself. Only its two ends take items, and the build line says so. You can walk up it.
+- **Belts look like belts:** raised rails on legs, a ribbed band that rolls the way things go, and corners that curve. Belts joining from the side meet the rail cleanly.
+- **The real items ride them** (planks, bottles, carrots, plates in a stack) instead of coloured cubes.
+- **New models:** the belt, its two curves, the slope, the lift, the splitter and the merger (arrows on the lid: blue in, orange out), and the workbench and ammo hopper, which were plain boxes.
+- **Every machine looks used:** worn paint with scratches and rust, brushed steel, wood grain. Their shapes are the same as before.
+- New pictures in the build menu to match.
+
+**Changed on the way:**
+- A belt lift now takes as long as its height should (it was quicker than the belts beside it).
+- A game started with a flag (`play.bat --demo-belts`) saves to a file of its own. Its autosave used to go over Slot 1 after five minutes.
+
+**Try it on the PC:** `play.bat --demo-belts --time=12 --zombies=0`.
+
+**Tests:** new `test_sloped_belts.gd`; aiming, placing and walking up a slope in `test_upper_floors_world.gd`; a joiner's sloped belt in `test_guest_world.gd`.
+
+**Known gaps:** the stove is still a recoloured generator and the repair station a purifier with a board on top. The sensors, traps, fence, dusk timer and cart stop are still simple shapes. A slope goes up one floor at a time.
+
+**Next:** the first railway, then a bigger map with coal and oil.
+
+## 2026-12-31 — Upper floors: ceilings, ramps and belt lifts
+
+Emmitt: "we're also going to need to be able to build a ramp to get to build multistory factories", then "we could do the satisfactory style of foundation sizes and they work for ceilings".
+
+**Built:**
+- **A foundation is a floor and a ceiling.** With a foundation picked, look up at the top of a wall and it goes on there: the ceiling of this room and the floor of the next. Walls, doors, machines, belts, beds and turrets stand on it like on the ground. Up to three floors over the ground one.
+- **Three sizes.** R with a foundation picked changes it: 2, 4 or 8 m a side, in one click. The words on screen say how many planks. Over a room, a big one lines itself up with the room. Hold right-click with a big size to take that many down (they show red first). Dragging lays a strip that wide.
+- **Ramp** (12 planks, 8 nails; open once you've built a wall): two squares long, rises away from you to the next floor. The two squares over it stay open.
+- **Belt lift** (Logistics milestone, with the splitter): put items in at the bottom and they come out at the top, a floor up, or the other way round.
+- **What holds a floor up:** a wall, door or window under it, or a ramp leading to it, at most three squares away. You can't take down the last wall under a floor by accident. When zombies wreck it, that part of the floor comes down with what's on it (crates leave their things on the ground).
+- **Zombies use the ramp.** One that finds no way up goes for the nearest wall under you instead. Nobody bites through a floor.
+- **Sound and sight know the floors:** a wall counts on its own floor only, and a floor between counts as one wall. A machine upstairs is quieter down below.
+- A ceiling you built keeps the cold off like a house's roof.
+- All of it works for a joiner, and saves keep it. Older saves load as they are.
+
+**How it works:** a square upstairs is the ground's square plus `BuildGrid.LEVEL_STRIDE` per floor (notes in CLAUDE.md under "Upper floors").
+
+**Try it on the PC:** `play.bat --demo-floors --time=12 --zombies=0` puts a two-storey factory in front of you.
+
+**Tests:** new `test_upper_floors.gd` (the rules) and `test_upper_floors_world.gd` (aiming, the sizes, walking up, a zombie coming after you), and a joiner's upper floor in `test_guest_world.gd`.
+
+**Known gaps:** you can't build on top of the town's own houses. Power poles, floodlights and the radio mast are taller than a storey, so they go outside or on the top floor. Carts stay on the ground. The noise rings are drawn on the floor you stand on. Bolts and thrown things land on the floor, but the throwing arc is still drawn to the ground.
+
+**Next:** the first railway, then a bigger map with coal and oil.
+
+## 2026-12-31 — Co-op C: whoever joins can play
+
+Emmitt: "we can't actually see each other move or interact in the game", "will I be able to interact in his world?", then "Start on co-op".
+
+**Built:**
+- **A joiner can do everything the host can**, in the host's world: search and take, eat and drink, wear gear and use number keys, swing, block, shoot, reload and throw, build and take down, feed machines, hand in at the Hub, gather, chop and hit deposits, climb through windows, drive, sleep, spend perks. It works whichever of you hosts.
+- **It feels immediate.** What you do happens on your own screen at once and in the host's world a moment later. If the host's world says otherwise (somebody took the last can first), yours is put right.
+- **Zombies go for whoever is nearer and can be seen**, for both of you. You can't hurt each other: a pipe bomb hurts its thrower and nobody else.
+- **You see what the other does:** the weapon in their hand, their swings, a flash when they fire, "(asleep)" over their head, their car moving, and you hear them. A horde warning reaches both of you; "Found 2 soda" only whoever searched.
+- **Sleeping:** the night goes by fast once you're both in bed.
+- When the host opens the pause menu, the joiner is told the game is paused. When the host loads a save, the joiner comes along into it. When the joiner's PC drops out in the middle of something, they let go of it (the car stops, the climb ends).
+- The Join screen says when the two copies aren't the same version. **Both PCs need this update**: an older copy can't join a newer one.
+
+**How it works:** `GuestWorld` (src/sim/guest_world.gd), `NetSync.run_action` and the notes in CLAUDE.md under "Co-op C".
+
+**Try it:** on one PC, *Host a game*; on the other, *Join a game* and pick it.
+
+**Tests:** new `test_guest_world.gd` (every action above as a joiner, the host's word winning, and a check that a new action can't be forgotten), more in `test_net_session.gd`. `tools/coop_pair.sh` links two real copies: the joiner builds, takes, swings and drops, and the host sees it; also after leaving and coming back, and (`--reload`) after the host loads a save. A refresh costs the host about 1 ms and 2 KB, ten times a second. Every test file in `test/` passes, run in groups, and so do all three `coop_pair.sh` checks (`--fail-first`, `--rejoin`, `--reload`).
+
+**Known gaps:** the joiner's pause menu doesn't pause anything (the host's world goes on). A sleeping or driving player isn't posed as such on the other screen. Worn gear doesn't show on the other player. Nobody has played it on two PCs yet.
+
+**Next:** Phase D (downed instead of dead, an arrow to the other player), then ramps and upper floors.
+
+## 2026-12-31 — Foundry Range, private solo trial
+
+The old bolt missed the Brute's head and the old pellet check ignored a barrier. Solo handheld weapons now share a flight clock, live bone geometry and cover tests. A broken window still blocks walking while shots can clear the sill. Rounds keep the original weapon's damage through a swap. The existing network, turret and melee paths stay separate.
+
+Open **Play Shooting Range.cmd** in the private folder. Try the 25 m plate with 2 and 4. Press H for hitboxes, G to isolate drop, N for night and T for a fresh lane. The [roadmap and trial](FOUNDRY_ROADMAP.md) cover controls, world improvements, feedback and the co-op checks. The range uses practice targets without attacks. No campaign progress or family release is involved.
+
+## 2026-12-31 — First Light and factory controls
+
+The old nail turret could swallow all the nails you were saving to build with. Press **E** to check a turret, hopper, repair station or production machine. The panel shows live counts and lets you load or take one, five or all. Loading starts with your pockets. Turn on Nearby crates to draw from nearby storage too. Taking always sends items to your pockets. You can fit and remove turret parts separately. Production and attacks continue while you decide.
+
+Try loading five nails. Take one back and dismantle the turret beside a crate. The receipt separates the building materials returned to storage from the unfired nails in your pockets. Enemy destruction still costs you the ammunition. A hopper or belt can refill an emptied turret.
+
+**B** shows how many pieces in a category you can afford with your current materials and unlocks. On Main Street, look for pitched roofs, different window divisions, walkways, wires and the twin stacks of the foundry. Inside the hall, follow the lit doors under the crane. Try sunrise, late afternoon and winter. Low graphics keeps the silhouettes and drops the extra lights, grass, cloud shader and reflective road.
+
+This is a private branch. The controls follow the existing host and solo rules. Joining players still have the same limits. There are no changes to save formats or the network. Next, check movement through the new menu with a player under attack, then compare frame times on the second PC before extending the street details into more districts.
+
 ## 2026-12-31 — Deposits you can see and hit, and a key for every weapon
 
 Emmitt: "We might need to do a rust system where there are nodes to mine", then "Start on the deposits", and "we couldn't bind the pistol to 3 or 2".

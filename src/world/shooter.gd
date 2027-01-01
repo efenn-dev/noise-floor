@@ -1,11 +1,9 @@
 class_name Shooter
 extends Node3D
 ## M14: the gun in your hands. Left-click (outside build mode, gun in hand: Q) fires: the sim uses a round
-## and makes the noise (SimWorld.fire), then this raycasts from the camera inside a cone as wide as the
-## sim's spread (Gunplay.spread_deg: accuracy, ADS, scope, recoil, Firearms), and if it meets a zombie that's a hit
-## (SimWorld.shoot_zombie; P2: the ray is the only roll). V15: right click aims every gun. A hit above the shoulders is a headshot. Shows the gun model
-## held in view, a brief muzzle light and a recoil kick on the camera. Sounds come from SoundView, which plays
-## the shot's noise event.
+## and makes the noise (SimWorld.fire). The host handles flight and returns impacts to the guest.
+## Right click aims every gun. Draw the model, muzzle flash and recoil locally.
+## SoundView plays the shot's noise event.
 
 const MODELS := {
 	"pistol": "res://assets/models/pistol.glb",
@@ -179,6 +177,11 @@ var exclude: Array[RID] = []
 var last_message := ""
 ## Tests set this so a shot goes straight down the middle of the cone.
 var no_spread := false
+var last_hit_id := -1
+var _latest_group := -1
+var _scars: Array[MeshInstance3D] = []
+var _pellet_count := 0
+var _shell_killed := false
 ## --aim (screenshots) and tests: hold the scope zoom without a right click.
 var hold_aim := false
 var sprinting := false  # V15: the player controller sets this from the sprint request; sprint cancels ADS
@@ -189,7 +192,6 @@ var base_near := 0.05
 var _aim_held := false
 var _aim_weight := 0.0
 
-var _rng := RandomNumberGenerator.new()
 var _models: Dictionary = {}  # base -> Node3D
 var _part_nodes: Dictionary = {}  # gun base -> part base -> the visible model below its measured mount
 var feel: ViewFeel  # V3: carries the kick to the camera, shake, hit marker, impact puffs (null when built alone)
@@ -217,9 +219,13 @@ func setup(p_sim: SimWorld, p_camera: Camera3D, p_builder: BuildController, p_ex
 	camera = p_camera
 	builder = p_builder
 	exclude = p_exclude
+	sim.flight.cover = _trace_cover
+	sim.flight.landed.connect(_impact)
+	sim.flight.passed.connect(_near_miss)
+	sim.build.piece_removed.connect(_remove_marks)
+	sim.build.piece_changed.connect(_remove_marks)
 	base_fov = camera.fov
 	base_near = camera.near
-	_rng.randomize()
 	for base: String in MODELS:
 		var node: Node3D
 		if ResourceLoader.exists(MODELS[base]):
@@ -596,6 +602,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	for i in range(_scars.size() - 1, -1, -1):
+		var scar := _scars[i]
+		var left := float(scar.get_meta("time")) - delta
+		if left <= 0.0:
+			scar.queue_free()
+			_scars.remove_at(i)
+		else:
+			scar.set_meta("time", left)
+			if left < 1.5:
+				scar.transparency = 1.0 - left / 1.5
 	var base: String = sim.gear.gun().get("base", "")
 	var show := sim.guns.in_hand() and sim.ready_throw == "" and not builder.active and not sim.player.dead
 	var remaining := sim.guns.reloading
@@ -716,74 +732,129 @@ func aiming() -> bool:
 			and not is_inspecting() and not sprinting
 
 
-## Fires if the sim lets it. Returns the id of the zombie the ray met (hit or not), -1 for none, -2 if no shot.
+## -2 means blocked. Otherwise impact feedback arrives with the flight result.
 func fire() -> int:
-	cancel_inspect()  # V13: pulling the trigger snaps the weapon straight back to its firing hold
-	sim.guns.aiming = aiming()  # input can fire before Main's next presentation-to-sim sync
-	var why := sim.fire()
+	cancel_inspect()
+	var base := sim.guns.base_id()
+	var ticket := _latest_group + 1
+	sim.flight.straight = no_spread
+	var why := sim.fire_round(camera.global_position, -camera.global_basis.z,
+			int(sim.guns.gun().get("uid", -1)), aiming(), ticket)
 	if why != "":
 		_say(why)
 		return -2
-	var base: String = sim.gear.gun()["base"]
+	_latest_group = ticket
+	last_hit_id = -1
+	_pellet_count = 0
+	_shell_killed = false
 	_flash_time = 0.0 if base == "crossbow" else FLASH_TIME
 	_kick = minf(deg_to_rad(12.0), _kick + deg_to_rad(KICK_DEG.get(base, 2.0)))
 	if feel != null:
 		feel.fired(base)
-	var from := camera.global_position
-	var dir := -camera.global_basis.z
-	if base == "shotgun":
-		var pellet_hits := sim.fire_shotgun_pellets(from, dir)
-		for pellet: Dictionary in pellet_hits:
-			if feel != null:
-				feel.impact(pellet["position"], -dir, "blood")
-				feel.hit_zombie(bool(pellet["killed"]), false)
-		_say("Missed" if pellet_hits.is_empty() else ("Killed it" if pellet_hits.any(func(h: Dictionary) -> bool: return bool(h["killed"])) else "%d pellet hits" % pellet_hits.size()))
-		return int(pellet_hits[0]["zombie"]) if not pellet_hits.is_empty() else -1
-	if base == "crossbow":
-		# The sim owns the one spread roll as well as travel, gravity and hit checks.
-		sim.launch_bolt(from + dir * 0.35, dir, true)
-		_say("Bolt away")
-		return -1
-	if not no_spread:
-		dir = _in_cone(dir, deg_to_rad(sim.guns.spread_deg()))
-	var to := from + dir * float(sim.data.guns["ray_range"])
-	# V33: zombies are hit through their bone zones; a round through the gap between arm and body flies on.
-	var hit := ZombieHitboxes.cast(get_world_3d().direct_space_state, from, to, exclude)
-	if hit.is_empty() or int(hit["zombie_id"]) < 0:
-		_say("Missed")
-		var fx := "dust"
-		if not hit.is_empty() and hit["collider"] != null and hit["collider"].has_meta("piece_key"):  # W2: glass and town doors
-			var key: String = hit["collider"].get_meta("piece_key")
-			var mat := sim.piece_material(key)
-			if sim.player_hit_piece(key, float(sim.guns.stats().get("damage", 30.0)), "bullet") != "":
-				fx = "glass" if mat == "glass" else "wood"
-		if not hit.is_empty() and feel != null:
-			feel.impact(hit["position"], hit["normal"], fx)  # V3: the round kicks up dust where it lands
-		return -1
-	var id: int = hit["zombie_id"]
-	var zone: String = hit["zone"]
-	var head := zone == "head"
-	var r := sim.shoot_zombie(id, zone)
-	_say("Killed it" if r["killed"] else (ZONE_WORDS.get(zone, "Hit") if r["hit"] else "Missed"))
-	if feel != null and r["hit"]:
-		feel.impact(hit["position"], hit["normal"], "blood_head" if head else "blood")
-		feel.hit_zombie(r["killed"], head)
-	if r["hit"] and head:
-		SoundView.play_at(self, "headshot", hit["position"], -2.0, randf_range(0.9, 1.1))  # V7: a headshot reads
-	return id
+	_say("Bolt away" if base == "crossbow" else "")
+	return -1
 
 
-## A random direction within `half_angle` radians of `dir` (uniform over the cone's disc).
-func _in_cone(dir: Vector3, half_angle: float) -> Vector3:
-	if half_angle <= 0.0:
-		return dir
-	var side := dir.cross(Vector3.UP).normalized()
-	if side.length() < 0.5:
-		side = Vector3.RIGHT
-	var up := side.cross(dir).normalized()
-	var r := tan(half_angle) * sqrt(_rng.randf())
-	var a := _rng.randf() * TAU
-	return (dir + side * cos(a) * r + up * sin(a) * r).normalized()
+## Use the actual window opening for shots. The full movement collider stays in place for
+## navigation and vaulting. Intersect both sides of the frame for angled shots.
+func _window_contact(body: StaticBody3D, start: Vector3, end: Vector3) -> Dictionary:
+	var a := body.to_local(start)
+	var b := body.to_local(end)
+	var boxes: Array = body.get_meta("frame_boxes").duplicate()
+	var glass := body.get_node("Glass") as MeshInstance3D
+	if glass.visible:
+		boxes.append(glass.get_aabb() * glass.transform.affine_inverse())
+	var best := {}
+	var nearest := INF
+	for i in boxes.size():
+		var box: AABB = boxes[i]
+		var point: Variant = a if box.has_point(a) else box.intersects_segment(a, b)
+		if point == null or a.distance_squared_to(point) >= nearest:
+			continue
+		nearest = a.distance_squared_to(point)
+		best = {"pos": body.to_global(point), "normal": (start - end).normalized(),
+				"surface": body.get_meta("shot_surface", "Frame"), "anchor": body.get_meta("piece_key")}
+		if glass.visible and i == boxes.size() - 1:
+			best["piece"] = body.get_meta("piece_key")
+	return best
+
+
+func _trace_cover(start: Vector3, end: Vector3) -> Dictionary:
+	var skip: Array[RID] = exclude.duplicate()
+	var query := PhysicsRayQueryParameters3D.create(start, end, Layers.WORLD | Layers.BUILT | Layers.CEILING, skip)
+	query.hit_from_inside = true
+	var space := get_world_3d().direct_space_state
+	while true:
+		var ray := space.intersect_ray(query)
+		if ray.is_empty():
+			return {}
+		var body: CollisionObject3D = ray["collider"]
+		if body.has_meta("frame_boxes"):
+			var window := _window_contact(body, start, end)
+			if not window.is_empty():
+				return window
+			skip.append(body.get_rid())
+			query.exclude = skip
+			continue
+		var normal: Vector3 = ray["normal"]
+		var out := {"pos": ray["position"], "normal": normal if not normal.is_zero_approx() else (start - end).normalized()}
+		if body.has_meta("piece_key"):
+			out["piece"] = body.get_meta("piece_key")
+		if body.has_meta("shot_surface"):
+			out["surface"] = body.get_meta("shot_surface")
+			out["mobile"] = body.has_meta("resource_node") or body.has_meta("container_id") or body.has_meta("skip_marks")
+		elif body.has_meta("tree") or body.has_meta("trees"):
+			out["surface"] = "Timber"
+			out["mobile"] = true  # can be felled
+		elif body.has_meta("car_id") or body.has_meta("street_kind"):
+			out["surface"] = "Timber" if body.get_meta("street_kind", "") == "fence" else "Steel"
+			out["mobile"] = body.has_meta("car_id")
+		if body.has_meta("plate"):
+			out["plate"] = body.get_meta("plate")
+		return out
+	return {}
+
+
+func _remove_marks(key := "", _removed := {}) -> void:
+	for i in range(_scars.size() - 1, -1, -1):
+		if key == "" or _scars[i].get_meta("key") == key:
+			_scars[i].queue_free()
+			_scars.remove_at(i)
+
+
+func _near_miss(listener: int, at: Vector3, bolt: bool) -> void:
+	if listener == sim.local:
+		SoundView.play_at(self, "bolt_pass" if bolt else "round_pass", at, -8.0)
+
+
+func _impact(event: Dictionary) -> void:
+	var mine: bool = event["owner"] == sim.local
+	var head: bool = event["zone"] == "head"
+	var at: Vector3 = event["pos"]
+	var id := int(event["zombie"])
+	if event.fx in ["spark", "wood", "dust"] and not event.broke and not event.mobile and int(event.plate) < 0:
+		_scars.append(ImpactFx.scar(self, event))
+		if _scars.size() > ImpactFx.MAX_SCARS:
+			_scars.pop_front().queue_free()
+	if feel != null and event["fx"] != "":
+		feel.impact(at, event["normal"], event["fx"])
+		if mine and id >= 0:
+			feel.hit_zombie(event["killed"], head)
+	if mine and head:
+		SoundView.play_at(self, "headshot", at, -2.0, randf_range(0.9, 1.1))
+	if not mine or event["group"] != _latest_group:
+		return
+	if id < 0:
+		if last_hit_id < 0:
+			_say("Missed" if event["surface"] == "Miss" else str(event["surface"]))
+		return
+	last_hit_id = id
+	if event["base"] == "shotgun":
+		_pellet_count += 1
+		_shell_killed = _shell_killed or event["killed"]
+		_say("Killed it" if _shell_killed else ("1 pellet hit" if _pellet_count == 1 else "%d pellets hit" % _pellet_count))
+	else:
+		_say("Killed it" if event["killed"] else ZONE_WORDS.get(event["zone"], "Hit"))
 
 
 func _say(text: String, seconds: float = 1.0) -> void:

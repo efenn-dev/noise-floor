@@ -27,6 +27,11 @@ func _until(what: Callable) -> bool:
 
 func _world(seed_value: int) -> SimWorld:
 	var sim := SimWorld.new(12.0, null, seed_value, "normal")
+	_lay(sim, seed_value)
+	return sim
+
+
+func _lay(sim: SimWorld, seed_value: int) -> void:
 	var plan := TownPlan.generate(seed_value, sim.data)
 	sim.place_town(plan)
 	sim.place_factory(plan)
@@ -35,7 +40,6 @@ func _world(seed_value: int) -> SimWorld:
 	sim.director.first_night_warning_sent = true
 	sim.director.first_night_wave_sent = true
 	sim.director.first_morning_sent = true
-	return sim
 
 
 func test_a_joiner_gets_a_slot_the_world_refreshes_and_the_host_gets_its_position() -> void:
@@ -66,7 +70,8 @@ func test_a_joiner_gets_a_slot_the_world_refreshes_and_the_host_gets_its_positio
 	var d := SaveGame.read(NetSession.JOIN_FILE)
 	eq(int(d.get("version", 0)), SaveGame.VERSION, "as a save of the current version")
 	eq((d.get("players", []) as Array).size(), 2, "with both players")
-	var copy := _world(4)
+	var copy := GuestWorld.new(12.0, null, 4, "normal")
+	_lay(copy, 4)
 	eq(SaveGame.apply(copy, d), "", "the joiner's copy loads from it")
 	copy.local = 1
 	copy.active = 1
@@ -80,6 +85,13 @@ func test_a_joiner_gets_a_slot_the_world_refreshes_and_the_host_gets_its_positio
 	copy.players[1].pos = Vector3(5, 0, 9)
 	check(await _until(func() -> bool: return sim.players[1].pos.distance_to(Vector3(5, 0, 9)) < 0.01),
 			"the host has where the joiner walked to (%s)" % str(sim.players[1].pos))
+	check(copy.send.is_valid(), "what the joiner does goes up the link")
+	var before: int = sim.players[1].inventory.count("plank")
+	sim.players[1].inventory.give_all({"plank": 3})
+	check(await _until(func() -> bool: return copy.inventory.count("plank") == before + 3), "the host's rules fill their pockets")
+	copy.drop_items("plank", 2)
+	check(await _until(func() -> bool: return sim.players[1].inventory.count("plank") == before + 1), "what they drop is gone on the host")
+	check(await _until(func() -> bool: return copy.acked == copy.seq), "and the host says it's done")
 	check(await _until(func() -> bool: return not joiner.games.is_empty()), "the joiner heard the host's beacon")
 	if not joiner.games.is_empty():
 		var g: Dictionary = joiner.games.values()[0]
@@ -88,9 +100,15 @@ func test_a_joiner_gets_a_slot_the_world_refreshes_and_the_host_gets_its_positio
 	check(host.counts["refreshes_sent"] >= 3 and host.counts["states_got"] >= 1, "the host counted refreshes out and states in")
 	copy.players[1].away = true  # wrong on purpose: the host's word fixes it
 	check(await _until(func() -> bool: return not copy.players[1].away), "a refresh says who is in the game")
+	joiner.snapshot_ready = false
+	var loaded := SimWorld.new(9.0, null, 5, "normal")  # the host loads another save with the joiner in the game
+	host.attach(loaded)
+	check(await _until(func() -> bool: return joiner.snapshot_ready), "the joiner is sent the loaded world")
+	eq(loaded.players[1].name, "Kid", "with a place in it")
+	check(joiner.sim == null and not copy.send.is_valid(), "and nothing more goes to or from the old one")
 	joiner.close()
 	check(await _until(func() -> bool: return host.peers.is_empty()), "the host hears the joiner leave")
-	check(sim.players[1].away, "and the player who left is away")
+	check(loaded.players[1].away, "and the player who left is away")
 	host.close()
 	eq(joiner.role, "", "closed")
 	tree.set_multiplayer(null, a.get_path())
@@ -122,6 +140,24 @@ func test_changes_missed_while_loading_are_kept_in_order() -> void:
 	eq(m["hp"], [["w", 5]], "and damage")
 	eq(m["supplies"], {"n": 1}, "and the last supplies")
 	check(not m.has("clock"), "what every refresh carries isn't")
+	var c := NetSync.merge_changes({"own": {1: {"bag": 1, "skill": 1}}, "boxes": {"a": 1}, "world": {"power": 1}},
+			{"own": {1: {"bag": 2}}, "boxes": {"b": 2}, "world": {"power": 2}})
+	eq(c["own"], {1: {"bag": 2, "skill": 1}}, "of pockets, the newest of each part")
+	eq(c["boxes"], {"a": 1, "b": 2}, "every container that changed")
+	eq(c["world"], {"power": 2}, "and the newest of the rest")
+
+
+func test_two_builds_are_told_apart() -> void:
+	var was := GameSession.version_path
+	GameSession.version_path = "user://test_version.txt"
+	var f := FileAccess.open(GameSession.version_path, FileAccess.WRITE)
+	f.store_line("d54b7b9 Deposits")
+	f.close()
+	check(GameSession.same_version("d54b7b9e1 Deposits you can see"), "the same commit written longer")
+	check(not GameSession.same_version("6966ea6 Survivors"), "an older build")
+	check(GameSession.same_version(""), "a copy that doesn't say passes")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameSession.version_path))
+	GameSession.version_path = was
 
 
 func test_a_player_who_left_is_out_of_the_world() -> void:

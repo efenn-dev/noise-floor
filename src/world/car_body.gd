@@ -83,6 +83,22 @@ func place_from_sim() -> void:
 	_last_good = transform
 
 
+## Co-op: somebody else drives this car (on another PC): it glides to where the sim says it is.
+func follow(delta: float) -> void:
+	var car: Dictionary = sim.vehicles.cars[id]
+	var to: Vector3 = car["pos"]
+	_set_lights(bool(car["lights"]))
+	if position.distance_squared_to(to) < 1e-4 and absf(angle_difference(sim_yaw(), float(car["yaw"]))) < 0.005:
+		return
+	if position.distance_to(to) > 8.0:
+		place_from_sim()
+		return
+	var k := clampf(10.0 * delta, 0.0, 1.0)
+	position = position.lerp(to, k)
+	rotation = Vector3(0, lerp_angle(rotation.y, float(car["yaw"]) + PI, k), 0)
+	_last_good = transform
+
+
 ## The car's facing in the game's convention (front = -Z), as the sim stores it.
 func sim_yaw() -> float:
 	return wrapf(rotation.y - PI, -PI, PI)
@@ -242,8 +258,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func toggle_lights() -> void:
-	var car: Dictionary = sim.vehicles.cars[id]
-	car["lights"] = not car["lights"]
+	sim.toggle_car_lights()
 	SoundView.play_at(self, "click", camera.global_position, -6.0)
 
 
@@ -271,13 +286,16 @@ func _on_body_entered(body: Node) -> void:
 ## car in place for good. While you're on the gas, any zombie touching the car is nudged aside (no damage;
 ## ramming at speed is _on_body_entered's job), so a slow car can creep out through a crowd.
 func _shove_zombies() -> void:
+	# A stopped car can slide sideways when it hits a crowd. Use the bumper's
+	# orientation so the next shove still sends each body to the nearest side.
+	var fwd := Vector3(global_basis.z.x, 0.0, global_basis.z.z).normalized()
+	if fwd.is_zero_approx():
+		return
 	for body: Node3D in get_colliding_bodies():
 		var z := body as ZombieBody
 		if z == null or z.brain == null or z.brain.is_dead():
 			continue
 		# Sideways off the bumper (pushed straight ahead they'd just stay in front), a little forward too.
-		var fwd := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
-		fwd = fwd.normalized() if fwd.length_squared() > 0.01 else Vector3(global_basis.z.x, 0.0, global_basis.z.z).normalized()
 		var away := z.global_position - global_position
 		away.y = 0.0
 		var lateral := away - fwd * away.dot(fwd)

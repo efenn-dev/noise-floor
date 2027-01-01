@@ -108,7 +108,7 @@ func _traps(dt: float, horde: Horde) -> void:
 		z.slow = 1.0
 		if z.is_dead() or traps.is_empty():
 			continue
-		var cell := BuildGrid.world_to_cell(z.pos)
+		var cell := BuildGrid.cell_at(z.pos)
 		if not traps.has(cell) or not build.pieces.has(traps[cell]):
 			continue
 		var key: String = traps[cell]
@@ -134,7 +134,7 @@ func _bear_traps(horde: Horde) -> void:
 	ids.sort()
 	for id: int in ids:
 		var z: ZombieBrain = horde.zombies[id]
-		var cell := BuildGrid.world_to_cell(z.pos)
+		var cell := BuildGrid.cell_at(z.pos)
 		if z.is_dead() or z.pinned > 0.0 or not armed.has(cell):
 			continue
 		var key: String = armed[cell]
@@ -169,7 +169,7 @@ func _tripwires(dt: float, horde: Horde, noise: NoiseField) -> void:
 		var z: ZombieBrain = horde.zombies[id]
 		if z.is_dead():
 			continue
-		var cell := BuildGrid.world_to_cell(z.pos)
+		var cell := BuildGrid.cell_at(z.pos)
 		seen[id] = cell
 		var was: Vector2i = _last_cell.get(id, cell)
 		if was == cell or absi(was.x - cell.x) + absi(was.y - cell.y) != 1:
@@ -196,12 +196,13 @@ func _fences(horde: Horde) -> void:
 		var powered := power == null or power.is_powered(key)
 		var armed := night  # F4: whether it wants power next tick
 		var piece: Dictionary = build.pieces[key]
-		var c: Vector2i = piece["cell"]
+		var c := BuildGrid.ground_cell(piece["cell"])
+		var level := BuildGrid.level_of(piece["cell"])
 		var a := Vector2(c.x, c.y) * BuildGrid.GRID
 		var b := a + (Vector2(BuildGrid.GRID, 0) if piece["side"] == BuildGrid.Side.NORTH else Vector2(0, BuildGrid.GRID))
 		for id: int in horde.zombies:
 			var z: ZombieBrain = horde.zombies[id]
-			if z.is_dead():
+			if z.is_dead() or BuildGrid.level_at(z.pos.y) != level:
 				continue
 			var p := Vector2(z.pos.x, z.pos.z)
 			var d := p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b))
@@ -351,7 +352,7 @@ func _pick_target(from: Vector3, reach: float, horde: Horde, noise: NoiseField) 
 		var d := Vector2(z.pos.x - from.x, z.pos.z - from.z).length()
 		if d > reach or d >= best_d:
 			continue
-		if noise.walls_between(from, z.pos, true) > 0:
+		if noise.walls_between(from, z.pos + Vector3.UP, true) > 0:
 			continue  # can't see it through a wall or closed door
 		best = id
 		best_d = d

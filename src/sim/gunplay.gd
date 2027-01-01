@@ -169,12 +169,16 @@ func shot_kind() -> String:
 func damage(distance: float = -1.0) -> float:
 	var ammo: Dictionary = data.guns["ammo"][gun()["ammo"]]
 	var out := float(stats()["damage"]) * (1.0 + skills.bonus("gun_damage")) * float(ammo["damage"])
-	var st := stats()
+	return out * distance_factor(stats(), distance)
+
+
+## Also used at impact, after the shooter may have changed guns.
+static func distance_factor(st: Dictionary, distance: float) -> float:
 	if distance >= 0.0 and st.has("falloff_start") and distance > float(st["falloff_start"]):
 		var span := maxf(0.001, float(st["falloff_end"]) - float(st["falloff_start"]))
 		var t := clampf((distance - float(st["falloff_start"])) / span, 0.0, 1.0)
-		out *= lerpf(1.0, float(st.get("min_damage", 0.25)), t)
-	return out
+		return lerpf(1.0, float(st.get("min_damage", 0.25)), t)
+	return 1.0
 
 
 func base_id() -> String:

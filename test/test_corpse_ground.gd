@@ -7,6 +7,8 @@ const MAIN := "res://scenes/main.tscn"
 
 
 func test_nudge_is_small_and_only_while_walking_over() -> void:
+	# When selected on its own, this suite starts during SceneTree initialization.
+	await tree.process_frame
 	var walker := CharacterBody3D.new()
 	tree.root.add_child(walker)
 	walker.global_position = Vector3.ZERO
@@ -73,7 +75,7 @@ func test_a_nan_car_gets_fresh_wheels() -> void:
 	await tree.process_frame
 	var after := car.find_children("*", "VehicleWheel3D", false, false)
 	eq(after.size(), before.size(), "the same number of wheels")
-	check(not after.has(before[0]), "new wheel nodes")
+	check(not is_instance_valid(before[0]), "the old wheel was freed during replacement")
 	near((after[0] as VehicleWheel3D).wheel_radius, radius, "same size")
 	eq(after.filter(func(w: VehicleWheel3D) -> bool: return w.use_as_steering).size(), steer, "the same wheels steer")
 	check((after[0] as VehicleWheel3D).get_child_count() > 0, "with their tyres")

@@ -1,16 +1,17 @@
 class_name Interactor
 extends Node3D
-## Looking at a machine or belt (outside build mode) shows what's in it. E takes a machine's output
-## and loads it with any recipe inputs you carry, or picks up everything on a belt.
+## E inspects machines, turrets and bins without moving stock. Belts still have quick pickup.
 ## Cars: E at the back searches the trunk, E anywhere else gets in (main does the switch when
 ## entered_car fires), G siphons, R pours in gas cans, T repairs.
 
 signal entered_car(id: String)
+signal opened_factory(key: String)
 signal opened_workbench(key: String)  # M14: E on a workbench (main opens the screen)
 signal opened_hub(key: String)  # F2: E on the Hub (main opens the milestones screen)
 signal opened_project(id: String)  # M17a: E on the water tower (main opens the project screen)
 signal opened_sensor(key: String)  # M15: E on a motion or noise sensor (main opens the sensor screen)
 signal opened_container(id: String)  # V18: searched world loot opens in the inventory screen
+signal started_wire(key: String)  # E on a power pole: a power line from it (main picks the tool)
 signal opened_storage(key: String)  # V18: a built crate opens without a search
 
 const REACH := 4.0
@@ -231,13 +232,23 @@ func interact() -> String:
 			last_message = why if why != "" else "Sleeping... (any key wakes you)"
 			return last_message
 		"generator":
-			var n := sim.power.load_fuel(target_key, sim.stock_at(sim.build.piece_center(target_key)))
-			last_message = ("Loaded %d gas can%s" % [n, "s" if n > 1 else ""]) if n > 0 else "No gas cans (G on a car siphons some)"
+			var n := sim.load_generator(target_key)
+			var fuel := str(sim.data.buildables[sim.build.pieces[target_key]["id"]]["fuel"])
+			if n > 0:
+				last_message = "Loaded %d %s" % [n, "gas can%s" % ("s" if n > 1 else "") if fuel == "gas_can" else sim.data.item_name(fuel).to_lower()]
+			elif int(sim.power.generators[target_key]["cans"]) >= sim.power.room_for(target_key):
+				last_message = "It's full"
+			else:
+				last_message = "No gas cans (G on a car siphons some)" if fuel == "gas_can" else "No %s: %s" % [
+						sim.data.item_name(fuel).to_lower(), sim.data.items[fuel].get("where", "")]
 			return last_message
 		"stove":
 			last_message = sim.stove_interact(target_key)  # M16
 			return last_message
-		"solar", "pole", "heater":
+		"pole":
+			started_wire.emit(target_key)
+			return ""
+		"solar", "heater":
 			return ""
 		"workbench":
 			opened_workbench.emit(target_key)
@@ -249,9 +260,10 @@ func interact() -> String:
 			last_message = sim.start_broadcast(target_key)
 			return last_message
 		# M15: automated defense
-		"turret":
-			last_message = sim.turret_interact(target_cell, sim.build.piece_center(target_key))
-			return last_message
+		"turret", "machine", "hopper", "repair_station":
+			last_message = ""
+			opened_factory.emit(target_key)
+			return ""
 		"sensor":
 			opened_sensor.emit(target_key)
 			return ""
@@ -264,10 +276,13 @@ func interact() -> String:
 		"cart_stop":  # F5
 			last_message = sim.make_cart_home(target_key)
 			return last_message
+		"rail_station":
+			last_message = sim.swap_rail(target_key)
+			return last_message
 		"bear_trap":
 			last_message = sim.reset_trap(target_key)
 			return last_message
-	# Machines load from your pockets and nearby crates; what they made goes in your pockets.
+	# Loose belt cargo still goes directly into the player's pockets.
 	var moved: Dictionary = sim.machine_interact(target_cell, sim.build.piece_center(target_key))
 	var parts := PackedStringArray()
 	if not moved["took"].is_empty():
@@ -402,19 +417,19 @@ func status_text() -> String:
 			parts.append("%s (%d%%)" % [t.parts[slot]["name"], roundi(100.0 * float(t.parts[slot]["condition"]))])
 		if not parts.is_empty():
 			lines.append("fitted: " + ", ".join(parts))
-		lines.append("[E] load %s, fit a suppressor or scope from your pockets · or feed it with a belt or a hopper" % ammo_name)
+		lines.append("[E] manage ammo · load or take %s and change attachments" % ammo_name)
 	elif kind == "hopper":
 		var bin: Factory.Bin = f.bins[target_cell]
 		lines.append("Ammo hopper · %s · feeds the turret in front of it" % ("empty" if bin.count == 0
 				else "%d/%d %s" % [bin.count, bin.cap, String(sim.data.item_name(bin.item)).to_lower()]))
-		lines.append("[E] load ammo from your pockets · or feed it with a belt")
+		lines.append("[E] manage ammo · load or take rounds")
 	elif kind == "repair_station":
 		var rs: Factory.Bin = f.bins[target_cell]
 		var rb: Dictionary = sim.data.buildables["repair_station"]
 		lines.append("Repair station · %d/%d wall panels · every %d s fixes the most damaged wall within %d m · %s" % [
 				rs.count, rs.cap, int(rb["interval"]), int(rb["range"]),
 				"powered" if sim.power.is_powered(target_key) else "NO POWER (%d W)" % roundi(rb["watts"])])
-		lines.append("[E] load wall panels (the Press makes them) · or feed it with a belt")
+		lines.append("[E] manage panels · load or take wall panels")
 	elif kind == "sensor":
 		var sen: Dictionary = sim.automation.sensors[target_key]
 		var sb: Dictionary = sim.data.buildables[sim.build.pieces[target_key]["id"]]
@@ -439,6 +454,11 @@ func status_text() -> String:
 	elif kind == "cart_stop":  # F5
 		lines.append("Cart stop · " + sim.carts.status(target_key))
 		lines.append("[E] make this the home stop" if target_key != sim.carts.home else "Pickups: a cart stop by an outpost's crates")
+	elif kind == "rail_station":
+		lines.append("Rail station · " + sim.rails.status(target_key))
+		lines.append("[E] make it %s instead" % ("unload" if sim.rails.stations.get(target_key, {}).get("load", true) else "load"))
+	elif kind == "rail":
+		lines.append("Track · " + sim.rails.track_words(target_cell))
 	elif kind == "bear_trap":
 		var sprung := sim.defense.sprung.has(target_key)
 		lines.append("Bear trap · %s" % ("SPRUNG" if sprung else "set: pins the first zombie that steps in"))
@@ -449,13 +469,18 @@ func status_text() -> String:
 	elif kind == "generator":
 		var g: Dictionary = sim.power.generators[target_key]
 		var net := sim.power.network_of(target_key)
-		var loud := sim.loudness_of("generator", target_key)
+		var gid: String = sim.build.pieces[target_key]["id"]
+		var gas: bool = str(sim.data.buildables[gid]["fuel"]) == "gas_can"
+		var loud := sim.loudness_of(gid, target_key)
 		var boxed := bool(g.get("boxed", false))
-		lines.append("Generator · %s · %d gas cans + %ds in the tank · loudness %d%s" % [
-				"running at %d%%" % roundi(g["load"] * 100.0) if g["running"] else "idle", g["cans"], roundi(g["fuel"]),
+		lines.append("%s · %s · %d %s + %ds %s · loudness %d%s" % [sim.data.buildables[gid]["name"],
+				"running at %d%%" % roundi(g["load"] * 100.0) if g["running"] else "idle", g["cans"],
+				"gas cans" if gas else sim.data.item_name(sim.data.buildables[gid]["fuel"]).to_lower(),
+				roundi(g["fuel"]), "in the tank" if gas else "in the fire",
 				roundi(loud), _muffle_tag(g["muffled"], boxed)])
 		lines.append(_network_line(net) + "   " + _heard_line(target_key, loud))
-		lines.append("[E] load gas cans" + _muffle_hint(g["muffled"], boxed))
+		lines.append("[E] load %s (or run a belt into it)" % ("gas cans" if gas else sim.data.item_name(sim.data.buildables[gid]["fuel"]).to_lower())
+				+ _muffle_hint(g["muffled"], boxed))
 	elif kind == "stove":  # M16
 		var st: Dictionary = sim.climate.stoves[target_key]
 		lines.append("Stove · %s · %d plank%s waiting · heats %d m · loudness %d" % [
@@ -472,10 +497,13 @@ func status_text() -> String:
 		lines.append("Solar panel · silent · %d W now (sunlight only)" % roundi(sim.data.buildables["solar_panel"]["watts_out"] * sim.clock_daylight()))
 		lines.append(_network_line(sim.power.network_of(target_key)))
 	elif kind == "pole":
-		lines.append("Power pole · links anything within %d m" % int(sim.data.buildables["power_pole"]["reach"]))
+		lines.append("%s · %d of %d wires" % [sim.data.buildables[sim.build.pieces[target_key]["id"]]["name"],
+				sim.power.wires_on(target_key).size(), sim.power.holds(target_key)])
 		lines.append(_network_line(sim.power.network_of(target_key)))
+		if sim.power.room_on(target_key):
+			lines.append("[E] run a power line from here")
 	elif kind == "workbench":
-		lines.append("Workbench · firearm parts and ammo by hand")
+		lines.append("Workbench · repair gear, fit parts and craft weapons or ammo")
 		lines.append("[E] use it")
 	elif kind == "hub":  # F2
 		lines.append("Hub · %d of %d milestones done" % [sim.milestones.done.size(), sim.milestones.all().size()])
@@ -498,10 +526,7 @@ func status_text() -> String:
 			lines.append("Fed straight from the machine behind it: %d%% faster" % roundi(Factory.CHAIN_BONUS * 100.0))
 		if m.watts > 0.0:
 			lines.append("needs %d W · %s" % [roundi(m.watts), _network_line(sim.power.network_of(target_key))])
-		var names := PackedStringArray()
-		for item: String in m.recipe["in"]:
-			names.append(sim.data.item_name(item))
-		var hint := "[E] take output, load %s" % ", ".join(names)
+		var hint := "[E] manage stock · take output or move inputs"
 		if sim.data.buildables[m.id]["recipes"].size() > 1:
 			hint += "   [R] make something else"
 		hint += _muffle_hint(m.muffled, m.boxed)
@@ -594,6 +619,8 @@ static func heard_words(night: float, day: float) -> String:
 func _network_line(net: Dictionary) -> String:
 	if net.is_empty():
 		return "not connected to any power"
+	if int(net["sources"]) == 0:
+		return "NO POWER: run a power line from a generator or a solar panel"
 	return "network: %d W made / %d W wanted%s" % [roundi(net["supply"]), roundi(net["demand"]),
 			"  BROWNOUT: everything stopped" if net["brownout"] else ""]
 

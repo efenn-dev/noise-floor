@@ -14,8 +14,8 @@ extends CanvasLayer
 signal message(text: String)
 signal picked(id: String)
 
-const GOLD := Color(0.95, 0.8, 0.55)
-const GOOD := Color(0.6, 0.9, 0.6)
+const GOLD := WorkshopStyle.BRASS
+const GOOD := WorkshopStyle.MINT
 const SHORT := Color(1.0, 0.5, 0.42)
 const DIM := Color(1, 1, 1, 0.68)
 const COLUMNS := 5
@@ -23,38 +23,45 @@ const TILE := Vector2(126, 156)
 const PIC := 88
 ## P10: each group's picture in the sidebar (one of its pieces, as the hotbar draws it).
 const GROUP_PICS := {"Base": "wall", "Hub": "hub", "Factory": "smelter", "Extractors": "salvager", "Power": "generator",
-		"Defense": "nail_turret"}
+		"Defense": "nail_turret", "Railway": "rail_station"}
 static var _small: Dictionary = {}  # F5: small_icon's cache
 const GROUPS := [
-	["Base", ["foundation", "wall", "soundproof_wall", "door", "barricade", "bed", "storage", "workbench", "stove", "electric_heater"]],
+	["Base", ["foundation", "wall", "ramp", "soundproof_wall", "door", "barricade", "bed", "storage", "workbench", "stove", "electric_heater"]],
 	["Hub", ["hub", "radio_mast"]],
-	["Factory", ["belt", "splitter", "merger", "smelter", "press", "rain_collector", "purifier", "planter", "canner", "water_tap"]],
-	["Extractors", ["salvager", "water_pump", "fuel_pump", "sawmill", "cart_stop"]],
-	["Power", ["generator", "solar_panel", "power_pole", "dusk_timer"]],
+	["Factory", ["belt", "belt_slope", "belt_lift", "splitter", "merger", "smelter", "press", "rain_collector", "purifier", "planter", "canner", "refinery", "water_tap"]],
+	["Railway", ["rail", "rail_station"]],
+	["Extractors", ["salvager", "water_pump", "fuel_pump", "sawmill", "coal_drill", "pumpjack", "cart_stop"]],
+	["Power", ["generator", "coal_generator", "solar_panel", "power_line", "power_pole", "power_tower", "dusk_timer"]],
 	["Defense", ["spikes", "nail_turret", "crossbow_turret", "rifle_turret", "hopper", "motion_sensor", "noise_sensor",
 			"floodlight", "noisemaker", "bear_trap", "tripwire", "electric_fence", "repair_station"]],
 ]
 ## S4: one line under each group's title saying how its pieces work (Playtest #1).
 const GROUP_NOTES := {
-	"Base": "Lay foundations first (key 1): walls, doors and machines stand on them.",
-	"Factory": "Machines stand on a foundation and most need power. They take items IN at the back (blue arrow) and put them OUT at the front (orange). Belts snap to them.",
-	"Hub": "F2: build a Hub at your base and press E on it: milestones unlock the advanced machines. Locked pieces say which milestone opens them.",
-	"Extractors": "Built on a resource node's yellow spot (no foundation): scrap heaps, farm wells, fuel tankers, timber stands. Before you have one, E on the node gathers by hand. Loud: an outpost draws zombies.",
-	"Power": "A generator (E loads gas cans) or a solar panel, plus a power pole within reach of what it feeds.",
-	"Defense": "Turrets need ammo (E, a belt or a hopper). Sensors pick an action with E.",
+	"Base": "Start with a foundation. A foundation on top of walls forms the ceiling and the next floor.",
+	"Factory": "Most machines need power. Snap belts to blue inputs and orange outputs, or press E to move stock by hand.",
+	"Railway": "Connect two stations with track. The cart picks up goods from crates by the blue station and delivers them to crates by the orange station.",
+	"Hub": "Press E at the Hub to unlock more machines. Select a locked piece to see which milestone you need.",
+	"Extractors": "Built on a resource node's yellow spot (no foundation): scrap heaps, farm wells, fuel tankers, timber stands, coal seams, oil seeps. Before you have one, E on the node gathers by hand. Loud: an outpost draws zombies.",
+	"Power": "A generator (gas cans or coal) or a solar panel makes it. Join everything up with Power lines: click one thing, then the other. Poles and towers carry it far.",
+	"Defense": "Press E on a turret to load or take ammo. Belts and hoppers can keep it supplied while you’re away.",
 }
 ## One plain line per piece (test_build_menu.gd checks every piece has one).
 const BLURBS := {
-	"foundation": "A 2 m floor square. Walls and machines stand on it.",
+	"foundation": "Floor and ceiling in one. On the ground, walls and machines stand on it. Look up at the top of a wall to lay it as a ceiling: that's your next floor. R changes the size: 2, 4 or 8 m.",
+	"ramp": "Walk up to the next floor. It fills two squares and rises away from you; leave the two squares over it open. Holds up the floor it leads to.",
+	"belt_slope": "Carries items to the next floor, up or down: feed the bottom and it runs up, feed the top and it runs down. It fills two squares and rises away from you; leave the square over its high end open.",
+	"belt_lift": "Carries items between floors: put them in at the bottom and they come out at the top, or the other way round. Unlocked by Logistics.",
 	"wall": "Blocks zombies, sight and most sound. Needs a foundation on one side.",
 	"soundproof_wall": "A double wall lined with metal plates: stops twice the sound of a plain wall. Box a generator in with them.",
-	"dusk_timer": "Switches off the machines on its power line from dusk to dawn, when zombies hear furthest. Stand it by a pole.",
+	"dusk_timer": "Switches off the machines on its power line from dusk to dawn, when zombies hear furthest. Join it to them with a power line.",
 	"cart_stop": "Build one at home (the first is the home stop) and one by each outpost's crate: a cart drives what's in the outpost's crates home along the roads.",
+	"rail": "Drag to lay a row, on the ground or a floor. Corners bend by themselves. The cart needs unbroken track from one station to the other: leave a gap or a door where it meets a wall.",
+	"rail_station": "Build two, a storage crate beside each, and join them with track. The first LOADS the cart (blue), the second UNLOADS it (orange); E swaps them. The lamp is green when the line works.",
 	"door": "A wall you can open. E opens and closes it; it swings away from you.",
 	"barricade": "Low boards: blocks sound and zombies, turrets shoot over it. Boards up a broken window.",
 	"bed": "Sleep here (E). Heals you fast and becomes where you respawn.",
 	"storage": "A crate. E opens it; building draws from crates nearby.",
-	"workbench": "Make firearm parts and ammo by hand (E).",
+	"workbench": "Repair gear, fit parts and make weapons, ammo or repair kits (E).",
 	"stove": "Burns planks (E to load). Warms the room in winter; crackles a little.",
 	"electric_heater": "Warms the room on power. Silent.",
 	"belt": "Carries items forward at 2 m a second. R turns it. Runs on bare ground too; drag to lay a row. A belt ending at a crate fills it.",
@@ -67,6 +74,10 @@ const BLURBS := {
 	"water_pump": "Pumps dirty water from a farm well. Needs power. Build it on a well's yellow spot.",
 	"fuel_pump": "Draws gas cans out of a crashed fuel tanker. Needs power. Build it on a tanker's yellow spot.",
 	"sawmill": "A portable bandsaw mill: logs from a timber stand into planks. Loud. Needs power. Build it on a timber stand's yellow spot.",
+	"coal_drill": "Digs coal out of a coal seam, nonstop. Very loud. Needs power. Build it on a coal seam's yellow spot.",
+	"pumpjack": "Pumps crude oil out of an oil seep. Needs power. Build it on an oil seep's yellow spot.",
+	"refinery": "Crude oil into gas cans: two in, one out. Needs power.",
+	"coal_generator": "Burns coal for 300 W, three times a gas generator. Load it with E, or run a belt of coal into it. Very loud.",
 	"press": "Plates into nails, wall panels, repair kits or casings (R switches). Needs power.",
 	"rain_collector": "Fills with rainwater over time. Quiet.",
 	"purifier": "Rainwater into clean water. Needs power.",
@@ -75,10 +86,12 @@ const BLURBS := {
 	"water_tap": "Clean water from the water tower, once the tower runs.",
 	"generator": "Burns gas cans (E to load) for 100 W. Very loud; a muffler helps (U).",
 	"solar_panel": "60 W in daylight. Silent.",
-	"power_pole": "Joins power pieces within its reach into one network.",
+	"power_line": "Carries power. Click one thing, then the other. With a line in your hand, click the ground to stand a pole there and carry on from it. Click two joined things again to take the line off. Machines take one line each.",
+	"power_pole": "Takes 6 power lines, each up to 30 m long. On bare ground or a floor.",
+	"power_tower": "Takes 8 power lines. From one tower to the next a line can be 120 m long: that's how power gets to the coal hills.",
 	"spikes": "Slows and hurts zombies that cross it. Wears out.",
-	"nail_turret": "Shoots nails at zombies in range. Load it with E, a belt or a hopper.",
-	"crossbow_turret": "Quiet turret that shoots bolts. Load it with E or a hopper.",
+	"nail_turret": "Fires nails. Press E to load or take them. Taking down the turret returns unused nails to your pockets.",
+	"crossbow_turret": "Fires bolts quietly. Press E to load or take them.",
 	"rifle_turret": "Long-range turret on power. Loud without a suppressor.",
 	"hopper": "Holds ammo and feeds the turret in front of it.",
 	"motion_sensor": "Sees zombies in range and fires its action (E to pick one).",
@@ -87,7 +100,7 @@ const BLURBS := {
 	"noisemaker": "Blares to draw zombies away (E, or a sensor's decoy action).",
 	"bear_trap": "Pins the first zombie that steps in it. E resets it.",
 	"tripwire": "Rings a bell when a zombie crosses it and wakes sensors nearby.",
-	"electric_fence": "Stuns zombies that touch it while powered.",
+	"electric_fence": "Stuns zombies that touch it while powered. Fences that touch share their power: one line does for a whole run.",
 	"repair_station": "Fixes the most damaged wall nearby with wall panels, on power.",
 }
 
@@ -97,6 +110,7 @@ var highlighted := ""  # the piece last hovered or clicked: the number keys put 
 var group := "Base"  # P10: the group whose tiles show
 
 var _root: Control
+var _catalogue: Label
 var _buttons: Dictionary = {}  # id -> its tile (a Button)
 var _tiles: Dictionary = {}  # id -> {"pic", "lock", "first", "new", "name", "costs": [[item, Label]]}
 var _grids: Dictionary = {}  # group -> GridContainer
@@ -130,11 +144,12 @@ func open() -> void:
 	fit()
 
 
-## P10: the menu is drawn for a 1600 x 900 window and scaled up on a bigger one (pictures a child can see on a
-## 1440p screen), never down; it leaves the hotbar along the bottom in view.
+## Keep the hotbar clear and leave space for the complete recipe at 720p.
 func fit() -> void:
 	var view := _root.get_viewport_rect().size
 	var s := clampf(minf(view.x / 1600.0, view.y / 900.0), 1.0, 1.6)
+	var need := (_center.get_child(0) as Control).get_combined_minimum_size() + Vector2(30, 102)
+	s = minf(s, minf(view.x / need.x, view.y / need.y))
 	_center.scale = Vector2(s, s)
 	_center.position = Vector2.ZERO
 	_center.size = Vector2(view.x, view.y - 100.0 * s) / s
@@ -163,7 +178,7 @@ func pick(id: String) -> void:
 func highlight(id: String) -> void:
 	if _buttons.has(id):
 		highlighted = id
-		sim.learning.seen(id)  # P10: NEW goes once you've looked at it
+		sim.seen_piece(id)  # P10: NEW goes once you've looked at it
 		refresh()
 
 
@@ -185,7 +200,7 @@ static func group_of(id: String) -> String:
 func assign_slot(i: int) -> String:
 	if highlighted == "":
 		return "Point at a piece first"
-	var why := sim.hotbar.assign(i, Hotbar.build_entry(highlighted))
+	var why := sim.assign_build_piece(i, highlighted)
 	var text := why if why != "" else "%s is on key %s" % [sim.data.buildables[highlighted]["name"], Hotbar.key_name(i)]
 	message.emit(text)
 	refresh()
@@ -320,6 +335,11 @@ func refresh() -> void:
 		_refresh_tile(id, stock)
 	_stop.visible = builder.active
 	_note.text = String(GROUP_NOTES.get(group, ""))
+	var ready := 0
+	for id: String in _ids_of(group):
+		if lock_text(id) == "" and stock.has_all(sim.data.buildables[id]["cost"]):
+			ready += 1
+	_catalogue.text = "%s     /     %d ready to build" % [group.to_upper(), ready]
 	_show_info(highlighted, stock)
 
 
@@ -402,7 +422,7 @@ func _show_info(id: String, stock: Inventory) -> void:
 		why_label.add_theme_color_override("font_color", SHORT)
 		_info.add_child(why_label)
 
-	_info.add_child(_heading("Costs"))
+	_info.add_child(_heading("Materials     /     have · need"))
 	var costs := HFlowContainer.new()
 	costs.add_theme_constant_override("h_separation", 14)
 	_info.add_child(costs)
@@ -471,7 +491,7 @@ func _item_count(item: String, n: int) -> Control:
 
 func _build() -> void:
 	_root = ColorRect.new()
-	(_root as ColorRect).color = Color(0.02, 0.02, 0.03, 0.55)
+	(_root as ColorRect).color = Color(0.014, 0.026, 0.031, 0.70)
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP  # clicks off the panel mustn't reach the game
 	add_child(_root)
@@ -479,9 +499,7 @@ func _build() -> void:
 	_center = center
 	_root.add_child(center)
 	var panel := PanelContainer.new()
-	var look := StyleBoxFlat.new()
-	look.bg_color = Color(0.09, 0.09, 0.1, 0.94)  # P10: solid enough that the world doesn't show through the pictures
-	look.set_corner_radius_all(8)
+	var look := WorkshopStyle.case_style()
 	panel.add_theme_stylebox_override("panel", look)
 	center.add_child(panel)
 	var margin := MarginContainer.new()
@@ -500,12 +518,23 @@ func _build() -> void:
 	title.add_theme_font_size_override("font_size", 28)
 	title.add_theme_color_override("font_color", GOLD)
 	head.add_child(title)
+	_catalogue = _label("", 16)
+	_catalogue.add_theme_color_override("font_color", GOOD)
+	_catalogue.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_catalogue)
 	_stop = Button.new()
+	WorkshopStyle.button(_stop)
 	_stop.text = "Stop building"
 	_stop.focus_mode = Control.FOCUS_NONE
 	_stop.add_theme_font_size_override("font_size", 16)
 	_stop.pressed.connect(stop_building)
 	head.add_child(_stop)
+	var leave := Button.new()
+	leave.text = "  Close   [B]  "
+	leave.focus_mode = Control.FOCUS_NONE
+	WorkshopStyle.button(leave, WorkshopStyle.DIM)
+	leave.pressed.connect(close)
+	head.add_child(leave)
 
 	var body := HBoxContainer.new()
 	body.add_theme_constant_override("separation", 14)
@@ -518,6 +547,7 @@ func _build() -> void:
 	for g: Array in GROUPS:
 		var sb := Button.new()
 		sb.name = "Group_" + g[0]
+		WorkshopStyle.button(sb)
 		sb.toggle_mode = true
 		sb.focus_mode = Control.FOCUS_NONE
 		sb.custom_minimum_size = Vector2(104, 74)
@@ -572,7 +602,7 @@ func _build() -> void:
 	# The piece you point at.
 	var right := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0, 0, 0, 0.28)
+	style.bg_color = Color("18272c")
 	style.set_corner_radius_all(6)
 	style.content_margin_left = 12
 	style.content_margin_right = 12
@@ -595,6 +625,7 @@ func _build() -> void:
 func _make_tile(id: String) -> Button:
 	var b := Button.new()
 	b.name = "Piece_" + id
+	WorkshopStyle.button(b, GOOD)
 	b.focus_mode = Control.FOCUS_NONE
 	b.toggle_mode = true
 	b.custom_minimum_size = TILE

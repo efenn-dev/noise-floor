@@ -53,7 +53,7 @@ Machines have input and output buffers, and each recipe takes a set time. Belts 
 ### Power
 A generator burns fuel and feeds a power network through poles. Machines draw watts, and if demand exceeds supply, everything stops. Later: solar, wind, batteries. **Quiet power is a big reward because of noise.**
 
-**As built (M7):** poles link anything within 12 m; other powered pieces link to neighbours within 3 m. Generators (100 W, loudness 80) burn gas cans siphoned from cars, only in proportion to the load, and are silent when idle. Solar panels (60 W x daylight) are silent and used first. Smelter 40 W, press 30 W, purifier 20 W, canner 30 W; the rain collector and planter need no power.
+**As built (M7; lines since 2026-12-31):** you run every power line yourself, from the generator to each machine. A machine takes one, a power pole six over 30 m, a power tower eight and 120 m to the next tower; fences that touch share one. Generators (100 W, loudness 80) burn gas cans siphoned from cars, only in proportion to the load, and are silent when idle. Solar panels (60 W x daylight) are silent and used first. Smelter 40 W, press 30 W, purifier 20 W, canner 30 W; the rain collector and planter need no power.
 
 ### Noise (the signature system)
 - Every source has a **loudness** L from 0 to 100. Continuous: machines, generators. One-off: gunshots, breaking glass, sprinting footsteps.
@@ -169,6 +169,9 @@ One real minute = one in-game hour, so a full day is 24 real minutes. The sun is
 ## Milestones
 
 Each milestone is one cloud session or branch, sized to finish. Check the box when it's merged.
+
+- [ ] **First Light and factory controls.** Follow the foundry stacks home, recognize streets by their rooflines and see the weather reflected in the road. Press E to check a machine, turret or supply bin before deciding what to move. Unused ammunition can come back out in the field.
+
 **First playable = M1–M5:** walk a dark town, build a noisy machine line, and defend it from the zombies it attracts.
 
 - [x] **M0 — Skeleton.** Godot 4.7 project, greybox town, day/night sun, headless tests, screenshot tool, cloud bootstrap.
@@ -222,8 +225,21 @@ Each milestone is one cloud session or branch, sized to finish. Check the box wh
 - [x] **F4 — The loop closes.** The factory feeds the defense against the hordes its own noise draws: belt-fed turrets, powered lights and fences, panels to the repair station; waves scale with the base's loudness. Session log shows builds, waves and a belt-fed turret still standing at dawn. *(Built in two parts, 2026-10-15/16: loud bases draw bigger waves, the Press makes every turret's ammo, "Defend your base" goals, belts into the Hub, a powered rescue broadcast, power drawn only when the defense works, the dawn perk pick. The measure waits on the next session log.)*
 - [x] **F5 — Loudness as a puzzle.** The build ghost shows the heard-radius; muffler tiers and enclosures; outposts worth using; daytime running and dusk shutdown; decoys with a cost. Three visible ways to quiet any base. *(Part 1, 2026-10-16: heard rings on the build ghost, soundproof walls, the sound box, the dusk timer. Part 2, 2026-10-16: hordes go for the loudest sound outside, supply carts bring outposts' output home, decoys wear out.)*
 - [x] **F6 — Compact and deep.** Recipes chain into what survival needs and loot runs out of; content sized for a backyard factory of about twenty machines, not Satisfactory's scale. *(Part 1, 2026-10-16: planters keep their seed, cotton and bandages, the 15% chain bonus, "what your base made" in the base log, the "Live off your base" goals. Part 2: the machine overview, days of food and water, shotgun ammo on the Press, med kits.)*
+- [x] **F7 — Upper floors.** Foundations as ceilings in three sizes (2, 4, 8 m), ramps, belt lifts, and zombies, sound and sight that know which floor they're on. *(2026-12-31.)*
+- [x] **F8 — Belts up and down, and machines that look used.** A sloped belt between floors, corners that curve, a moving band carrying the real items, new belt, lift, splitter, merger, workbench and hopper models, and worn paint, steel and wood on every machine. *(2026-12-31.)*
+- [x] **F9 — The first railway.** Track laid like belts with corners that bend by themselves, a cart that runs between two stations, one loading from the crates beside it and one unloading, stopped by a gap, a wall or somebody on the track. *(2026-12-31. Next in this line, Emmitt's: riding it.)*
+- [x] **F10 — The bigger map, with coal and oil.** Nine times the ground round the old map, which stays as it was: coal hills, an oil field, a rail yard, a pine forest and a far farm. A coal drill, a pumpjack, a refinery and a coal generator a belt can feed, and a broken old railway to mend that brings it all home. *(2026-12-31. Flat ground still; hills, a lake and more towns are later ideas.)*
 - [ ] **PT — The first loud night.** Emmitt builds a loud base on day 1 and survives the wave it draws. Gate for judging the premise and for any outside release.
 - [ ] **R1 — Release readiness (private test).** Export preset and a clean-machine Windows build, CREDITS.md complete, a zip to five to ten friends, a 60-second clip. Friends playtest; the code stays solo.
+
+### Private milestones
+
+- [x] [Foundry Range and Ballistics I–II](FOUNDRY_ROADMAP.md) in the private solo build. Try the four firearms on animated targets, steel plates, a moving runner, cover and a breakable window. Awaiting player feedback.
+- [x] First Light II, the workbench and host-resolved handheld flight in the private linked trial.
+- [x] Two-story factory walkthrough with a prebuilt ramp, press, lift, scoped rifle and a practice pane.
+- [ ] Two-PC feedback on shot timing, moving targets, workbench costs and simultaneous changes to the floor supporting a machine.
+- [x] [Ballistics III and Diversion](FOUNDRY_ROADMAP.md) in the private build. Test a quiet shot into steel to clear a path through a group. Player feedback and matching two-PC playtest pending.
+- [ ] Reclamation. Tie restored power and machine noise to new routes.
 
 ## Open questions (decide when we get there)
 - Map: hand-built town vs. procedurally generated blocks? (Hand-built greybox until M6.)

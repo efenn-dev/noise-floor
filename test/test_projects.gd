@@ -137,6 +137,7 @@ func test_phase_3_needs_60_spare_watts() -> void:
 		sim.build.place("foundation", c, 0, inv)
 		sim.build.place("electric_heater", c, BuildGrid.Side.NORTH, inv)
 	eq(sim.build.place("power_pole", Vector2i(5, -92), BuildGrid.Side.NORTH, inv), "", "a pole by the tower")
+	sim.power.wire_nearby()
 	sim.messages.clear()
 	_steps(sim, 2.0)
 	near(float(sim.power.external_spare.get("project:" + ID, -1.0)), 20.0, "the network has 20 W spare", 0.01)

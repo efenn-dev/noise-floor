@@ -6,6 +6,7 @@ const E := BuildGrid.Side.EAST
 
 
 func _run(sim: SimWorld, seconds: float) -> void:
+	sim.power.wire_nearby()  # power lines to whatever stands close (test_power_lines.gd runs them by hand)
 	for i in roundi(seconds / TICK):
 		sim.step()
 

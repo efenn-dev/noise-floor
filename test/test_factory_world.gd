@@ -38,8 +38,14 @@ func test_interact_and_items_drawn() -> void:
 	check(interactor.has_target, "looking at the smelter")
 	eq(interactor.target_cell, Vector2i(0, 0), "smelter cell")
 	var scrap := sim.inventory.count("scrap_metal")
-	var msg := interactor.interact()
-	check(msg.begins_with("Loaded 20 Scrap metal"), "E loads scrap (%s)" % msg)
+	var panel := FactoryScreen.new()
+	_scene.add_child(panel)
+	interactor.opened_factory.connect(func(key: String) -> void: panel.open(sim, key))
+	interactor.interact()
+	check(panel.is_open(), "E opens the smelter")
+	eq(sim.inventory.count("scrap_metal"), scrap, "inspection leaves pockets alone")
+	(panel.find_child("Input_scrap_metal_Load_all", true, false) as Button).pressed.emit()
+	panel.close()
 	eq(sim.inventory.count("scrap_metal"), scrap - 20, "scrap left the inventory")
 	check("working" in interactor.status_text() or "needs" in interactor.status_text(), "HUD describes the machine")
 	check("loudness 60" in interactor.status_text(), "HUD shows how loud it is")
@@ -56,16 +62,16 @@ func test_interact_and_items_drawn() -> void:
 	await tree.process_frame  # process_frame fires before nodes' _process, so wait for the next one
 	await tree.process_frame
 	eq(fview.items_shown, 1, "one plate drawn on the belt")
-	var drawn := func() -> MeshInstance3D: return fview._pool[0]  # the first pooled item mesh
 	var belt_top: float = sim.build.center_for("belt", Vector2i(0, 1), BuildGrid.Side.SOUTH).y + PortView.DECK_TOP  # P4: its rubber deck
-	check(is_equal_approx((drawn.call() as MeshInstance3D).position.y, belt_top + FactoryView.ITEM_SIZE / 2.0), "it sits on the belt")
+	near((fview.spots["metal_plate"][0] as Transform3D).origin.y, belt_top, "it sits on the belt")
 	sim.build.place("belt", Vector2i(5, 1), BuildGrid.Side.SOUTH, sim.inventory)  # F3: out on the bare ground
 	sim.factory.belts[Vector2i(5, 1)].accept("nails")
 	sim.factory.belts[Vector2i(0, 1)].items.clear()
 	await tree.process_frame
 	await tree.process_frame
 	var ground_top: float = sim.data.buildables["belt"]["size"].y / 2.0 + PortView.DECK_TOP  # P4: the deck of a belt on the ground
-	check(is_equal_approx((drawn.call() as MeshInstance3D).position.y, ground_top + FactoryView.ITEM_SIZE / 2.0),
+	eq(fview.spots.keys(), ["nails"], "the plate is gone and the nails are drawn")
+	near((fview.spots["nails"][0] as Transform3D).origin.y, ground_top,
 			"on a belt out on the ground it sits on that belt, not up at floor height")
 	_scene.queue_free()
 	await tree.process_frame

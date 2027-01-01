@@ -95,8 +95,7 @@ func _state_text() -> String:
 	if not sim.automation.sensors.has(sensor_key):
 		return ""
 	var s: Dictionary = sim.automation.sensors[sensor_key]
-	var net := sim.power.network_of(sensor_key)
-	var extra := "" if s["action"] != "quiet" or not net.is_empty() else "   (quiet mode needs the sensor on a power network: put it next to a pole or a machine)"
+	var extra := "" if s["action"] != "quiet" or not sim.power.wires_on(sensor_key).is_empty() else "   (quiet mode needs the sensor on a power network: run a power line to it)"
 	if s["on"]:
 		return "TRIGGERED: %s%s" % [sim.automation.action_name(s["action"]).to_lower(), " (%d s more after it clears)" % ceili(s["hold"]) if s["hold"] > 0.0 else ""] + extra
 	return "Watching" + extra

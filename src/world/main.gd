@@ -10,10 +10,17 @@ extends Node3D
 ##   --mast                F2: a radio mast built ahead (the final milestone done) with a fuelled generator beside it
 ##                         (F4: it needs power); after 18:00 it starts broadcasting
 ##   --demo-outpost        F1: an extractor on the first node of each kind (salvager, water pump, fuel pump, sawmill), power free
+##   --demo-floors         upper floors: a two-storey factory ahead: ramp, belt lift, a smelter down and a press up
+##   --demo-belts          every kind of belt ahead: a loop up a sloped belt and down another, a splitter, a belt lift
+##   --slab=N              with --build=foundation: lay N x N squares at a time (1, 2 or 4)
 ##   --demo-logistics      F3: a loaded belt line on bare ground ahead, through a splitter into three crates
+##   --demo-rails          a short railway ahead: a loading station with a full crate, a corner, an unloading station
+##   --demo-coal           a coal plant at the coal hills with you in front of it: a drill, belts, a generator they feed, a pole
+##   --demo-power[=wire]   power lines ahead: a generator, a pole, two machines on it and one without power, towers off to
+##                         the north; =wire: you hold the next line from the pole
 ##   --demo-carts          F5: a home cart stop ahead-left and a pickup 30 m up the road with a crate of scrap
 ##   --zoop=N              F3: with --build, hold a drag preview: a run of N pieces ending where you aim
-##   --at=PLACE            W3a: stand at a named spot on the bigger map (AT_PLACES: market, south, highway, woods, farms, west, junkyard, timber; W3b downtown, police, gas; W3c east; W3d farm, cabin)
+##   --at=PLACE            W3a: stand at a named spot on the bigger map (AT_PLACES: market, south, highway, woods, farms, west, junkyard, timber; W3b downtown, police, gas; W3c east; W3d farm, cabin; the far land coal, oil, coalroad, railyard, farfarm, forest)
 ##                        (0,0 = north, level; +yaw turns left, +pitch looks up)
 ##   --flashlight          start with the flashlight on
 ##   --graphics=Q          V1: low, medium or high for this run only (not saved), for screenshots
@@ -77,9 +84,10 @@ const STASH_CELL := Vector2i(1, 3)  # just east of the spawn point
 const ROADSIDE_ZOMBIES := 8  # W3e: wandering the roads between the places (a new game)
 const PERK_PICK_CLOSE := 12.0  # F4: a zombie this close (m) closes the perk pick (P13: the prompted skill tree)
 ## The area the zombie navmesh covers. W3a: the whole bigger map (WorldMap.EXTENT), in NavBaker tiles.
-const NAV_BOUNDS := AABB(Vector3(-360, -1, -460), Vector3(720, 8, 760))
-const GROUND_SIZE := Vector2(840, 880)  # W3a: x -420..420, z -520..360 (centred at GROUND_Z), past the map's edge
-const GROUND_Z := -80.0
+const NAV_BOUNDS := AABB(Vector3(-1088, -1, -1280), Vector3(2176, 13, 2368))
+const GROUND_SIZE := Vector2(3200, 3320)  # past the map's edge by as far as you can see (centred at GROUND_Z)
+const GROUND_Z := -100.0
+const FAR_ROADSIDE := 10  # zombies wandering the far land's roads
 ## W3a: --at=PLACE spots: [feet position, yaw, pitch] (yaw 0 = north, +90 = west).
 const AT_PLACES := {
 	"market": [Vector3(4, 0, 66), -70.0, 0.0],        # Market Street, looking east toward downtown
@@ -96,6 +104,12 @@ const AT_PLACES := {
 	"downtown": [Vector3(20, 0, 58), 12.0, -4.0],     # W3b: on Market Street, the grocery ahead and to the right
 	"police": [Vector3(20, 0, 63), 180.0, -4.0],      # W3b: on Market Street, looking south at the police station
 	"gas": [Vector3(69, 0, 62), 180.0, -8.0],         # W3b: at the gas station's pumps
+	"coal": [Vector3(-548, 0, -826), 20.0, 3.0],      # the far land: the coal hills, the mine's headframe ahead
+	"oil": [Vector3(768, 0, -226), -45.0, 3.0],       # the oil field, a rich seep ahead and the derrick behind it
+	"coalroad": [Vector3(-300, 0, -737), 90.0, 0.0],  # on the coal road, on the way to the mine
+	"railyard": [Vector3(108, 0, -124), 0.0, -4.0],   # where the old railway's two lines end
+	"farfarm": [Vector3(-300, 0, 596), 180.0, -4.0],  # the far farm's drive
+	"forest": [Vector3(-620, 0, -300), 90.0, 0.0],    # the pine forest, from the west road
 }
 
 var sim: SimWorld
@@ -103,10 +117,12 @@ var player: Player
 var build_view: BuildView
 var builder: BuildController
 var factory_view: FactoryView
+var wire_view: WireView
 var sound_view: SoundView
 var inventory_screen: InventoryScreen
 var skills_screen: SkillsScreen
 var interactor: Interactor
+var factory_screen: FactoryScreen
 var nav: NavBaker
 var zombie_view: ZombieView
 var melee: Melee
@@ -131,6 +147,10 @@ var rural_town_view: TownView  # W3d: the farmhouses' and cabin's roofs
 var rural_view: RuralView  # W3d: the barns' roofs and the fixtures
 var rural_scatter: CountryView  # W3d: corn, field fences, yard hay
 var road_view: RoadView  # W3a: the bigger map's new roads
+var far: Dictionary = {}  # FarPlan.places (the far land's farm, huts, wrecks and old railway) less any buildings a save had built over
+var far_view: FarView
+var far_town_view: TownView  # its farmhouse's and huts' roofs
+var far_rural_view: RuralView  # its barn's roof and the fixtures
 var country_view: CountryView  # W3a: woods, field trees, highway wrecks, the map's edge
 var country: Dictionary = {}
 var node_view: NodeView  # F1: resource nodes (their models and yellow spots)
@@ -159,6 +179,8 @@ var driving: CarBody = null  # the car you're in, or null when walking
 var _sun: DirectionalLight3D
 var _moon: DirectionalLight3D
 var _env: Environment
+var _first_light: FirstLight
+var _main_road: MeshInstance3D
 var _sky_mat: ProceduralSkyMaterial  # V1: its colours follow the sun (Atmosphere.sky_colors)
 var _ground_mesh: MeshInstance3D
 var season_shown := ""  # M16: the season whose look is applied (ground, trees, roofs, fog)
@@ -166,6 +188,7 @@ var season_shown := ""  # M16: the season whose look is applied (ground, trees, 
 ## grey at 7 m in the factory hall). _apply_time sets the outdoor densities; _apply_fog scales them.
 const INDOOR_FOG := 0.2
 const MATERIALS_WIDTH := 380.0  # Q2: the top-right pockets block wraps at this width
+const MESSAGE_ROOM := 640.0  # the messages need this much between the two corner blocks, or they go under them
 const FOG_EASE := 0.5
 var indoor_fog := 0.0  # 0 = outside's fog, 1 = fully thinned
 var _fog_density := 0.008
@@ -214,6 +237,8 @@ func _ready() -> void:
 	InputSetup.register()
 	Settings.load_settings()
 	var args := _parse_user_args()
+	if _from_flags(args):
+		GameSession.keep_off_slots()
 	if not GameSession.skip_menu:
 		var migration_error := GameSession.migrate_legacy_save()
 		if migration_error != "":
@@ -230,8 +255,8 @@ func _ready() -> void:
 		save = SaveGame.read(GameSession.pending_load)
 		GameSession.pending_load = ""
 		_loaded = not save.is_empty()
-	sim = SimWorld.new(float(args.get("time", "8.0")), null, int(save.get("seed", 1)),
-			GameSession.current_difficulty)
+	var world: GDScript = GuestWorld if NetSession.is_joiner() else SimWorld  # Co-op C: a joiner's copy sends what it does
+	sim = world.new(float(args.get("time", "8.0")), null, int(save.get("seed", 1)), GameSession.current_difficulty)
 	sim.clock.seconds_per_day = Settings.day_minutes * 60.0
 	if not _demo_run(args):
 		sim.milestones.done.clear()  # F2: a real game starts with every Hub milestone ahead (a save brings its own)
@@ -265,9 +290,11 @@ func _ready() -> void:
 	_build_downtown(not (_loaded and SaveGame.holds_downtown(save)))  # W3b: likewise downtown
 	_build_suburbs(_loaded and SaveGame.holds_suburbs(save), save)  # W3c: and West and East Street
 	_build_rural(_loaded and SaveGame.holds_rural(save), save)  # W3d: and the farms and the hunting cabin
+	_build_far(_loaded and SaveGame.holds_far(save), save)
 	_build_country()  # W3a: the bigger map round the town (nothing in it is saved: the same land every game)
 	_build_player(args)
 	_build_building(args)
+	_dress_world()
 	_build_zombies(args)
 	_build_hud()
 	inventory_screen = InventoryScreen.new()
@@ -464,6 +491,7 @@ func _ready() -> void:
 			sim.build.place("foundation", gen_cell, BuildGrid.Side.NORTH, stock)
 			sim.build.place("generator", gen_cell, BuildGrid.Side.NORTH, stock)
 			sim.power.load_fuel(sim.build.key_for("generator", gen_cell), stock)
+			sim.power.wire_nearby()
 			sim.start_broadcast(sim.mast_key())
 	if args.has("demo-outpost"):  # F1: one of each extractor on its node, running
 		sim.power.free = true
@@ -531,6 +559,8 @@ func _ready() -> void:
 	if args.has("horde-mind"):
 		base_log_screen.open()  # horde brains: --horde-mind shows what the horde learned (with --horde-learned=N)
 	if args.has("map"):
+		if str(args["map"]).is_valid_float():
+			map_screen.zoom = float(args["map"])  # --map=1: the whole of it
 		map_screen.open()  # W3e: --map, for screenshots
 	if args.has("tower"):
 		_setup_tower(args["tower"])  # M17a: --tower[=N], N phases done and the next one's materials in your pockets
@@ -629,6 +659,8 @@ func _open_sensor(key: String) -> void:
 
 
 func _m15_screen_open() -> bool:
+	if factory_screen.is_open():
+		return true
 	return sensor_screen.is_open() or base_log_screen.is_open() or help_screen.is_open() or map_screen.is_open() \
 			or project_screen.is_open() or (hub_screen != null and hub_screen.is_open())  # P3: help; M17a: project; F2: Hub
 
@@ -644,7 +676,7 @@ func _open_project(id: String) -> void:
 
 
 func _open_loot_container(id: String) -> void:
-	if not sim.container_exists(id):
+	if not sim.container_exists(id) or sim.active != sim.local:  # co-op C: a joiner's search opens it on their screen
 		return
 	if skills_screen.is_open():
 		skills_screen.close()
@@ -787,11 +819,20 @@ func _process(delta: float) -> void:
 		if sim.update(delta) > 0:
 			_apply_time()
 		if NetSession.is_joiner():
-			_joiner_tick(delta)
+			_joiner_tick()
+		_follow_cars(delta)
+		_tell_zombies()
 		return
 	_frames += 1
 	if _frames == SHOT_DELAY_FRAMES:
 		_save_screenshot()
+
+
+func _dress_world() -> void:
+	_first_light = FirstLight.new()
+	_first_light.name = "FirstLight"
+	add_child(_first_light)
+	_first_light.setup(_env, _main_road, build_view, town, suburbs, rural, street_view)
 
 
 func _apply_time() -> void:
@@ -821,6 +862,8 @@ func _apply_time() -> void:
 	var fog_day := Atmosphere.fog_tint(elev, SeasonLook.fog_day(season_shown))  # M16: colder in winter; V1: warm at dusk
 	_env.fog_light_color = Color(0.05, 0.06, 0.09).lerp(fog_day, sky_l)
 	_vol_fog_density = lerpf(0.022, 0.002, sky_l)
+	if _first_light != null:
+		_first_light.light(_env, _sun, _moon, arc, elev)
 	_apply_fog()
 	_hud.text = "Day %d · %s %s" % [clock.day, clock.season_name(), clock.clock_text()]
 
@@ -828,6 +871,8 @@ func _apply_time() -> void:
 ## M16: the season's look: ground, tree leaves, roofs (the fog colour follows in _apply_time).
 func apply_season(season: String) -> void:
 	season_shown = season
+	if _first_light != null:
+		_first_light.season(season)
 	if _ground_mesh != null:
 		_ground_mesh.material_override = SeasonLook.ground_material(season)
 	if street_view != null:
@@ -847,6 +892,10 @@ func apply_season(season: String) -> void:
 		downtown_view.apply_season(season)
 	if country_view != null:
 		country_view.apply_season(season)
+	if far_view != null:
+		far_view.apply_season(season)
+		far_town_view.apply_season(season)
+		far_rural_view.apply_season(season)
 
 
 ## Q2: 1 while the camera is under a roof (TownView knows the house cells and the factory hall), else 0.
@@ -862,6 +911,8 @@ func indoor_fog_target() -> float:
 		return 1.0  # W3c: in a West or East Street house
 	if rural_view != null and (rural_view.is_under_roof(cam.global_position) or rural_town_view.is_under_roof(cam.global_position)):
 		return 1.0  # W3d: in a barn, a farmhouse or the cabin
+	if far_view != null and (far_rural_view.is_under_roof(cam.global_position) or far_town_view.is_under_roof(cam.global_position)):
+		return 1.0
 	return 1.0 if town_view.is_under_roof(cam.global_position) else 0.0
 
 
@@ -970,7 +1021,7 @@ func _sync_player() -> void:
 	player.can_sprint = p.can_sprint()
 	p.sprinting = Vector2(player.velocity.x, player.velocity.z).length() > Player.WALK_SPEED + 0.5
 	if _shot_path == "" and not NetSession.is_joiner():  # Co-op B: the host's sleep speeds the host's clock, not a joiner's walking
-		Engine.time_scale = float(sim.data.survival["sleep_time_scale"]) if p.asleep else 1.0
+		Engine.time_scale = float(sim.data.survival["sleep_time_scale"]) if sim.all_asleep() else 1.0
 	if driving != null and p.dead:
 		_exit_car()
 	if not sim.player.dead and driving == null and not vault_active and not player.vaulting:
@@ -1000,7 +1051,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("free_mouse"):
 		if not menus.is_open():
 			if builder.active:
-				builder.set_active(false)  # S3: Esc stops building first; Esc again pauses
+				if not builder.drop_wire():  # a power line in hand goes first
+					builder.set_active(false)  # S3: Esc stops building first; Esc again pauses
 			else:
 				_open_pause()  # closing it again is handled by Menus, which runs while paused
 			get_viewport().set_input_as_handled()
@@ -1026,7 +1078,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if sim.player.asleep:
 		if event is InputEventKey and event.pressed and not event.echo:
-			sim.player.wake()  # any key wakes you
+			sim.wake_up()  # any key wakes you
 		return
 	if driving != null:
 		if event.is_action_pressed("interact"):
@@ -1165,8 +1217,7 @@ func _build_menus(args: Dictionary) -> void:
 		elif from == "pause":
 			menus.show_pause(FileAccess.file_exists(GameSession.save_path)))
 	var has_save := FileAccess.file_exists(GameSession.save_path)
-	var title_only := args.size() == 1 and (args.has("title") or args.has("slots") or args.has("new-game") or args.has("join-screen"))
-	var flags := not args.is_empty() and not title_only
+	var flags := _from_flags(args)
 	if args.has("title") or args.has("slots") or args.has("new-game") or args.has("join-screen") or (not flags and not GameSession.skip_menu and not GameSession.started and not _loaded):
 		menus.show_title(GameSession.slot_summaries())
 		if args.has("slots"):
@@ -1228,6 +1279,8 @@ func _apply_settings() -> void:
 		sim.enable_horde_brains(Settings.horde_brains or _horde_flag)
 	Settings.apply_engine()
 	Atmosphere.apply_quality(_env, _sun, Settings.graphics)
+	if _first_light != null:
+		_first_light.quality(_env, _sun, Settings.graphics)
 
 
 ## Saves the game (sim state plus where you're looking). Returns "" or what went wrong.
@@ -1252,6 +1305,8 @@ func load_game() -> void:
 
 
 func _reload_with(path: String) -> void:
+	if NetSession.is_host():
+		NetSession.current.say_loading()
 	GameSession.pending_load = path
 	if path != "":
 		GameSession.started = true
@@ -1284,6 +1339,8 @@ func _apply_save(save: Dictionary) -> void:
 		sim.spawn_house_zombies(suburbs)  # W3c: and West and East Street's
 	if not SaveGame.holds_rural(save):
 		_spawn_rural_zombies()  # W3d: and the countryside's
+	if not SaveGame.holds_far(save):
+		_spawn_far_zombies()
 	if not SaveGame.holds_supplies(save):
 		sim.spawn_guardians()  # R1b: the named dead are new to this save
 	player.position = sim.player_pos
@@ -1296,7 +1353,8 @@ func _apply_save(save: Dictionary) -> void:
 		if Vector2(to.x, to.z).length() > 0.5:
 			player.set_look(rad_to_deg(atan2(-to.x, -to.z)), 0.0)
 	node_view.drop_missing()  # a deposit new to the map stays out of your base
-	nav.bake_now()  # the saved base changes where zombies can walk
+	nav.bake_near(player.position)  # the saved base changes where zombies can walk: here first, the rest in the background
+	far_view.catch_up(player.position)
 	_apply_time()
 	sim.add_message("Loaded: day %d, %s" % [sim.clock.day, sim.clock.clock_text()], 3.0)
 
@@ -1335,12 +1393,17 @@ func _update_hud(delta: float) -> void:
 	_build_label.position.y = 52.0
 	if objectives_panel.visible:
 		_build_label.position.y = objectives_panel.position.y + objectives_panel.size.y + 8.0
+	# As wide as its text, up to the pockets' column: a long line wraps instead of running under that and off a small window.
+	var wide := _build_label.get_theme_font("font").get_multiline_string_size(_build_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			_build_label.get_theme_font_size("font_size")).x + 4.0
+	_build_label.size = Vector2(minf(wide, _build_label.get_viewport_rect().size.x - MATERIALS_WIDTH - 48.0), 0.0)
 	var overlay := noise_overlay.status_text()
 	var level := sim.director.level_name()
 	_heat_label.text = overlay if overlay != "" else ({"calm": "", "noticed": "The noise is being noticed",
 			"group": "The dead are gathering", "horde": "Something big is coming"}[level])
 	# Q2: its own line under the materials block (it used to sit 30 px down, on the carry-weight line).
 	_heat_label.position.y = _materials_hud.position.y + maxf(_materials_hud.size.y, _materials_hud.get_combined_minimum_size().y) + 6.0
+	_place_messages()
 	var hp := sim.player.health
 	var p := sim.player
 	_health_label.text = "Health %d%s   Food %d   Water %d   Energy %d   Stamina %d%s%s%s" % [ceili(hp), " (healing)" if p.is_healing() else "", ceili(p.food),
@@ -1366,6 +1429,31 @@ func warmth_text() -> String:
 	return "   Warmth %d%s" % [ceili(p.warmth), " FREEZING" if p.is_freezing() else (" COLD" if p.is_cold() else "")]
 
 
+## The messages and the better-gear line under them: between the two corner blocks while there's room to read there
+## (lower when a line of theirs reaches in), otherwise under both blocks, as wide as the window (a small one used to squeeze them into a column a word wide).
+func _place_messages() -> void:
+	var view := _message_label.get_viewport_rect().size
+	var side := MATERIALS_WIDTH + 32.0
+	var top := 60.0
+	if view.x - 2.0 * side < MESSAGE_ROOM:
+		side = 24.0
+	for corner: Control in [_hud, _build_label, objectives_panel, _materials_hud, _heat_label]:
+		var at := corner.get_global_rect()
+		if corner.visible and (not corner is Label or (corner as Label).text != "") and at.end.x > side and at.position.x < view.x - side:
+			top = maxf(top, at.end.y + 6.0)  # under what reaches in between (the build tool's long line does at any size)
+	top = minf(top, view.y * 0.45)  # never down on the hotbar, however much the corners hold
+	_lay_line(_message_label, side, top)
+	var under := top + _message_label.get_combined_minimum_size().y + 6.0 if _message_label.text != "" else top
+	_lay_line(_gear_toast_label, side, maxf(128.0, under))
+
+
+func _lay_line(label: Label, side: float, top: float) -> void:
+	label.offset_left = side
+	label.offset_right = -side
+	label.offset_top = top
+	label.offset_bottom = top  # as tall as its text
+
+
 func _update_gear_toast() -> void:
 	var uid := sim.guidance.better_gear_uid
 	var piece := sim.gear.find(uid)
@@ -1382,6 +1470,7 @@ func _update_gear_toast() -> void:
 
 func _build_ground() -> void:
 	var ground := StaticBody3D.new()
+	ground.set_meta("shot_surface", "Ground")
 	var mesh := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = GROUND_SIZE
@@ -1405,7 +1494,13 @@ func _build_town(lay_houses: bool = true, lay_factory: bool = true, lay_props: b
 	# if built (so they muffle, break and save like the player's own), plus a roof drawn by TownView.
 	# Searchable things: fridges and cabinets inside the houses, every car's trunk, crates in the factory.
 	# The factory (W1b) is a hall of the same pieces: brick walls, a wide open doorway on the road, windows.
-	_add_block(Vector3(0, 0.01, -55), Vector3(8, 0.02, 130), Color(0.17, 0.17, 0.19), false, Surfaces.material("asphalt", 4.0, Color(0.55, 0.55, 0.55)))
+	_main_road = MeshInstance3D.new()
+	var slab := BoxMesh.new()
+	slab.size = Vector3(8, 0.02, 130)
+	_main_road.mesh = slab
+	_main_road.position = Vector3(0, 0.01, -55)
+	_main_road.material_override = Surfaces.material("asphalt", 4.0, Color(0.55, 0.55, 0.55))
+	add_child(_main_road)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	for i in 48:
@@ -1466,7 +1561,8 @@ func _build_country() -> void:
 		list.append(Vector2(n["prop_pos"].x, n["prop_pos"].z))
 	for sp: Dictionary in sim.supplies.truck_cfg().get("spots", []):  # R1b: nor where a supply truck may land
 		keep_out.append(Vector2(float(sp["pos"][0]), float(sp["pos"][1])))
-	country = CountryPlan.generate(sim.seed_value, keep_out, later)
+	country = CountryPlan.open_up(CountryPlan.generate(sim.seed_value, keep_out, later), func(p: Vector2) -> bool:
+		return FarPlan.near_old_rail(p) or (WorldMap.AREAS["rail_yard"] as Rect2).has_point(p))
 	sim.place_country(country)  # W3d: the wrecks' trunks can be searched
 	country_view = CountryView.new()
 	country_view.name = "CountryView"
@@ -1557,6 +1653,70 @@ func _build_rural(held: bool, save: Dictionary) -> void:
 	add_child(rural_scatter)
 	rural_scatter.setup({"props": rural["outdoor"]}, false)
 	sim.know_houses({"houses": town["houses"] + suburbs["houses"] + rural["houses"]})
+
+
+## The far land (FarPlan): its buildings laid as pieces like the farms (unless the save holds them), the old railway, and
+## FarView, which grows the rest round you as you go.
+func _build_far(held: bool, save: Dictionary) -> void:
+	var full := FarPlan.places(sim.seed_value)
+	var taken := {}
+	if held:
+		sim.far_skipped = Array(save["far_skipped"])
+	elif _loaded:
+		for p: Dictionary in save.get("pieces", []):
+			taken[str(p.get("key", ""))] = true
+	far = sim.place_far(full, not held, taken)
+	for c: Dictionary in far["containers"]:
+		var fridge: bool = c["table"] == "fridge"
+		var box := _add_container(c["id"], c["table"], SimWorld.town_container_pos(c), Vector3(0.7, 1.6, 0.7),
+				Color(0.85, 0.85, 0.8) if fridge else Color(0.55, 0.42, 0.3))
+		var out := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)][c["side"]] as Vector2
+		_dress(box, "fridge" if fridge else "cabinet", atan2(out.x, out.y))
+	far_town_view = TownView.new()
+	add_child(far_town_view)
+	far_town_view.setup(far, sim.build)
+	far_rural_view = RuralView.new()
+	add_child(far_rural_view)
+	far_rural_view.setup(sim, far)
+	far_view = FarView.new()
+	far_view.name = "FarView"
+	add_child(far_view)
+	far_view.setup(sim, far)
+	sim.know_houses({"houses": town["houses"] + suburbs["houses"] + rural["houses"] + far["houses"]})
+
+
+func _spawn_far_zombies() -> void:
+	sim.spawn_house_zombies(far)
+	sim.spawn_park_zombies({"zombies": far["yard_zombies"] + WorldMap.roadside_zombies(sim.seed_value, FAR_ROADSIDE, true)})
+
+
+## The navmesh tiles with more on them than grass and trees (NavBaker.busy_tiles): all of the old map, and in the far
+## land whatever is built or stands there. Track doesn't count: you walk over it.
+func _busy_tiles() -> Dictionary:
+	var out := {}
+	var mark := func(x: float, z: float, r: float) -> void:
+		var lo := NavBaker.tile_of(Vector3(x - r, 0, z - r))
+		var hi := NavBaker.tile_of(Vector3(x + r, 0, z + r))
+		for tz in range(lo.y, hi.y + 1):
+			for tx in range(lo.x, hi.x + 1):
+				out[Vector2i(tx, tz)] = true
+	var heart := WorldMap.HEART
+	for tz in range(floori(heart.position.y / NavBaker.TILE), ceili(heart.end.y / NavBaker.TILE)):
+		for tx in range(floori(heart.position.x / NavBaker.TILE), ceili(heart.end.x / NavBaker.TILE)):
+			out[Vector2i(tx, tz)] = true
+	for key: String in sim.build.pieces:
+		if sim.build.pieces[key]["id"] != "rail":
+			var at := sim.build.piece_center(key)
+			mark.call(at.x, at.z, 2.0)
+	for b: Dictionary in far["big"]:
+		var size: Vector3 = FarPlan.SIZES[b["model"]]
+		mark.call(b["pos"].x, b["pos"].z, maxf(size.x, size.z) * float(b["scale"]) * 0.75)
+	for list: Array in [far["wrecks"], far["fixtures"], far["outdoor"].filter(func(o: Dictionary) -> bool: return o["kind"] != "corn_row")]:
+		for it: Dictionary in list:
+			mark.call(it["pos"].x, it["pos"].z, 3.0)
+	for n: Dictionary in sim.resource_nodes:
+		mark.call(n["prop_pos"].x, n["prop_pos"].z, 5.0)
+	return out
 
 
 ## W3d: a zombie in one of the farmhouses or the cabin (house-style), one in each barn, two in each field, one by
@@ -1759,29 +1919,37 @@ func _build_building(args: Dictionary) -> void:
 		sim.inventory.give_all({"clean_water": 1, "chips": 1, "bandage": 1})
 	build_view = BuildView.new()
 	add_child(build_view)
-	for p: Dictionary in town["pieces"] + town["factory"]["pieces"] + park.get("pieces", []) + downtown.get("pieces", []) + suburbs.get("pieces", []) + rural.get("pieces", []):
+	for p: Dictionary in town["pieces"] + town["factory"]["pieces"] + park.get("pieces", []) + downtown.get("pieces", []) + suburbs.get("pieces", []) + rural.get("pieces", []) + far.get("pieces", []):
 		build_view.styles[TownPlan.piece_key(p)] = p["style"]  # brick, siding, plaster, factory, floor; M17a park_brick, corrugated
 	build_view.setup(sim.build)
 	builder = BuildController.new()
 	add_child(builder)
 	builder.setup(sim, player.camera, [player.get_rid()])
 	add_child(CartView.new(sim))  # F5: supply carts
+	add_child(RailView.new(sim, build_view))
 	add_child(SupplyView.new(sim))  # R1b: crashed supply trucks and forage piles
 	add_child(PeerView.new(sim))  # Co-op B: the other players
 	if args.has("peers"):
-		_show_peers.call_deferred()
+		_show_peers.call_deferred(str(args["peers"]))
 	var ports := PortView.new()  # P4: machines' IN/OUT arrows, belt ends' ticks and crosses
 	add_child(ports)
 	ports.setup(sim)
 	factory_view = FactoryView.new()
 	add_child(factory_view)
 	factory_view.setup(sim, build_view)
+	factory_view.ports = ports
+	wire_view = WireView.new()
+	add_child(wire_view)
+	wire_view.setup(sim)
 	sound_view = SoundView.new()
 	add_child(sound_view)
 	sound_view.setup(sim)
 	interactor = Interactor.new()
 	add_child(interactor)
 	interactor.setup(sim, player.camera, builder, [player.get_rid()])
+	factory_screen = FactoryScreen.new()
+	add_child(factory_screen)
+	interactor.opened_factory.connect(func(key: String) -> void: factory_screen.open(sim, key))
 	interactor.entered_car.connect(_enter_car)
 	interactor.opened_workbench.connect(_open_workbench)
 	interactor.opened_hub.connect(func(_key: String) -> void: hub_screen.open())  # F2
@@ -1789,6 +1957,12 @@ func _build_building(args: Dictionary) -> void:
 	interactor.opened_project.connect(_open_project)
 	interactor.opened_container.connect(_open_loot_container)
 	interactor.opened_storage.connect(_open_storage)
+	interactor.started_wire.connect(func(key: String) -> void:
+		builder.select_id("power_line")
+		builder.set_active(true)
+		var why := builder.start_wire(key)
+		if why != "":
+			sim.add_message(why, 3.0))
 	defense_view = DefenseView.new()
 	add_child(defense_view)
 	defense_view.setup(sim, build_view)
@@ -1804,11 +1978,22 @@ func _build_building(args: Dictionary) -> void:
 		_place_demo_stove()
 	if args.has("demo-logistics"):
 		_place_demo_logistics()
+	if args.has("demo-floors"):
+		_place_demo_floors()
+	if args.has("demo-belts"):
+		_place_demo_belts()
+	if args.has("demo-coal"):
+		_build_demo_coal()
+	if args.has("demo-power"):
+		_place_demo_power(str(args["demo-power"]) == "wire")
 	if args.has("demo-carts"):
 		_place_demo_carts()
+	if args.has("demo-rails"):
+		_place_demo_rails()
 	if args.has("build"):
 		builder.set_active(true)
 		builder.select_id(args["build"])
+		builder.slab = clampi(int(str(args.get("slab", "1"))), 1, 4)
 		if args.has("zoop"):  # F3: a drag in progress, for screenshots
 			var ahead := player.global_position - player.global_basis.z * 3.5
 			var right := player.global_basis.x
@@ -1839,6 +2024,88 @@ func _place_demo_logistics() -> void:
 		sim.build.place("storage", at + d * 2, n, stock)
 
 
+## Upper floors --demo-floors: a two-storey factory just north of spawn, open to the south: a smelter feeds a belt and a belt lift,
+## which hands its plates to a belt and a press upstairs; a ramp inside goes up. Built from a stock, power free.
+func _place_demo_floors() -> void:
+	var stock := Inventory.new()
+	stock.give_all({"plank": 900, "scrap_metal": 900, "nails": 900, "metal_plate": 900})
+	var c0 := Vector2i(-2, -1)
+	var up := BuildGrid.UPSTAIRS
+	var S := BuildGrid.Side
+	sim.power.free = true
+	for x in 4:
+		for z in 4:
+			sim.build.place("foundation", c0 + Vector2i(x, -z), 0, stock)
+	for i in 4:
+		sim.build.place("wall", c0 + Vector2i(i, -3), S.NORTH, stock)
+		sim.build.place("wall", c0 + Vector2i(0, -i), S.WEST, stock)
+		sim.build.place("wall", c0 + Vector2i(3, -i), S.EAST, stock)
+	sim.build.place("ramp", c0 + Vector2i(3, 0), S.NORTH, stock)
+	var ceiling := []
+	for x in 4:
+		for z in 4:
+			if x < 3 or z > 1:
+				ceiling.append(c0 + Vector2i(x, -z) + up)
+	for again in 3:  # each hangs on one nearer a wall
+		for c: Vector2i in ceiling:
+			sim.build.place("foundation", c, 0, stock)
+	sim.build.place("smelter", c0 + Vector2i(0, -1), S.EAST, stock)
+	sim.build.place("belt", c0 + Vector2i(1, -1), S.EAST, stock)
+	sim.build.place("belt_lift", c0 + Vector2i(2, -1), S.NORTH, stock)
+	sim.build.place("belt", c0 + Vector2i(2, -2) + up, S.WEST, stock)
+	sim.build.place("belt", c0 + Vector2i(1, -2) + up, S.WEST, stock)
+	sim.build.place("press", c0 + Vector2i(0, -2) + up, S.WEST, stock)
+	for i in 3:
+		sim.build.place("barricade", c0 + Vector2i(0, -i) + up, S.WEST, stock)
+	var m: Variant = sim.factory.machines.get(c0 + Vector2i(0, -1))
+	if m != null:
+		(m as Factory.Machine).input["scrap_metal"] = 20
+
+
+## --demo-belts: just north of spawn, a loop of things riding up a sloped belt, across a floor and down another, round
+## four corners for ever; to its right a smelter, a splitter, crates and a belt lift. Built from a stock, power free.
+func _place_demo_belts() -> void:
+	var stock := Inventory.new()
+	stock.give_all({"plank": 900, "scrap_metal": 900, "nails": 900, "metal_plate": 900})
+	var up := BuildGrid.UPSTAIRS
+	var S := BuildGrid.Side
+	sim.power.free = true
+	for x in range(-3, 1):
+		sim.build.place("foundation", Vector2i(x, -6), 0, stock)
+		sim.build.place("wall", Vector2i(x, -6), S.NORTH, stock)
+		sim.build.place("foundation", Vector2i(x, -6) + up, 0, stock)
+		sim.build.place("foundation", Vector2i(x, -5) + up, 0, stock)
+	for x in [3, 4]:
+		sim.build.place("foundation", Vector2i(x, 1), 0, stock)
+		sim.build.place("wall", Vector2i(x, 1), S.SOUTH, stock)
+		sim.build.place("foundation", Vector2i(x, 1) + up, 0, stock)
+		sim.build.place("foundation", Vector2i(x, 0) + up, 0, stock)
+	sim.build.place("storage", Vector2i(4, 1) + up, S.NORTH, stock)
+	for c: Vector2i in [Vector2i(3, -4), Vector2i(1, -2), Vector2i(3, 0)]:
+		sim.build.place("foundation", c, 0, stock)
+	for p: Array in [["belt", Vector2i(-3, -2), S.EAST], ["belt", Vector2i(-2, -2), S.EAST], ["belt", Vector2i(-1, -2), S.EAST],
+			["belt", Vector2i(0, -2), S.NORTH], ["belt_slope", Vector2i(0, -3), S.NORTH], ["belt", Vector2i(0, -5) + up, S.WEST],
+			["belt", Vector2i(-1, -5) + up, S.WEST], ["belt", Vector2i(-2, -5) + up, S.WEST], ["belt", Vector2i(-3, -5) + up, S.SOUTH],
+			["belt_slope", Vector2i(-3, -3), S.NORTH], ["smelter", Vector2i(3, -4), S.SOUTH], ["belt", Vector2i(3, -3), S.SOUTH],
+			["splitter", Vector2i(3, -2), S.SOUTH], ["belt", Vector2i(2, -2), S.WEST], ["storage", Vector2i(1, -2), S.EAST],
+			["belt", Vector2i(3, -1), S.SOUTH], ["storage", Vector2i(3, 0), S.SOUTH], ["belt", Vector2i(4, -2), S.SOUTH],
+			["belt_lift", Vector2i(4, -1), S.SOUTH], ["belt", Vector2i(4, 0) + up, S.SOUTH]]:
+		var why := sim.build.place(p[0], p[1], p[2], stock)
+		if why != "":
+			push_warning("--demo-belts: %s at %s: %s" % [p[0], p[1], why])
+	var riders := ["plank", "metal_plate", "nails", "canned_food", "scrap_metal", "clean_water", "cotton", "wall_panel",
+			"ammo_casing", "vegetable", "shells", "gas_can", "gunpowder", "repair_kit", "medkit"]
+	var i := 0
+	for c: Vector2i in sim.factory.belts:
+		if c.x <= 0 and not sim.factory.belts[c].climbs():
+			for at: float in [0.75, 0.25]:
+				sim.factory.belts[c].items.append({"item": riders[i % riders.size()], "pos": at, "prev": at})
+				i += 1
+	var smelter: Factory.Machine = sim.factory.machines.get(Vector2i(3, -4))
+	if smelter != null:
+		smelter.input["scrap_metal"] = 20
+
+
 ## F5 --demo-carts: a home cart stop and crate just ahead-left, and a pickup stop 30 m up the road with a crate of
 ## scrap, so its cart sets off home at once (use --advance to catch it on the road). Built from a stock.
 func _place_demo_carts() -> void:
@@ -1852,6 +2119,79 @@ func _place_demo_carts() -> void:
 	var crate: Variant = sim.storages.get(sim.build.key_for("storage", c0 + Vector2i(-1, -15)))
 	if crate != null:
 		(crate as Inventory).add("scrap_metal", 30)
+
+
+## --demo-coal: a coal plant that runs itself at the coal hills' first seam, and you in front of it: the drill's coal goes
+## along three belts into a generator, which powers the drill. Two lumps start it.
+func _build_demo_coal() -> void:
+	var seam := sim.resource_node("coal_hills_1")
+	var c: Vector2i = seam["cell"]
+	var stock := Inventory.new()
+	stock.give_all({"metal_plate": 200, "nails": 200, "scrap_metal": 200, "plank": 200, "coal": 2})
+	for p: Array in [["coal_drill", 0, 0], ["belt", 1, 0], ["belt", 2, 0], ["belt", 3, 0], ["foundation", 4, 0], ["coal_generator", 4, 0], ["power_pole", 2, -2]]:
+		var why := sim.build.place(p[0], c + Vector2i(p[1], p[2]), BuildGrid.Side.EAST, stock)
+		if why != "":
+			push_warning("--demo-coal: %s: %s" % [p[0], why])
+	sim.power.load_fuel(sim.build.key_for("coal_generator", c + Vector2i(4, 0)), stock)
+	sim.power.wire_nearby()
+	player.position = Vector3(seam["pos"].x + 4.0, 0.05, seam["pos"].z + 7.5)
+	player.set_look(0.0, -10.0)
+
+
+## --demo-power: a fuelled generator, a pole, a smelter and a press on its lines, a smelter with none (its bolt shows), and
+## a line of three towers off to the north. `wire`: a line from the pole in your hand. Built from a stock.
+func _place_demo_power(wire: bool) -> void:
+	var stock := Inventory.new()
+	stock.give_all({"plank": 200, "scrap_metal": 300, "nails": 300, "metal_plate": 300, "gas_can": 8})
+	var c0 := BuildGrid.world_to_cell(player.global_position)
+	var S := BuildGrid.Side
+	var key := {}
+	for p: Array in [["gen", "generator", -3, -4], ["pole", "power_pole", -1, -6], ["a", "smelter", 1, -5], ["b", "press", 3, -5],
+			["c", "smelter", 5, -5], ["t0", "power_tower", 1, -12], ["t1", "power_tower", 9, -60], ["t2", "power_tower", 17, -108]]:
+		var cell := c0 + Vector2i(p[2], p[3])
+		if not p[1] in ["power_pole", "power_tower"]:
+			sim.build.place("foundation", cell, 0, stock)
+		var why := sim.build.place(p[1], cell, S.SOUTH if p[1] != "power_tower" else S.NORTH, stock)
+		if why != "":
+			push_warning("--demo-power: %s: %s" % [p[1], why])
+		key[p[0]] = sim.build.key_for(p[1], cell, S.NORTH)
+	sim.power.load_fuel(key["gen"], stock)
+	for j: Array in [["gen", "pole"], ["pole", "a"], ["pole", "b"], ["pole", "t0"], ["t0", "t1"], ["t1", "t2"]]:
+		if sim.power.wire_why(key[j[0]], key[j[1]]) == "":
+			sim.power.lay_wire(key[j[0]], key[j[1]])
+	for id: String in ["a", "b"]:
+		sim.factory.machines[sim.build.pieces[key[id]]["cell"]].input = {"scrap_metal": 20}
+	sim.messages.clear()
+	if wire:
+		builder.select_id("power_line")
+		builder.set_active(true)
+		builder.start_wire(key["pole"])
+
+
+## --demo-rails: a railway ahead of you: a station with crates of goods to your left, track across and round a corner,
+## and a station with an empty crate to your right. Built from a stock.
+func _place_demo_rails() -> void:
+	var stock := Inventory.new()
+	stock.give_all({"plank": 400, "scrap_metal": 400, "nails": 400, "metal_plate": 400})
+	var S := BuildGrid.Side
+	var c0 := BuildGrid.world_to_cell(player.global_position) + Vector2i(-4, -7)
+	var line := [["rail_station", Vector2i(0, 0), S.EAST]]
+	for x in range(1, 7):
+		line.append(["rail", Vector2i(x, 0), S.EAST])
+	for z in range(0, 4):
+		line.append(["rail", Vector2i(7, z), S.SOUTH])
+	line.append(["rail_station", Vector2i(7, 4), S.SOUTH])
+	for c: Vector2i in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(8, 4)]:
+		line.append(["foundation", c, S.NORTH])
+		line.append(["storage", c, S.SOUTH])
+	for p: Array in line:
+		var why := sim.build.place(p[0], c0 + p[1], p[2], stock)
+		if why != "":
+			push_warning("--demo-rails: %s at %s: %s" % [p[0], c0 + p[1], why])
+	for load: Array in [[Vector2i(-1, -1), {"scrap_metal": 150}], [Vector2i(0, -1), {"plank": 150, "metal_plate": 60}]]:
+		var crate: Variant = sim.storages.get(sim.build.key_for("storage", c0 + load[0]))
+		if crate != null:
+			(crate as Inventory).give_all(load[1])
 
 
 ## M16 --demo-stove: a stove loaded with 10 planks (burning) in the free floor cell of the house you stand in
@@ -1904,10 +2244,11 @@ func _place_demo_base() -> void:
 func _build_zombies(args: Dictionary) -> void:
 	nav = NavBaker.new()
 	add_child(nav)
-	nav.setup(self, NAV_BOUNDS, build_view)  # W3a: tiles; the pieces re-read on their own
+	nav.setup(self, NAV_BOUNDS, build_view, _busy_tiles)  # W3a: tiles; the pieces re-read on their own
 	var t0 := Time.get_ticks_usec()
 	nav.bake_near(player.global_position)  # where you are now; the rest of the map bakes in the background
 	first_bake_ms = (Time.get_ticks_usec() - t0) / 1000.0
+	far_view.catch_up(player.global_position)  # after the bake: its trees aren't for the navmesh
 	if DisplayServer.get_name() != "headless":
 		print("Town: %d town pieces laid (houses and factory), %d park pieces, first navmesh bake %.0f ms" % [town_pieces,
 				park_pieces, first_bake_ms])
@@ -1928,6 +2269,7 @@ func _build_zombies(args: Dictionary) -> void:
 			sim.spawn_house_zombies(suburbs)  # W3c: one in about a third of West and East Street's houses
 			_spawn_rural_zombies()  # W3d: in a farmhouse or the cabin, the barns, the fields
 			sim.spawn_park_zombies({"zombies": WorldMap.roadside_zombies(sim.seed_value, ROADSIDE_ZOMBIES)})  # W3e: on the roads between
+			_spawn_far_zombies()
 	if args.has("zombie"):
 		var v := String(args["zombie"]).split(",")
 		for i in range(0, v.size() - 1, 2):
@@ -1990,6 +2332,7 @@ func _place_demo_factory() -> void:
 	var feed := Inventory.new()
 	feed.add("scrap_metal", 20)
 	sim.factory.hand_interact(Vector2i(-2, 0), feed)
+	sim.power.wire_nearby()
 
 
 ## Two short lines a row apart: rain collector -> belt -> purifier, and planter -> belt -> canner.
@@ -2006,6 +2349,7 @@ func _place_demo_farm() -> void:
 	sim.build.place("canner", Vector2i(0, 1), E, stock)
 	sim.build.place("foundation", Vector2i(1, 0), 0, stock)
 	sim.build.place("solar_panel", Vector2i(1, 0), E, stock)  # silent power for the purifier and canner
+	sim.power.wire_nearby()
 	sim.factory.machines[Vector2i(-2, 1)].input = {"seeds": 3, "dirty_water": 3}
 	sim.factory.machines[Vector2i(0, 1)].input = {"metal_plate": 3}
 
@@ -2044,6 +2388,7 @@ func _place_demo_defense() -> void:
 	for c: Vector2i in [Vector2i(1, -1), Vector2i(7, -1), Vector2i(13, -1)]:
 		sim.build.place("power_pole", c, S.NORTH, stock)
 	sim.build.place("noisemaker", Vector2i(15, -1), S.NORTH, stock)
+	sim.power.wire_nearby()
 	sim.build.place("bear_trap", Vector2i(-1, -4), 0, stock)
 	for x in [-1, 0]:
 		sim.build.place("tripwire", Vector2i(x, -4), S.NORTH, stock)
@@ -2083,6 +2428,7 @@ func _build_hud() -> void:
 
 	_build_label = _outlined_label(20)
 	_build_label.position = Vector2(16, 52)
+	_build_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	layer.add_child(_build_label)
 	heard_map = HeardMap.new()  # F5: the shape of how far the piece you're placing is heard
 	layer.add_child(heard_map)
@@ -2119,11 +2465,8 @@ func _build_hud() -> void:
 	_message_label = _outlined_label(26)
 	_message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Q5: a centred column between the top-left and top-right blocks that wraps, so a long message
-	# ("Smelter placed. It needs power: ...") can't run under the clock or the pockets.
+	# ("Smelter placed. It needs power: ...") can't run under the clock or the pockets (_place_messages).
 	_message_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_message_label.offset_left = MATERIALS_WIDTH + 32.0
-	_message_label.offset_right = -(MATERIALS_WIDTH + 32.0)
-	_message_label.offset_top = 60.0
 	_message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_message_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.6))
 	layer.add_child(_message_label)
@@ -2131,9 +2474,6 @@ func _build_hud() -> void:
 	_gear_toast_label = _outlined_label(23)
 	_gear_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gear_toast_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_gear_toast_label.offset_left = MATERIALS_WIDTH + 32.0
-	_gear_toast_label.offset_right = -(MATERIALS_WIDTH + 32.0)
-	_gear_toast_label.offset_top = 128.0
 	_gear_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_gear_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_layer.add_child(_gear_toast_label)
@@ -2209,6 +2549,12 @@ func _lay_for_shot(look: String, at: Vector3, yaw: float) -> void:
 
 ## F2: a run that shows something built (a --demo-*, an outpost, the hit zones...) keeps the test world's unlocked
 ## pieces, so its turrets, panels and extractors can go up.
+## Started with flags, so there's no title screen (unless the one flag asks for a title screen).
+func _from_flags(args: Dictionary) -> bool:
+	var title_only := args.size() == 1 and (args.has("title") or args.has("slots") or args.has("new-game") or args.has("join-screen"))
+	return not args.is_empty() and not title_only
+
+
 func _demo_run(args: Dictionary) -> bool:
 	for key: String in args:
 		if key.begins_with("demo") or key in ["workbench", "sensor-screen", "mast"]:
@@ -2262,6 +2608,8 @@ func key_hint_text() -> String:
 		pass
 	elif driving != null:
 		parts.append_array(["WASD drive", "Space handbrake", "E get out", "H horn", "F lights"])
+	elif builder.active and builder.piece() == "power_line":
+		parts.append_array(["LMB join two things", "R pole or tower", "RMB put it down", "hold RMB take lines off", "B menu", "Esc stop"])
 	elif builder.active:
 		parts.append_array(["1-0 hotbar", "R rotate", "LMB place (drag: a row)", "hold RMB remove", "B menu", "Esc stop", "wheel next"])
 	elif placer != null and placer.active():
@@ -2391,7 +2739,7 @@ func _stand_before_guardian(type: String) -> void:
 ## (--join=ADDR[:PORT], the title's "Join a game"), once the world is built. A joiner's scene attaches the copy it
 ## just loaded; a first --join run starts the link and reloads when the world arrives.
 func _net_setup(args: Dictionary) -> void:
-	if args.has("host") or GameSession.net_role == "host":
+	if args.has("host") or GameSession.net_role == "host" or NetSession.is_host():  # (a load keeps the link)
 		var net := NetSession.start(get_tree().root)
 		if net.role == "":
 			var port := int(str(args["host"])) if args.has("host") and str(args["host"]) != "" else NetSession.PORT
@@ -2401,22 +2749,32 @@ func _net_setup(args: Dictionary) -> void:
 			net.attach(sim)
 	elif NetSession.is_joiner():
 		NetSession.current.attach(sim)
-		add_child(NetGate.new(sim))  # last, so it sees the actions first
+		var gate := NetGate.new(sim)
+		add_child(gate)  # last, so it sees the actions first
 		NetSession.current.link_failed.connect(func(why: String) -> void:
+			gate.shut = true
+			sim.players[0].away = true
 			sim.add_message("%s. This world has stopped: Esc, then quit to the title and join again" % why, 600.0))
-		sim.add_message("You're in %s's world. Walk about; doing things comes in the next update" % sim.players[0].name, 8.0)
+		NetSession.current.snapshot_arrived.connect(_reload_with.bind(NetSession.JOIN_FILE), CONNECT_ONE_SHOT)  # the host loaded a save
+		(sim as GuestWorld).host_spoke.connect(_on_host_spoke)
+		sim.add_message("You're in %s's world" % sim.players[0].name, 8.0)
 	elif args.has("join"):
 		var target := str(args["join"]).split(":")
 		_start_join(target[0], int(target[1]) if target.size() > 1 and target[1].is_valid_int() else NetSession.PORT,
 				_net_name(args))
 
 
-## --peers: both survivors ahead of the player, looking back.
-func _show_peers() -> void:
+## --peers[=WEAPON]: both survivors ahead of the player, looking back, with that weapon in hand (an axe, a pistol...).
+func _show_peers(weapon: String) -> void:
 	var ahead := -player.global_basis.z
 	for look: String in SurvivorBody.MODELS:
 		var slot: PlayerSlot = sim.players[sim.add_player("Dad" if look == "big" else "Kid")]
 		slot.look = look
+		if weapon != "":
+			var piece: Dictionary = slot.gear.make(weapon, "civilian", "white")
+			slot.gear.pieces.append(piece)
+			slot.gear.equip(piece["uid"])
+			slot.guns.hands = "melee" if Melee.MODELS.has(weapon) else ("sidearm" if weapon == "pistol" else "primary")
 		slot.pos = player.global_position + ahead * 3.0 + player.global_basis.x * (-0.7 if look == "big" else 0.6)
 		slot.facing = -ahead
 
@@ -2467,17 +2825,39 @@ func _host_now() -> void:
 	menus.set_status("Hosting: others pick Join a game on their title screen" if why == "" else why)
 
 
-## Co-op B: what a joiner's frame does in place of the sim's step: the HUD's messages age, the sky follows the host's
-## clock, the cars stand where the host says.
-func _joiner_tick(delta: float) -> void:
-	for m: Dictionary in sim.messages:
-		m["time_left"] -= delta
-	sim.messages = sim.messages.filter(func(m: Dictionary) -> bool: return m["time_left"] > 0.0)
+## Co-op B: a joiner's frame: the sky follows the host's clock, and the host may say I'm not in that car after all.
+func _joiner_tick() -> void:
 	_apply_time()
+	if driving != null and sim.vehicles.driving != driving.id:
+		_exit_car()
+
+
+## Co-op C: the zombies here mind every living player, not only the one on this PC.
+func _tell_zombies() -> void:
+	ZombieBody.player_dead = sim.players[sim.local].stats.dead
+	ZombieBody.others.clear()
+	for i in sim.players.size():
+		var s: PlayerSlot = sim.players[i]
+		if i != sim.local and not s.away and not s.stats.dead:
+			ZombieBody.others.append(s.pos)
+
+
+## Co-op: cars somebody else drives (and on a joiner's PC every car but its own) go where the sim says they are.
+func _follow_cars(delta: float) -> void:
+	if sim.players.size() < 2:
+		return
 	for id: String in cars:
-		var car: CarBody = cars[id]
-		if sim.vehicles.cars.has(id) and car.position.distance_to(sim.vehicles.cars[id]["pos"]) > 0.3:
-			car.place_from_sim()
+		if cars[id] != driving and sim.vehicles.cars.has(id):  # parked ones too: one just left glides the last bit
+			cars[id].follow(delta)
+
+
+## Co-op C: the host said something new of my pockets, a crate or a container: the open screen shows it.
+func _on_host_spoke() -> void:
+	if get_viewport().gui_is_dragging():
+		return  # not from under the mouse
+	for screen: Node in [inventory_screen, skills_screen, workbench_screen, build_menu]:
+		if screen.is_open():
+			screen.refresh()
 
 
 func _parse_user_args() -> Dictionary:
@@ -2519,10 +2899,14 @@ func _title_view(on: bool) -> void:
 	_env.fog_light_color = Color(0.36, 0.33, 0.4)
 	_env.fog_light_energy = 0.6
 	_env.volumetric_fog_density = 0.012
+	if _first_light != null:
+		_first_light.light(_env, _sun, _moon, 7.0, 10.0)
 
 
 func _exit_tree() -> void:
 	Surfaces.clear_cache()
+	BeltLook.clear_cache()
+	MachineLook.clear_cache()
 	ImpactFx.clear_cache()
 	InventoryScreen.clear_cache()
 	SoundView.clear_cache()

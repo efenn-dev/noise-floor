@@ -11,6 +11,11 @@
 		"timber": { "name": "Timber stand", "extractor": "sawmill", "model": "timber_stand",
 			"hand": { "item": "plank", "count": 1, "seconds": 5.0, "loudness": 60, "verb": "chop planks" },
 			"hit": { "material": "wood", "per": 80 } },
+		"coal_seam": { "name": "Coal seam", "extractor": "coal_drill", "model": "coal_seam",
+			"hand": { "item": "coal", "count": 1, "seconds": 4.0, "loudness": 60, "verb": "dig out coal" },
+			"hit": { "material": "stone", "per": 80 } },
+		"oil_seep": { "name": "Oil seep", "extractor": "pumpjack", "model": "oil_seep",
+			"hand": { "item": "crude_oil", "count": 1, "seconds": 6.0, "loudness": 25, "verb": "scoop up crude oil" } },
 		"scrap_pile": { "name": "Scrap pile", "extractor": "", "model": "scrap_heap", "scale": 0.45, "holds": 6,
 			"hand": { "item": "scrap_metal", "count": 1, "seconds": 3.0, "loudness": 45, "verb": "pull scrap from the pile" },
 			"hit": { "material": "metal", "per": 80 } },
@@ -34,7 +39,8 @@
 		"wood_factor": { "axe": 2.2, "blade": 0.8, "blunt": 0.8, "fists": 1.0 },
 		"wrecks": { "sedan": 8, "pickup": 10, "van": 12 },
 		"per_scrap": 80,
-		"metal_factor": { "blunt": 1.4, "axe": 1.0, "blade": 0.5, "fists": 0.3 }
+		"metal_factor": { "blunt": 1.4, "axe": 1.0, "blade": 0.5, "fists": 0.3 },
+		"stone_factor": { "blunt": 1.2, "axe": 1.4, "blade": 0.4, "fists": 0.3 }
 	},
 	"nodes": [
 		{ "id": "town_scrap", "kind": "scrap_heap", "purity": "poor", "pos": [26, 16], "prop": [0, 4.0], "yaw": 20 },
@@ -59,6 +65,22 @@
 		{ "id": "timber_2", "kind": "timber", "purity": "normal", "pos": [-183, -239], "prop": [-3.5, 0], "yaw": 60 },
 		{ "id": "timber_3", "kind": "timber", "purity": "normal", "pos": [-179, -345], "prop": [-3.5, 0], "yaw": 90 },
 		{ "id": "timber_4", "kind": "timber", "purity": "poor", "pos": [-123, -263], "prop": [3.5, 0], "yaw": -40 },
-		{ "id": "timber_5", "kind": "timber", "purity": "rich", "pos": [-271, -253], "prop": [0, 3.5], "yaw": 15 }
+		{ "id": "timber_5", "kind": "timber", "purity": "rich", "pos": [-271, -253], "prop": [0, 3.5], "yaw": 15 },
+		{ "id": "north_road_coal", "kind": "coal_seam", "purity": "poor", "pos": [23, -521], "prop": [4.0, 0], "yaw": -90, "added": 2 },
+		{ "id": "coal_hills_1", "kind": "coal_seam", "purity": "rich", "pos": [-545, -865], "prop": [0, -4.0], "yaw": 10, "added": 2 },
+		{ "id": "coal_hills_2", "kind": "coal_seam", "purity": "normal", "pos": [-609, -893], "prop": [0, -4.0], "yaw": -12, "added": 2 },
+		{ "id": "coal_hills_3", "kind": "coal_seam", "purity": "normal", "pos": [-511, -879], "prop": [0, -4.0], "yaw": 24, "added": 2 },
+		{ "id": "coal_hills_4", "kind": "coal_seam", "purity": "rich", "pos": [-631, -823], "prop": [-4.0, 0], "yaw": 85, "added": 2 },
+		{ "id": "coal_hills_5", "kind": "coal_seam", "purity": "poor", "pos": [-585, -809], "prop": [-4.0, 0], "yaw": 100, "added": 2 },
+		{ "id": "east_road_oil", "kind": "oil_seep", "purity": "poor", "pos": [401, 43], "prop": [0, -4.0], "yaw": 15, "added": 2 },
+		{ "id": "oil_field_1", "kind": "oil_seep", "purity": "rich", "pos": [785, -235], "prop": [0, -4.0], "yaw": -10, "added": 2 },
+		{ "id": "oil_field_2", "kind": "oil_seep", "purity": "normal", "pos": [807, -261], "prop": [0, -4.0], "yaw": 30, "added": 2 },
+		{ "id": "oil_field_3", "kind": "oil_seep", "purity": "normal", "pos": [867, -289], "prop": [4.0, 0], "yaw": -80, "added": 2 },
+		{ "id": "oil_field_4", "kind": "oil_seep", "purity": "poor", "pos": [769, -299], "prop": [-4.0, 0], "yaw": 95, "added": 2 },
+		{ "id": "oil_field_5", "kind": "oil_seep", "purity": "rich", "pos": [885, -335], "prop": [0, -4.0], "yaw": 5, "added": 2 },
+		{ "id": "pine_timber", "kind": "timber", "purity": "rich", "pos": [-637, -301], "prop": [-3.5, 0], "yaw": 20, "added": 2 },
+		{ "id": "far_farm_well", "kind": "well", "purity": "rich", "pos": [-317, 625], "prop": [0, -2.5], "yaw": 0, "added": 2 },
+		{ "id": "highway_north_scrap", "kind": "scrap_heap", "purity": "rich", "pos": [241, -817], "prop": [-4.0, 0], "yaw": 95, "added": 2 },
+		{ "id": "highway_south_tanker", "kind": "fuel_tank", "purity": "rich", "pos": [283, 699], "prop": [5.5, 0], "yaw": 90, "added": 2 }
 	]
 }

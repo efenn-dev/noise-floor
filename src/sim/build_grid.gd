@@ -10,6 +10,11 @@ extends RefCounted
 ## Town pieces (town_floor, town_wall, window) are "player_placeable": false: the town plan lays them
 ## with restore(), the player can't place them, but can remove them for a small refund.
 ## Machines and belts ("objects") stand on a foundation, one per cell, facing a side.
+## Upper floors (Emmitt: "build a ramp to get to build multistory factories", "satisfactory style ... and they work for
+## ceilings"): a foundation on top of walls is the ceiling below and the floor above. A cell upstairs is the cell
+## under it plus LEVEL_STRIDE per floor along Vector2i.y, so neighbours, belts, ports, walls, keys, saves and the
+## network treat it like any other cell. Only what turns a cell into a place, or a place into a cell, needs the floor:
+## cell_mid, cell_at, level_of, ground_cell, on_level. world_to_cell is always the ground's cell.
 
 signal piece_added(key: String)
 signal piece_removed(key: String, piece: Dictionary)
@@ -22,12 +27,21 @@ const EDGE_KINDS := ["wall", "door", "barricade", "window", "tripwire", "fence"]
 const GROUND_EDGES := ["tripwire", "fence"]
 ## M15: objects that stand on bare ground, like power poles and spike strips.
 const GROUND_OBJECTS := ["pole", "trap", "sensor", "floodlight", "noisemaker", "bear_trap", "hub", "radio_mast", "cart_stop",
-		"belt", "splitter", "merger"]  # F3: belts run on bare ground too (out to an outpost)
-const ON_GROUND_OR_FOUNDATION := ["belt", "splitter", "merger", "hub", "radio_mast", "cart_stop"]  # F3: sit on a foundation if there is one
+		"belt", "splitter", "merger",  # F3: belts run on bare ground too (out to an outpost)
+		"rail", "rail_station",
+		"ramp"]
+const ON_GROUND_OR_FOUNDATION := ["belt", "splitter", "merger", "hub", "radio_mast", "cart_stop", "rail", "rail_station"]  # F3: sit on a foundation if there is one
 
 const GRID := 2.0
 const WALL_HALF := 0.1   # half a wall's thickness: a wall's face is this far inside the cell
 const WALL_GAP := 0.02   # what stands "against_wall" keeps this gap to the wall's face
+const LEVEL_STRIDE := 1 << 16
+const UPSTAIRS := Vector2i(0, LEVEL_STRIDE)  # from a cell to the one over it
+const STOREY := 2.8       # from one floor to the next: a wall (2.5 m) and the slab on it
+const MAX_LEVEL := 3      # the ground and three floors over it
+const SLAB := 0.3         # an upper floor's thickness (its top is foundation_top() over the storey line)
+const SUPPORT_REACH := 3  # an upper floor holds up to this many squares out from one that has a wall or a ramp under it
+const PROPS := ["wall", "door", "window"]  # edge pieces that hold a floor up
 enum Side { NORTH, EAST, SOUTH, WEST }
 const SIDE_NAMES := ["north", "east", "south", "west"]
 
@@ -38,6 +52,7 @@ var pieces: Dictionary = {}
 ## "where's the Hub / the radio mast" is one lookup, not a walk over every piece (the mast's lamp asks every frame).
 var _by_kind: Dictionary = {}
 var _key_kind: Dictionary = {}
+var changes := 0  # goes up whenever a piece comes or goes, for whoever keeps something worked out from the grid
 ## M17a: set by SimWorld, so pieces with a data "needs_project" (the water tap) wait for that project.
 var projects: Projects
 var milestones: Milestones  # F2: pieces the Hub's milestones unlock
@@ -50,6 +65,37 @@ func _init(p_data: GameData) -> void:
 
 static func world_to_cell(pos: Vector3) -> Vector2i:
 	return Vector2i(floori(pos.x / GRID), floori(pos.z / GRID))
+
+
+## Which floor a cell is on: 0 the ground.
+static func level_of(cell: Vector2i) -> int:
+	return floori(float(cell.y + LEVEL_STRIDE / 2) / LEVEL_STRIDE)
+
+
+## The ground's cell under (or at) `cell`.
+static func ground_cell(cell: Vector2i) -> Vector2i:
+	return Vector2i(cell.x, cell.y - LEVEL_STRIDE * level_of(cell))
+
+
+## The cell on floor `level` over (or under) `cell`.
+static func on_level(cell: Vector2i, level: int) -> Vector2i:
+	return ground_cell(cell) + Vector2i(0, LEVEL_STRIDE * level)
+
+
+## The floor somebody whose feet are at height `y` is on: halfway up a ramp they're still on the lower one.
+static func level_at(y: float) -> int:
+	return clampi(floori((y + 0.6) / STOREY), 0, MAX_LEVEL)
+
+
+## The cell under somebody's feet at `pos`, on their floor.
+static func cell_at(pos: Vector3) -> Vector2i:
+	return on_level(world_to_cell(pos), level_at(pos.y))
+
+
+## The middle of a cell, `up` metres over its floor's line.
+static func cell_mid(cell: Vector2i, up: float = 0.0) -> Vector3:
+	var g := ground_cell(cell)
+	return Vector3((g.x + 0.5) * GRID, level_of(cell) * STOREY + up, (g.y + 0.5) * GRID)
 
 
 ## Edge sides are stored as NORTH or WEST of some cell: SOUTH of (x, z) is NORTH of (x, z + 1).
@@ -78,7 +124,9 @@ func is_object(id: String) -> bool:
 			"hopper", "sensor", "floodlight", "noisemaker", "bear_trap", "repair_station",
 			"stove", "heater",  # M16
 			"hub", "radio_mast", "splitter", "merger",  # F2, F3
-			"cart_stop"]  # F5
+			"cart_stop",  # F5
+			"rail", "rail_station",
+			"ramp"]
 
 
 func kind_of(id: String) -> String:
@@ -224,10 +272,13 @@ func repair_cost(key: String, discount: float = 0.0) -> Dictionary:
 var nodes: Dictionary = {}
 
 
-## "" if the piece can go here with what's in `inv`, otherwise a short reason for the HUD.
-func can_place(id: String, cell: Vector2i, side: int, inv: Inventory) -> String:
+## "" if the piece can go here with what's in `inv`, otherwise a short reason for the HUD. An upper floor in `holds`
+## (see holding) counts as held up: it's being built together with what holds it.
+func can_place(id: String, cell: Vector2i, side: int, inv: Inventory, holds: Dictionary = {}) -> String:
 	if not data.buildables.has(id):
 		return "Unknown piece"
+	if _kind(id) == "wire":
+		return "Click two things to join them"  # SimWorld.connect_power
 	if not player_placeable(id):
 		return "Only found in town"
 	if milestones != null and not milestones.unlocked(id):
@@ -241,18 +292,254 @@ func can_place(id: String, cell: Vector2i, side: int, inv: Inventory) -> String:
 	var existing := key_for(id, cell, side)
 	if pieces.has(existing) and not (_kind(id) == "barricade" and is_broken(existing)):
 		return "Already built"  # (a barricade may board up a broken window)
+	var level := level_of(cell)
+	if level > MAX_LEVEL:
+		return "That's as high as it goes"
 	if is_edge(id):
 		var edge := canonical_edge(cell, side)
-		if not _kind(id) in GROUND_EDGES and not _edge_supported(edge[0], edge[1], ""):
+		if (level > 0 or not _kind(id) in GROUND_EDGES) and not _edge_supported(edge[0], edge[1], ""):
 			return "Needs a foundation"
+		var across := _across(edge[0], edge[1])
+		if across != "":
+			return "The %s is in the way" % String(data.buildables[pieces[across]["id"]]["name"]).to_lower()
+	elif _kind(id) == "foundation":
+		var no := _no_floor(cell, holds.has(cell)) if level > 0 else ""
+		if no != "":
+			return no
+	elif level > 0 and _kind(id) == "cart_stop":
+		return "Carts stay on the ground"
+	else:
+		var no := _no_room(id, cell, side)
+		if no != "":
+			return no
 	var needs_node := str(data.buildables[id].get("needs_node", ""))
 	if needs_node != "" and str(nodes.get(cell, "")) != needs_node:
 		return "Build it on a %s (the yellow spot)" % String(data.resources.get("kinds", {}).get(needs_node, {}).get("name", needs_node)).to_lower()
-	if is_object(id) and not _kind(id) in GROUND_OBJECTS and needs_node == "" and not pieces.has("f:%d:%d" % [cell.x, cell.y]):
+	if is_object(id) and (level > 0 or not _kind(id) in GROUND_OBJECTS) and needs_node == "" and not has_floor(cell):
 		return "Needs a foundation"
 	if not inv.has_all(data.buildables[id]["cost"]):
 		return "Not enough materials"
 	return ""
+
+
+func has_floor(cell: Vector2i) -> bool:
+	return pieces.has("f:%d:%d" % [cell.x, cell.y])
+
+
+func object_at(cell: Vector2i) -> String:
+	var key := "o:%d:%d" % [cell.x, cell.y]
+	return key if pieces.has(key) else ""
+
+
+func is_lift(id: String) -> bool:
+	return data.buildables.has(id) and bool(data.buildables[id].get("lift", false))
+
+
+func is_slope(id: String) -> bool:
+	return data.buildables.has(id) and bool(data.buildables[id].get("slope", false))
+
+
+## Fills two squares: a ramp or a sloped belt.
+func is_long(id: String) -> bool:
+	return _kind(id) == "ramp" or is_slope(id)
+
+
+## The two squares a ramp or a sloped belt fills, the low one first (its key's).
+static func ramp_cells(cell: Vector2i, side: int) -> Array[Vector2i]:
+	return [cell, cell + Factory.DIRS[side]]
+
+
+## The square upstairs a ramp comes out on.
+static func ramp_exit(cell: Vector2i, side: int) -> Vector2i:
+	return cell + Factory.DIRS[side] * 2 + UPSTAIRS
+
+
+## The ramp whose high half stands on `cell` ("" if none): it's filed under its low half's square.
+func _ramp_onto(cell: Vector2i) -> String:
+	for s in 4:
+		var key := object_at(cell - Factory.DIRS[s])
+		if key != "" and is_long(pieces[key]["id"]) and int(pieces[key]["side"]) == s:
+			return key
+	return ""
+
+
+## What fills a square without being filed there: a ramp's or a sloped belt's high half, the open space over a ramp or
+## over a sloped belt's high half, or the head of a belt lift from the floor below. "" if nothing does.
+func filler(cell: Vector2i) -> String:
+	var key := _ramp_onto(cell)
+	if key != "" or level_of(cell) == 0:
+		return key
+	var below := cell - UPSTAIRS
+	key = object_at(below)
+	if key != "" and (_kind(pieces[key]["id"]) == "ramp" or is_lift(pieces[key]["id"])):
+		return key
+	return _ramp_onto(below)
+
+
+## Why an upper floor can't go on `cell`, or "".
+func _no_floor(cell: Vector2i, holds: bool) -> String:
+	var below := cell - UPSTAIRS
+	var fills := filler(cell)
+	if fills != "" and is_long(pieces[fills]["id"]):
+		return "The %s comes up through here" % String(data.buildables[pieces[fills]["id"]]["name"]).to_lower()
+	if has_floor(below) and pieces["f:%d:%d" % [below.x, below.y]]["id"] == "town_floor":
+		return "This building has a roof already"
+	var under := object_at(below)
+	if under != "" and _too_tall(pieces[under]["id"]):
+		return "The %s under it is too tall" % String(data.buildables[pieces[under]["id"]]["name"]).to_lower()
+	if not holds and not held_up(cell):
+		return "Needs a wall under it, or one within %d squares" % SUPPORT_REACH
+	return ""
+
+
+## Why object `id` doesn't fit on `cell` with the ramps, lifts and floors round it, or "".
+func _no_room(id: String, cell: Vector2i, side: int) -> String:
+	var up := UPSTAIRS
+	var cells: Array[Vector2i] = [cell]
+	if is_long(id):
+		cells = ramp_cells(cell, side)
+	for c: Vector2i in cells:
+		var fills := filler(c)
+		if fills != "":
+			return "The %s is in the way" % String(data.buildables[pieces[fills]["id"]]["name"]).to_lower()
+	var climbs := is_long(id) or is_lift(id)
+	if climbs and level_of(cell) >= MAX_LEVEL:
+		return "That's as high as it goes"
+	if is_long(id):
+		if object_at(cells[1]) != "":
+			return "Something's in the way"
+		var inner := canonical_edge(cell, side)
+		if pieces.has(key_for_wall_edge(inner[0], inner[1])):
+			return "A wall is in the way"
+		if level_of(cell) > 0 and not has_floor(cells[1]):
+			return "Needs a foundation under both halves"
+		for c: Vector2i in (cells.slice(1) if is_slope(id) else cells):  # things only need room over a slope's high half
+			if has_floor(c + up) or object_at(c + up) != "":
+				return "Leave the square over its high end open" if is_slope(id) else "Leave the two squares over it open"
+	elif is_lift(id):
+		if object_at(cell + up) != "" or filler(cell + up) != "":
+			return "Something upstairs is in the way"
+	elif _too_tall(id) and has_floor(cell + up):
+		return "Too tall to fit under this floor"
+	return ""
+
+
+## Would it poke through a floor over it? (Ramps, slopes and lifts are meant to.)
+func _too_tall(id: String) -> bool:
+	return is_object(id) and not is_long(id) and not is_lift(id) \
+			and (data.buildables[id]["size"] as Vector3).y > STOREY - SLAB
+
+
+## The ramp or sloped belt whose middle this edge would cut across, or "".
+func _across(cell: Vector2i, side: int) -> String:
+	var other := cell + (Vector2i(0, -1) if side == Side.NORTH else Vector2i(-1, 0))
+	for pair: Array in [[cell, other], [other, cell]]:
+		var key := object_at(pair[0])
+		if key != "" and is_long(pieces[key]["id"]) and pair[0] + Factory.DIRS[int(pieces[key]["side"])] == pair[1]:
+			return key
+	return ""
+
+
+## Does something stand right under this square: a wall, door or window on one of its edges, or a ramp that comes out here?
+func _propped(cell: Vector2i, without: String = "") -> bool:
+	var below := cell - UPSTAIRS
+	for s in 4:
+		var wall := key_for_wall_edge(below, s)
+		if wall != without and pieces.has(wall) and _kind(pieces[wall]["id"]) in PROPS:
+			return true
+		var ramp := object_at(below - Factory.DIRS[s] * 2)
+		if ramp != "" and ramp != without and _kind(pieces[ramp]["id"]) == "ramp" and int(pieces[ramp]["side"]) == s:
+			return true
+	return false
+
+
+## Would an upper floor on `cell` hold: propped, or SUPPORT_REACH squares at most, over floors, from one that is?
+func held_up(cell: Vector2i) -> bool:
+	if level_of(cell) == 0:
+		return true
+	var seen := {cell: true}
+	var ring: Array[Vector2i] = [cell]
+	for step in SUPPORT_REACH + 1:
+		var next: Array[Vector2i] = []
+		for c: Vector2i in ring:
+			if _propped(c):
+				return true
+			for d: Vector2i in Factory.DIRS:
+				if not seen.has(c + d) and has_floor(c + d):
+					seen[c + d] = true
+					next.append(c + d)
+		ring = next
+	return false
+
+
+## The upper floors (keys) that nothing would hold up any more without piece `without`, which is a floor or holds one
+## up. With it gone already, pass its `piece` as it was.
+func would_fall(without: String, piece: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var kind := _kind(piece["id"])
+	var is_floor := kind == "foundation"
+	if not (is_floor or kind == "ramp" or kind in PROPS):
+		return out
+	var level := level_of(piece["cell"]) + (0 if is_floor else 1)
+	if level == 0 or level > MAX_LEVEL:
+		return out
+	var mid := on_level(piece["cell"], level)
+	if kind == "ramp":
+		mid = ramp_exit(piece["cell"], int(piece["side"]))
+	var near := SUPPORT_REACH + 1  # floors this far off may have rested on it
+	var floors := _hold(mid, near + SUPPORT_REACH + 1, without, [])
+	for c: Vector2i in floors:
+		if floors[c] == -1 and maxi(absi(c.x - mid.x), absi(c.y - mid.y)) <= near:
+			out.append("f:%d:%d" % [c.x, c.y])
+	return out
+
+
+## Every upper floor within `radius` squares of `mid`, with `planned` ones counted as built: cell -> how many squares it
+## hangs out from one with something under it, -1 if nothing holds it. Leaves piece `without` out.
+func _hold(mid: Vector2i, radius: int, without: String, planned: Array) -> Dictionary:
+	var floors := {}
+	for c: Vector2i in planned:
+		floors[c] = -1
+	for dx in range(-radius, radius + 1):
+		for dz in range(-radius, radius + 1):
+			var c := mid + Vector2i(dx, dz)
+			var key := "f:%d:%d" % [c.x, c.y]
+			if key != without and pieces.has(key):
+				floors[c] = -1
+	var ring: Array[Vector2i] = []
+	for c: Vector2i in floors:
+		if _propped(c, without):
+			floors[c] = 0
+			ring.append(c)
+	for step in range(1, SUPPORT_REACH + 1):
+		var next: Array[Vector2i] = []
+		for c: Vector2i in ring:
+			for d: Vector2i in Factory.DIRS:
+				if floors.get(c + d, 0) == -1:
+					floors[c + d] = step
+					next.append(c + d)
+		ring = next
+	return floors
+
+
+## Which of `cells` would hold as upper floors if all of them were built together: {cell: true}. All, on the ground.
+func holding(cells: Array) -> Dictionary:
+	var out := {}
+	if cells.is_empty():
+		return out
+	var lo: Vector2i = cells[0]
+	var hi: Vector2i = cells[0]
+	for c: Vector2i in cells:
+		lo = lo.min(c)
+		hi = hi.max(c)
+		out[c] = true
+	if level_of(cells[0]) == 0:
+		return out
+	var floors := _hold((lo + hi) / 2, maxi(hi.x - lo.x, hi.y - lo.y) / 2 + SUPPORT_REACH + 2, "", cells)
+	for c: Vector2i in cells:
+		if floors[c] == -1:
+			out.erase(c)
+	return out
 
 
 ## Places the piece and pays for it. Returns "" or the reason it failed (nothing changes then).
@@ -296,12 +583,16 @@ func can_remove(key: String) -> String:
 		return "Nothing to remove"
 	var piece: Dictionary = pieces[key]
 	if _kind(piece["id"]) == "foundation":
-		if pieces.has("o:%d:%d" % [piece["cell"].x, piece["cell"].y]):
+		if object_at(piece["cell"]) != "" or (level_of(piece["cell"]) > 0 and _ramp_onto(piece["cell"]) != ""):
 			return "Remove what's on it first"
 		for wall_key: String in _walls_touching(piece["cell"]):
 			var w: Dictionary = pieces[wall_key]
 			if not _edge_supported(w["cell"], w["side"], key):
 				return "Remove the walls on it first"
+		if not would_fall(key, piece).is_empty():
+			return "The floor past it hangs on this: take that down first"
+	elif not would_fall(key, piece).is_empty():
+		return "It holds up the floor above: take that down first"
 	return ""
 
 
@@ -349,15 +640,18 @@ func damage(key: String, amount: int) -> bool:
 
 
 ## Wrecks a piece: no refund, and the piece dict passed to piece_removed has "destroyed" = true.
-## A wrecked foundation takes down what stood on it and any wall it alone held up.
+## A wrecked foundation takes down what stood on it and any wall it alone held up; the upper floors that rested on
+## a wrecked wall, ramp or floor come down after it.
 func destroy(key: String) -> void:
 	if not pieces.has(key):
 		return
 	var piece: Dictionary = pieces[key]
 	var doomed := []
 	if _kind(piece["id"]) == "foundation":
-		var obj := "o:%d:%d" % [piece["cell"].x, piece["cell"].y]
-		if pieces.has(obj):
+		var obj := object_at(piece["cell"])
+		if obj == "" and level_of(piece["cell"]) > 0:
+			obj = _ramp_onto(piece["cell"])
+		if obj != "":
 			doomed.append(obj)
 		for wall_key: String in _walls_touching(piece["cell"]):
 			var w: Dictionary = pieces[wall_key]
@@ -369,6 +663,8 @@ func destroy(key: String) -> void:
 	_unindex(key)
 	piece["destroyed"] = true
 	piece_removed.emit(key, piece)
+	for k: String in would_fall(key, piece):
+		destroy(k)
 
 
 ## The key of a piece of `kind` ("" if there's none): one lookup (see _by_kind).
@@ -379,6 +675,7 @@ func first_of_kind(kind: String) -> String:
 
 func _index(key: String) -> void:
 	_unindex(key)
+	changes += 1
 	var kind := _kind(pieces[key]["id"])
 	_key_kind[key] = kind
 	if not _by_kind.has(kind):
@@ -388,6 +685,7 @@ func _index(key: String) -> void:
 
 func _unindex(key: String) -> void:
 	if _key_kind.has(key):
+		changes += 1
 		(_by_kind[_key_kind[key]] as Dictionary).erase(key)
 		_key_kind.erase(key)
 
@@ -398,11 +696,30 @@ func piece_center(key: String) -> Vector3:
 	return center_for(piece["id"], piece["cell"], piece.get("side", Side.NORTH))
 
 
+## A piece's box: its data "size", but a foundation upstairs is a thicker slab.
+func size_of(id: String, cell: Vector2i) -> Vector3:
+	var size: Vector3 = data.buildables[id]["size"]
+	return Vector3(size.x, SLAB, size.z) if _kind(id) == "foundation" and level_of(cell) > 0 else size
+
+
 func center_for(id: String, cell: Vector2i, side: int) -> Vector3:
+	var level := level_of(cell)
+	if level > 0:
+		var low := center_for(id, ground_cell(cell), side)
+		var size_y: float = (data.buildables[id]["size"] as Vector3).y
+		if _kind(id) == "foundation":
+			return Vector3(low.x, level * STOREY + foundation_top() - SLAB / 2.0, low.z)
+		if _kind(id) in ON_GROUND_OR_FOUNDATION:
+			low.y = foundation_top() + size_y / 2.0  # upstairs there's always a floor under it
+		return low + Vector3(0, level * STOREY, 0)
 	var size: Vector3 = data.buildables[id]["size"]
 	var corner := Vector3(cell.x * GRID, 0.0, cell.y * GRID)
 	if _kind(id) == "foundation":
 		return corner + Vector3(GRID / 2.0, size.y / 2.0, GRID / 2.0)
+	if is_long(id):  # the middle of the two squares it fills; a ramp stands on the ground (it comes up through a foundation)
+		var d: Vector2i = Factory.DIRS[side]
+		var base := foundation_top() if is_slope(id) and has_floor(cell) else 0.0
+		return corner + Vector3(GRID / 2.0 + d.x * GRID / 2.0, base + size.y / 2.0, GRID / 2.0 + d.y * GRID / 2.0)
 	if is_object(id):
 		var floor_y := 0.0 if str(data.buildables[id].get("needs_node", "")) != "" else foundation_top()  # F1: extractors stand on the ground
 		if _kind(id) in ON_GROUND_OR_FOUNDATION and not pieces.has("f:%d:%d" % [cell.x, cell.y]):
@@ -452,7 +769,7 @@ func _walls_touching(cell: Vector2i) -> Array:
 	var out := []
 	for side in 4:
 		var k := key_for_wall_edge(cell, side)
-		if pieces.has(k) and not _kind(pieces[k]["id"]) in GROUND_EDGES:  # M15: fences stand on their own
+		if pieces.has(k) and (level_of(cell) > 0 or not _kind(pieces[k]["id"]) in GROUND_EDGES):  # M15: fences stand on their own (on the ground)
 			out.append(k)
 	return out
 

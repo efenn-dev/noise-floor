@@ -33,6 +33,9 @@ var active := 0:
 			loot.actor = v
 		if vehicles != null:
 			vehicles.actor = v
+		if noise != null:
+			noise.actor = v
+var _to_all := false  # co-op C: what the world itself says (a horde is coming) goes to every player, not only the host
 var player: PlayerStats:
 	get: return players[active].stats
 var inventory: Inventory:
@@ -118,12 +121,14 @@ var automation: Automation
 ## M17a: big projects (the water tower), their sites, phases and what's done
 var projects: Projects
 var carts: Carts  # F5: supply carts between cart stops
+var rails: Railway  # track, stations and the carts that run between them
 var supplies: Supplies  # R1b: supply trucks off the road, forage piles, the named dead at their posts
 const GATHER_REACH := 4.0  # stay this close to the node (its spot or its pile) or the gathering stops
 ## F6: what machines made yesterday (item -> count), and Factory.made as it stood when today began.
 var made_yesterday: Dictionary = {}
 var made_mark: Dictionary = {}
 var _carts_seen := 0  # carts.delivered already counted in this session's stats
+var _rails_seen := 0  # and rails.delivered
 var milestones: Milestones  # F2: the Hub
 var learning: Learning  # P10: pieces you learn by building
 var salvage: Salvage  # P11: felled trees and stripped wrecks
@@ -156,6 +161,8 @@ var projectile_events: Array = []
 var projectile_pickups: Dictionary = {}  # container id -> world position for the world pickup view
 var embedded_bolts: Dictionary = {}      # zombie id -> recoverable bolts added to its corpse
 var _next_projectile := 1
+## Handheld shots use one authoritative flight clock. Thrown items keep their original path.
+var flight := preload("res://src/sim/shot_flight.gd").new()
 var _ballistic_rng := RandomNumberGenerator.new()
 ## For the stats screen: zombies killed (by you, your turrets, traps or your car) and your deaths.
 var tally := {"kills": 0, "deaths": 0}  # saved; `stats` below is the per-sitting session log
@@ -181,6 +188,7 @@ var house_cells: Dictionary = {}
 var suburbs_skipped: Array = []
 ## W3d: the same for the countryside's buildings (the farmhouses, barns and the hunting cabin).
 var rural_skipped: Array = []
+var far_skipped: Array = []  # the far land's buildings this game does without, likewise (place_far)
 var scares: Scares  # S4: jumpscare stings (SoundView plays scares.fired)
 var _told_corpse := false  # S4: "dead zombies can be searched", once
 ## Bags dropped where the player died: {id: int, pos: Vector3, items: {item: count}}.
@@ -225,6 +233,9 @@ func _init(start_hour: float = 8.0, p_data: GameData = null, p_seed: int = 1,
 	projects = Projects.new(data)
 	carts = Carts.new(data, build)  # F5
 	carts.crates_near = cart_crates
+	rails = Railway.new(data, build)
+	rails.crates_near = cart_crates
+	rails.people = people_about
 	supplies = Supplies.new(data, seed_value)  # R1b
 	build.projects = projects  # M17a: the water tap can't be built until the tower runs
 	factory.storage_at = _storage_at_cell  # F3: belts can fill crates
@@ -249,10 +260,17 @@ func _init(start_hour: float = 8.0, p_data: GameData = null, p_seed: int = 1,
 	_ballistic_rng.seed = hash([seed_value, "v30_ballistics"])
 	build.piece_added.connect(_on_piece_added)
 	build.piece_removed.connect(_on_piece_removed)
-	build.piece_added.connect(func(_k: String) -> void: _heard_cache.clear())  # F5: walls change what's heard
-	build.piece_removed.connect(func(_k: String, _p: Dictionary) -> void: _heard_cache.clear())
-	build.piece_changed.connect(func(_k: String) -> void: _heard_cache.clear())
+	# Named callbacks keep the grid from retaining this entire world through a closure.
+	build.piece_added.connect(factory.settle.unbind(1))
+	build.piece_removed.connect(factory.settle.unbind(2))
+	build.piece_added.connect(_clear_hearing)
+	build.piece_removed.connect(_clear_hearing)
+	build.piece_changed.connect(_clear_hearing)
 	build.piece_built.connect(_on_piece_built)
+
+
+func _clear_hearing(_key: String, _removed: Dictionary = {}) -> void:
+	_heard_cache.clear()  # F5: walls change what's heard
 
 
 ## Horde brains (an experiment, OFF by default): switches the zombies' tiny brains and the horde's learning on or off
@@ -293,13 +311,29 @@ func add_player(p_name: String) -> int:
 	return i
 
 
+## Co-op C: the active player's PC has gone: they let go of what they were in the middle of. Their things stay theirs.
+func leave_game() -> void:
+	exit_car()
+	loot.active = ""
+	gathering = ""
+	ready_throw = ""
+	player_vault = {}
+	clearing_glass = {}
+	player.set_blocking(false)
+	player.sprinting = false
+	player.wake()
+
+
 ## Co-op A: runs `what` as player `i`: every player_* rule reads and writes that player meanwhile. Returns what it
 ## returned. (The host runs a joined player's actions this way.)
 func as_player(i: int, what: Callable) -> Variant:
 	var was := active
+	var was_to_all := _to_all
 	active = i
+	_to_all = false
 	var out: Variant = what.call()
 	active = was
+	_to_all = was_to_all
 	return out
 
 
@@ -340,6 +374,7 @@ func update(real_delta: float) -> int:
 ## One fixed tick of every rule. New systems (machines, noise, zombies) hook in here.
 func step() -> void:
 	ticks += 1
+	_to_all = players.size() > 1
 	clock.advance(TICK)
 	base_log.now = when_text()
 	stats.tick(TICK, clock.seconds_per_day)
@@ -360,24 +395,33 @@ func step() -> void:
 	if carts.delivered != _carts_seen:
 		stats.cart_items += maxi(0, carts.delivered - _carts_seen)
 		_carts_seen = carts.delivered
+	rails.tick(TICK)
+	if rails.delivered != _rails_seen:
+		stats.rail_items += maxi(0, rails.delivered - _rails_seen)
+		_rails_seen = rails.delivered
 	vehicles.tick(TICK)
 	_tick_learning()  # P10
 	noise.refresh(factory, TICK, power, vehicles)
 	noise.continuous.append_array(climate.noise_sources())  # M16: lit stoves crackle
 	noise.continuous.append_array(projects.noise_sources())  # M17a: hammering and the tower pump
 	noise.continuous.append_array(carts.noise_sources())  # F5: supply carts on the road
+	noise.continuous.append_array(rails.noise_sources())
 	noise.continuous.append_array(supplies.noise_sources(clock_hours(), truck_searched))  # R1b: a crashed truck's stuck horn
 	_tick_rescue()  # F2
 	_note_noise()
 	_tick_first_night()
 	var was_active := active
+	var was_to_all := _to_all
+	_to_all = false
 	for i in players.size():  # co-op A: the rules that are one-per-player, for each player in turn
 		if players[i].away:
 			continue
 		active = i
 		_tick_player(season, night_now)
 	active = was_active
+	_to_all = was_to_all
 	_tick_ballistics(TICK)
+	flight.advance(self, TICK)
 	var night := clock.is_night()
 	var roster := []  # co-op A: every player; each zombie minds the nearest living one (Horde.nearest_player)
 	for i in players.size():
@@ -456,9 +500,17 @@ func step() -> void:
 			if t.fed > 0:
 				stats.turret_fed = true
 				break
-	for m: Dictionary in messages:
-		m["time_left"] -= TICK
-	messages = messages.filter(func(m: Dictionary) -> bool: return m["time_left"] > 0.0)
+	_to_all = false
+	for s: PlayerSlot in players:
+		_age_messages(s, TICK)
+
+
+static func _age_messages(s: PlayerSlot, dt: float) -> void:
+	if s.messages.is_empty():
+		return
+	for m: Dictionary in s.messages:
+		m["time_left"] -= dt
+	s.messages = s.messages.filter(func(m: Dictionary) -> bool: return m["time_left"] > 0.0)
 
 
 ## M17a: the projects' work, their rewards (rain collectors, water taps) and what they say.
@@ -530,9 +582,9 @@ func _cold_messages() -> void:
 
 
 ## M16: under a roof: standing on a town floor (a house or the factory hall), as the zombies' "indoors" and
-## the indoor fog go by.
+## the indoor fog go by. Upper floors: or under a ceiling you built.
 func is_indoors(at: Vector3) -> bool:
-	return ZombieBrain._indoors(build.pieces, at)
+	return ZombieBrain._indoors(build.pieces, at) or build.has_floor(BuildGrid.cell_at(at) + BuildGrid.UPSTAIRS)
 
 
 ## V29: the Director owns the one-shot dusk/night/morning state; the sim supplies shelter and player noise,
@@ -568,6 +620,7 @@ func stove_interact(key: String) -> String:
 	if not climate.stoves.has(key):
 		return ""
 	var n := climate.load_fuel(key, stock_at(build.piece_center(key)))
+	_show_act("use")
 	if n > 0:
 		return "Loaded %d plank%s" % [n, "s" if n > 1 else ""]
 	if climate.stoves[key]["planks"] >= int(data.seasons["stove"]["cap"]):
@@ -686,7 +739,18 @@ func _zombie_reaches(z: ZombieBrain) -> void:
 
 
 func add_message(text: String, seconds: float = 6.0) -> void:
+	if _to_all:
+		for s: PlayerSlot in players:
+			if not s.away:
+				s.messages.append({"text": text, "time_left": seconds})
+		return
 	messages.append({"text": text, "time_left": seconds})
+
+
+## Co-op C: the active player did something the others should see their body do.
+func _show_act(what: String) -> void:
+	players[active].act = what
+	players[active].acts += 1
 
 
 ## "day 2 21:40": game time, for the session log.
@@ -1387,6 +1451,36 @@ func place_rural(plan: Dictionary, lay_pieces: bool, taken: Dictionary = {}) -> 
 	return part
 
 
+## The far land (FarPlan.places): its farm and huts laid like the farms, then the old railway's track wherever nothing of
+## yours stands, unless `lay_pieces` is false (a save that already holds them); its wrecks and lockers either way.
+## Returns the plan less what was left out.
+func place_far(plan: Dictionary, lay_pieces: bool, taken: Dictionary = {}) -> Dictionary:
+	if lay_pieces:
+		far_skipped = []
+		for b: String in RuralPlan.buildings(plan):
+			for key: String in RuralPlan.building_keys(plan, b):
+				if taken.has(key) or build.pieces.has(key):
+					far_skipped.append(b)
+					break
+	var part := RuralPlan.without(plan, far_skipped)
+	if lay_pieces:
+		place_town(part)
+		place_props(part)
+		var was_muted := stats.muted
+		stats.muted = true
+		for r: Dictionary in part["rails"]:
+			var c: Vector2i = r["cell"]
+			var keys := ["o:%d:%d" % [c.x, c.y], "f:%d:%d" % [c.x, c.y]]
+			if not keys.any(func(k: String) -> bool: return taken.has(k) or build.pieces.has(k)):
+				build.restore(keys[0], {"id": "rail", "cell": c, "side": r["side"], "hp": data.buildables["rail"]["hp"], "town": true})
+		stats.muted = was_muted
+	for f: Dictionary in part["fixtures"]:
+		if str(f["table"]) != "":
+			loot.add(f["id"], f["table"], downtown_prop_pos(f))
+	place_country(part)
+	return part
+
+
 ## W3d: the countryside's wrecks (CountryPlan "wrecks", the same every game): each trunk can be searched.
 func place_country(country: Dictionary) -> void:
 	for w: Dictionary in country.get("wrecks", []):
@@ -1470,7 +1564,8 @@ func drop_items(item: String, amount: int) -> String:
 	inventory.remove(item, n)
 	var at := _drop_spot()
 	for lying: Dictionary in bags:
-		if lying.get("kind", BAG) == ITEM and lying["gear"].is_empty() and lying["items"].has(item) 				and _flat_dist(lying["pos"], at) <= STACK_REACH:
+		if lying.get("kind", BAG) == ITEM and lying["gear"].is_empty() and lying["items"].has(item) \
+				and at.distance_to(lying["pos"]) <= STACK_REACH:
 			lying["items"][item] = int(lying["items"][item]) + n
 			return "Dropped %d %s" % [n, data.item_name(item)]
 	_lay(at, player_yaw(), {item: n}, [])
@@ -1846,12 +1941,18 @@ func sleep_in(key: String) -> String:
 	if not build.pieces.has(key) or build.kind_of(build.pieces[key]["id"]) != "bed":
 		return "No bed"
 	guidance.note_bed()
-	spawn_point = build.piece_center(key) + Vector3(1.2, -build.piece_center(key).y, 0)
+	spawn_point = build.piece_center(key) + Vector3(1.2, 0, 0)
+	spawn_point.y = BuildGrid.level_of(build.pieces[key]["cell"]) * BuildGrid.STOREY
+	if spawn_point.y > 0.0:  # upstairs: on the floor, not beside it
+		spawn_point = BuildGrid.cell_mid(build.pieces[key]["cell"], build.foundation_top() + 0.6)
 	if player.energy >= float(data.survival["sleep_below_energy"]):
 		return "Not tired. You'll wake up here if you die"
 	if player.bleeding:
 		return "You're bleeding. Bandage first (H)"  # Q5: bleeding would wake you the same tick
 	player.sleep()
+	for s: PlayerSlot in players:
+		if not s.away and not s.stats.asleep:
+			return "The night goes by fast once %s is in bed too" % (s.name if s.name != "" else "everyone")
 	return ""
 
 
@@ -1887,6 +1988,7 @@ func toggle_door(key: String, from: Vector3 = Vector3.INF) -> String:
 	if automation.is_locked(key):
 		return "Locked by a sensor until it clears"
 	var open := build.toggle_door(key, from)
+	_show_act("use")
 	noise.emit_kind(build.piece_center(key), "door")
 	return "Door opened" if open else "Door closed"
 
@@ -1917,6 +2019,7 @@ func turret_interact(cell: Vector2i, at: Vector3) -> String:
 		return ""
 	var said := PackedStringArray()
 	var moved := factory.hand_interact(cell, stock_at(at))
+	_show_act("use")
 	if not moved["fed"].is_empty():
 		said.append("Loaded " + _list(moved["fed"]))
 	for slot: String in data.defense["turret_parts"]:
@@ -1960,10 +2063,29 @@ func reset_trap(key: String) -> String:
 	return "Bear trap set" if why == "" else why
 
 
+## The screen keeps a local handle. Only plain values cross the link, and the host
+## checks the installed piece, live stock, capacity and the acting player's pockets.
+func move_factory_stock(key: String, id: String, slot: String, item: String, loading: bool, amount: int, nearby: bool) -> int:
+	var target := FactoryAccess.new(self, key)
+	if target.id != id or not target.valid():
+		return 0
+	return target.move(slot, item, loading, amount, nearby)
+
+
+## An old Fit click must never take a part just fitted by someone else.
+func set_turret_part(key: String, id: String, slot: String, uid: int, fit: bool) -> String:
+	var target := FactoryAccess.new(self, key)
+	var part := target.attachment(slot)
+	if target.id != id or part.is_empty() or int(part.uid) != uid or factory.turrets[target.cell].parts.has(slot) == fit:
+		return "Attachment changed. Check the slot and try again."
+	return target.toggle_attachment(slot)
+
+
 ## E on a machine: take what it made and load it from your pockets and nearby crates (Factory.hand_interact).
 ## Taking a planter's vegetables trains Farming.
 func machine_interact(cell: Vector2i, at: Vector3) -> Dictionary:
 	var moved := factory.hand_interact(cell, stock_at(at))
+	_show_act("use")
 	var m: Factory.Machine = factory.machines.get(cell)
 	if m != null and m.id == "planter" and not moved["took"].is_empty():
 		_practice("farming", "harvest")
@@ -2104,6 +2226,170 @@ func car_moved(pos: Vector3, yaw: float, speed: float) -> void:
 		loot.containers[id]["pos"] = vehicles.trunk_pos(id)
 
 
+## Co-op C: the things below used to be done by the drawing code straight on the build grid, the generators, the hotbar
+## and so on. They're here so everything a player does goes through one SimWorld method, which a joiner's copy
+## (GuestWorld) sends to the host.
+
+## Builds piece `id`, paid from your pockets and the crates near `at`. Returns "" or why not.
+func place_piece(id: String, cell: Vector2i, side: int, at: Vector3) -> String:
+	return build.place(id, cell, side, stock_at(at))
+
+
+## Builds `id` on each of `cells` that will take it (a row, a big foundation), nearest first. An upper floor may hang
+## on one built in the same go, so what didn't hold is tried again. {"built": the cells, "why": why the first of the
+## others wasn't built}.
+func place_pieces(id: String, cells: Array, side: int, at: Vector3) -> Dictionary:
+	var built := []
+	var left := cells.duplicate()
+	var why := ""
+	while not left.is_empty():
+		var again := []
+		why = ""
+		for cell: Vector2i in left:
+			var no := build.place(id, cell, side, stock_at(at))
+			if no == "":
+				built.append(cell)
+				continue
+			again.append(cell)
+			why = no if why == "" else why
+		if again.size() == left.size():
+			break
+		left = again
+	return {"built": built, "why": why}
+
+
+## Takes down each of `keys` that can come down, the last built of a hanging floor first. {"taken": how many, "back":
+## the materials, "to_crate", "why"}.
+func take_down_all(keys: Array) -> Dictionary:
+	var out := {"taken": 0, "back": {}, "to_crate": false, "why": ""}
+	var left := keys.duplicate()
+	while not left.is_empty():
+		var again := []
+		out["why"] = ""
+		for key: String in left:
+			var down := take_down(key)
+			if down["why"] != "":
+				again.append(key)
+				out["why"] = down["why"] if out["why"] == "" else out["why"]
+				continue
+			out["taken"] += 1
+			out["to_crate"] = out["to_crate"] or down["to_crate"]
+			for item: String in down["back"]:
+				out["back"][item] = int(out["back"].get(item, 0)) + int(down["back"][item])
+		if again.size() == left.size():
+			break
+		left = again
+	return out
+
+
+## Takes piece `key` down; its materials go into the nearest crate, else your pockets. Returns {"why": "" or why not,
+## "id", "back": the materials, "to_crate", "held": loose contents returned to pockets}.
+func take_down(key: String) -> Dictionary:
+	if not build.pieces.has(key):
+		return {"why": "It's already gone", "id": "", "back": {}, "to_crate": false, "held": {}}
+	var piece: Dictionary = build.pieces[key]
+	var back := {} if build.is_broken(key) else build.refund_for(piece)
+	var held := {}
+	if build.kind_of(piece["id"]) in FactoryAccess.KINDS + ["belt"]:
+		held = factory.contents_at(piece["cell"])
+	var refund := stock_at(build.piece_center(key))
+	refund.refund_to_storage = true  # refunds go back in the crate, not your back
+	var lots := 0
+	for id: String in power.wires_on(key):
+		lots += int(power.wires[id][2])
+	var why := build.remove(key, refund)
+	if why == "":
+		stats.note_removed(piece["id"])  # P12
+		var wire := power.wire_cost(lots)  # its power lines went with it
+		refund.give_all(wire)
+		back = back.duplicate()
+		for item: String in wire:
+			back[item] = int(back.get(item, 0)) + int(wire[item])
+	return {"why": why, "id": piece["id"], "back": back, "to_crate": not refund.crates.is_empty(),
+			"held": held if why == "" else {}}
+
+
+## Joins pieces `a` and `b` with a power line, paid for from your pockets and the crates near `at`. "" or why not.
+func connect_power(a: String, b: String, at: Vector3) -> String:
+	var why := power.wire_why(a, b)
+	if why == "":
+		why = wire_short(power.metres(a, b), at)
+	if why != "":
+		return why
+	var lots := power.wire_lots(power.metres(a, b))
+	stock_at(at).take_all(power.wire_cost(lots))
+	power.lay_wire(a, b, lots)
+	learning.note_built("power_line")
+	_show_act("use")
+	return ""
+
+
+## What a power line `length` metres long needs that you haven't got ("" = nothing).
+func wire_short(length: float, at: Vector3) -> String:
+	var cost := power.wire_cost(power.wire_lots(length))
+	if stock_at(at).has_all(cost):
+		return ""
+	var parts := PackedStringArray()
+	for item: String in cost:
+		parts.append("%d %s" % [cost[item], data.item_name(item).to_lower()])
+	return "%d m of wire takes %s" % [ceili(length), " and ".join(parts)]
+
+
+## Takes off the power line between `a` and `b`, or every line on `a` if `b` is "". What they took comes back to the
+## nearest crate, else your pockets. Returns {"cut": how many, "back": the materials}.
+func disconnect_power(a: String, b: String, at: Vector3) -> Dictionary:
+	var cut := 0
+	var lots := 0
+	for id: String in power.wires_on(a).duplicate():
+		if b == "" or power.far_end(id, a) == b:
+			lots += power.cut_wire(id)
+			cut += 1
+	var back := power.wire_cost(lots)
+	if not back.is_empty():
+		var stock := stock_at(at)
+		stock.refund_to_storage = true
+		stock.give_all(back)
+	if cut > 0:
+		_show_act("use")
+	return {"cut": cut, "back": back}
+
+
+## Loads fuel into generator `key`; returns how many went in.
+func load_generator(key: String) -> int:
+	if not build.pieces.has(key):
+		return 0
+	_show_act("use")
+	return power.load_fuel(key, stock_at(build.piece_center(key)))
+
+
+## You looked at piece `id` in the build menu: its NEW badge goes.
+func seen_piece(id: String) -> void:
+	learning.seen(id)
+
+
+## Puts piece `id` on number key `i` of the build bar.
+func assign_build_piece(i: int, id: String) -> String:
+	return hotbar.assign(i, Hotbar.build_entry(id))
+
+
+func wake_up() -> void:
+	player.wake()
+
+
+## Time runs fast only once every player in the game is asleep (co-op C: one still up would live through it).
+func all_asleep() -> bool:
+	for s: PlayerSlot in players:
+		if not s.away and not s.stats.asleep:
+			return false
+	return true
+
+
+## The headlights of the car you're in.
+func toggle_car_lights() -> void:
+	if vehicles.driving != "":
+		vehicles.cars[vehicles.driving]["lights"] = not vehicles.cars[vehicles.driving]["lights"]
+
+
 func honk() -> void:
 	if vehicles.driving != "":
 		noise.emit_kind(vehicles.cars[vehicles.driving]["pos"], "horn")
@@ -2147,6 +2433,7 @@ func search(id: String) -> String:
 	var reason := loot.start(id, player_pos)
 	if reason == "" and loot.progress == 0.0:
 		noise.emit(loot.containers[id]["pos"], float(data.survival["search_noise"]), "search")
+		_show_act("use")
 		stats.note("searched " + id.replace("_", " "))
 	return reason
 
@@ -2234,6 +2521,7 @@ func swing() -> bool:
 	if not player_vault.is_empty() or not player.try_swing(swing_cooldown()):
 		return false
 	note_combat()  # P12
+	_show_act("swing")
 	_practice("strength", "swing")
 	return true
 
@@ -2265,16 +2553,21 @@ func piece_material(key: String) -> String:
 ## that), "hit" (it took the hit) or "broke" (glass shattered or the piece gave way). Loud: glass breaking can
 ## be heard a long way off.
 func player_hit_piece(key: String, damage: float, by: String) -> String:
+	return damage_piece_at(key, damage, by, build.piece_center(key) if build.pieces.has(key) else Vector3.ZERO)
+
+
+## A projectile hits the contact point. Its flight handles the tap on a surviving piece.
+func damage_piece_at(key: String, damage: float, by: String, at: Vector3, flight_sound := false) -> String:
 	var mat := piece_material(key)
 	if mat == "":
 		return ""
-	var at := build.piece_center(key)
 	var amount := maxi(1, roundi(damage * float(BREAK_FACTOR[mat].get(by, 1.0))))
 	if by != "bullet" and gear.wear_weapon(skills.bonus("wear_cut")) == "broke":
 		add_message("Your weapon broke! Find another weapon", 7.0)
 		noise.emit(player_pos, noise_loudness("weapon_break"), "weapon_break")
 	if not build.damage(key, amount):
-		noise.emit_kind(at, "wood_hit")
+		if not flight_sound:
+			noise.emit_kind(at, "wood_hit")
 		return "hit"
 	noise.emit_kind(at, "glass_break" if mat == "glass" else "wood_break")
 	stats.note("broke a window" if mat == "glass" else "broke down a door")
@@ -2498,10 +2791,31 @@ func draw_weapon(slot: String) -> String:
 	return guns.draw(slot)
 
 
+## This is the only firearm action a guest can request. Capture damage, spread and owner
+## at launch, then test the host's current cover and animated bodies at each tick.
+func fire_round(origin: Vector3, direction: Vector3, uid: int, aimed: bool, ticket: int) -> String:
+	if not origin.is_finite() or not direction.is_finite() or not direction.is_normalized():
+		return "Invalid aim"
+	if player.dead or player.asleep or players[active].away:
+		return "Cannot fire now"
+	if active != local:
+		var offset := origin - player_pos
+		# Eye height is 0.95 crouched and 1.65 standing. Leave room for a step,
+		# but never let a camera below the feet bypass a floor.
+		if offset.y < 0.25 or offset.y > 2.5 or Vector2(offset.x, offset.z).length_squared() > 0.64:
+			return "Aim moved. Try again."
+	if uid != int(guns.gun().get("uid", -1)):
+		return "Weapon changed. Try again."
+	guns.aiming = aimed
+	var why := fire()
+	if why == "":
+		flight.launch(self, origin, direction, ticket)
+	return why
+
+
 ## Fires the gun in your hands: uses a round, kicks up the spread, wears the gun and its suppressor, and
 ## makes the shot's noise where you stand (loud: it raises heat and infamy like any one-off sound).
-## Trains Firearms. Returns "" if it fired, otherwise why not. The world then raycasts and calls
-## shoot_zombie() if the ray met a zombie.
+## Trains Firearms. Returns "" if it fired, otherwise why not.
 func fire() -> String:
 	respawn_grace = 0.0
 	note_combat()  # P12: even an empty click means you're in a fight
@@ -2515,6 +2829,7 @@ func fire() -> String:
 	for piece: Dictionary in guns.fire():
 		add_message("Your %s is worn out: its bonuses stop until you repair it" % piece["name"], 5.0)
 	noise.emit(player_pos, maxf(0.0, loud - skills.bonus("quiet_all")), kind)
+	_show_act("shoot")
 	_practice("firearms", "shot")
 	stats.note("fired a firearm")
 	stats.note_shot(str(guns.gun().get("name", "firearm")))
@@ -2581,6 +2896,14 @@ func fire_shotgun_pellets(from: Vector3, forward: Vector3) -> Array:
 	return hits
 
 
+## The damage of pellets that met zombies, each [zombie id, distance]: a joiner's PC works out what its shot met
+## (fire_shotgun_pellets there) and the host does the damage.
+func pellets_hit(from: Vector3, met: Array) -> void:
+	for pellet: Array in met:
+		_damage_zombie(int(pellet[0]), guns.damage(float(pellet[1])), float(guns.stats()["knockback"]), from,
+				str(guns.gun().get("name", "Pump shotgun")), true)
+
+
 static func _segment_sphere_t(origin: Vector3, direction: Vector3, center: Vector3, radius: float,
 		max_distance: float) -> float:
 	var to_center := center - origin
@@ -2595,11 +2918,20 @@ static func _segment_sphere_t(origin: Vector3, direction: Vector3, center: Vecto
 
 ## Crossbow bolts keep position and velocity in the sim; ProjectileView only mirrors this list.
 func launch_bolt(from: Vector3, forward: Vector3, from_fired_shot: bool = false) -> int:
+	return launch_along(from, bolt_direction(forward, from_fired_shot))
+
+
+## Which way a bolt really goes: your aim and the crossbow's spread.
+func bolt_direction(forward: Vector3, from_fired_shot: bool) -> Vector3:
 	var directions := guns.shot_directions(forward, from_fired_shot)
-	var direction: Vector3 = directions[0] if not directions.is_empty() else forward.normalized()
+	return directions[0] if not directions.is_empty() else forward.normalized()
+
+
+## A bolt off along `direction` exactly.
+func launch_along(from: Vector3, direction: Vector3) -> int:
 	var id := _next_projectile
 	_next_projectile += 1
-	projectiles.append({"id": id, "kind": "bolt", "pos": from, "previous": from,
+	projectiles.append({"id": id, "kind": "bolt", "by": active, "pos": from, "previous": from,
 			"velocity": direction * float(guns.stats().get("projectile_speed", 55.0)), "age": 0.0,
 			"damage": guns.damage(), "knockback": float(guns.stats().get("knockback", 2.0)),
 			"gravity": float(guns.stats().get("projectile_gravity", 9.8)),
@@ -2662,8 +2994,9 @@ func throw_ready_item(origin: Vector3, velocity: Vector3) -> String:
 	inventory.remove(item, 1)
 	var id := _next_projectile
 	_next_projectile += 1
-	thrown.append({"id": id, "kind": kind, "item": item, "pos": origin, "previous": origin,
+	thrown.append({"id": id, "kind": kind, "item": item, "by": active, "pos": origin, "previous": origin,
 			"velocity": velocity, "fuse": 3.0 if kind == "pipe_bomb" else -1.0, "bounces": 0})
+	_show_act("throw")
 	stats.note_throw(data.item_name(item))
 	stats.note("threw a %s" % data.item_name(item).to_lower())
 	ready_throw = ""
@@ -2674,7 +3007,7 @@ func _tick_ballistics(dt: float) -> void:
 	projectile_events = projectile_events.filter(func(e: Dictionary) -> bool:
 		return ticks - int(e.get("tick", ticks)) <= TICK_RATE * 3)
 	for bolt: Dictionary in projectiles.duplicate():
-		_tick_bolt(bolt, dt)
+		as_player(int(bolt.get("by", active)), _tick_bolt.bind(bolt, dt))  # co-op C: the hit is its shooter's practice
 	for throwable: Dictionary in thrown.duplicate():
 		_tick_throwable(throwable, dt)
 
@@ -2714,9 +3047,10 @@ func _tick_bolt(bolt: Dictionary, dt: float) -> void:
 					"killed": result["killed"], "tick": ticks})
 			projectiles.erase(bolt)
 			return
-	if (bolt["pos"] as Vector3).y <= 0.08 or float(bolt["age"]) >= 4.0:
+	var ground := floor_under(bolt["pos"], (bolt["previous"] as Vector3).y) + 0.08
+	if (bolt["pos"] as Vector3).y <= ground or float(bolt["age"]) >= 4.0:
 		var land: Vector3 = bolt["pos"]
-		land.y = 0.08
+		land.y = ground
 		bolt["pos"] = land
 		if bolt_survives(_ballistic_rng.randf(), float(bolt["survival"])):
 			_drop_bolt_pickup(land)
@@ -2742,13 +3076,14 @@ func _tick_throwable(body: Dictionary, dt: float) -> void:
 	if float(body["fuse"]) >= 0.0:
 		body["fuse"] = float(body["fuse"]) - dt
 		if float(body["fuse"]) <= 0.0:
-			_explode_pipe_bomb(body["pos"])
+			as_player(int(body.get("by", active)), _explode_pipe_bomb.bind(body["pos"]))  # co-op C: it hurts who threw it, no other player
 			thrown.erase(body)
 			return
-	if (body["pos"] as Vector3).y > 0.08:
+	var ground := floor_under(body["pos"], (body["previous"] as Vector3).y) + 0.08
+	if (body["pos"] as Vector3).y > ground:
 		return
 	var land: Vector3 = body["pos"]
-	land.y = 0.08
+	land.y = ground
 	body["pos"] = land
 	if body["kind"] == "bottle":
 		noise.emit(land, noise_loudness("bottle_break"), "bottle_break")
@@ -2954,6 +3289,7 @@ func take_bag(id: int) -> Dictionary:
 		if bags[i]["id"] == id:
 			var items: Dictionary = bags[i]["items"].duplicate()
 			inventory.give_all(items)
+			_show_act("use")
 			for piece: Dictionary in bags[i].get("gear", []):
 				gear.pieces.append(piece)
 				_consider_better_gear(piece)
@@ -2990,6 +3326,32 @@ func _on_player_died() -> void:
 		inventory.take_all(items)
 		gear.pieces.clear()
 		drop_bag(player_pos, items, pieces)
+
+
+## Upper floors: the height of the floor under `at` for something no higher than `y`: 0 for the ground.
+func floor_under(at: Vector3, y: float) -> float:
+	for level in range(BuildGrid.level_at(y), 0, -1):
+		var top := level * BuildGrid.STOREY + build.foundation_top()
+		if top <= y + 0.1 and build.has_floor(BuildGrid.on_level(BuildGrid.world_to_cell(at), level)):
+			return top
+	return 0.0
+
+
+## A floor upstairs is gone: what lay on it is on the next one down.
+func _drop_through(cell: Vector2i) -> void:
+	var at := BuildGrid.cell_mid(cell)
+	var landing := floor_under(at, at.y - 0.5)
+	if landing == 0.0 and build.has_floor(BuildGrid.ground_cell(cell)):
+		landing = build.foundation_top()
+	for bag: Dictionary in bags:
+		if BuildGrid.cell_at(bag["pos"]) == cell:
+			bag["pos"].y = landing
+	for id: String in projectile_pickups:
+		var pos: Vector3 = projectile_pickups[id]
+		if BuildGrid.cell_at(pos) == cell and loot.containers.has(id):
+			pos.y = landing + 0.08
+			projectile_pickups[id] = pos
+			loot.containers[id]["pos"] = pos
 
 
 func drop_bag(at: Vector3, items: Dictionary, pieces: Array = []) -> void:
@@ -3120,6 +3482,8 @@ func _milestone_finished(id: String) -> String:
 ## anything no milestone wants stays on the belt. A milestone the belt finishes is announced as one handed in.
 func _sink_at_cell(cell: Vector2i, item: String) -> bool:
 	var key := "o:%d:%d" % [cell.x, cell.y]
+	if power.generators.has(key):
+		return power.feed(key, item)
 	if not build.pieces.has(key) or build.kind_of(build.pieces[key]["id"]) != "hub":
 		return false
 	var id := milestones.take(item)
@@ -3162,6 +3526,7 @@ func gather_start(id: String) -> String:
 	if _node_dist(n) > GATHER_REACH:
 		return "Get closer to the %s" % String(n["name"]).to_lower()
 	gathering = id
+	_show_act("use")
 	gather_progress = 0.0
 	return "You %s by hand: %s every %.0f s while you stay here (E stops)" % [hand["verb"], data.item_name(hand["item"]).to_lower(),
 			gather_seconds(n)]
@@ -3229,6 +3594,20 @@ func make_cart_home(key: String) -> String:
 	return carts.make_home(key)
 
 
+## E on a rail station: the one that loaded the cart unloads it from now on, and its partner the other way round.
+func swap_rail(key: String) -> String:
+	return rails.swap(key)
+
+
+## Where everyone alive stands (a railway cart waits for them).
+func people_about() -> Array:
+	var out := []
+	for s: PlayerSlot in players:
+		if not s.stats.dead and not s.away:
+			out.append(s.pos)
+	return out
+
+
 ## F6: what your machines have made since today began: item -> count.
 func made_today() -> Dictionary:
 	return _made_since(made_mark)
@@ -3255,8 +3634,10 @@ func belt_target(cell: Vector2i, facing: int = -1) -> Dictionary:
 			link["kind"] = "crate"
 		elif build.pieces.has(key) and build.kind_of(build.pieces[key]["id"]) == "hub":
 			link["kind"] = "hub"
-	link["ok"] = link["kind"] in ["machine", "router", "turret", "bin", "crate", "hub"]
-	link["bad"] = link["kind"] in ["machine_side", "belt_backwards", "router_side"]
+		elif power.generators.has(key):
+			link["kind"] = "generator"
+	link["ok"] = link["kind"] in ["machine", "router", "turret", "bin", "crate", "hub", "generator"]
+	link["bad"] = link["kind"] in ["machine_side", "belt_backwards", "belt_side", "router_side"]
 	return link
 
 
@@ -3277,6 +3658,8 @@ func belt_link_words(link: Dictionary) -> String:
 			return "carries on to the next belt"
 		"belt_backwards":
 			return "runs into a belt coming the other way: turn one round (R)"
+		"belt_side":
+			return "points at the side of the sloped belt: it only takes items at its two ends"
 		"router":
 			return "feeds the %s" % what.to_lower()
 		"router_side":
@@ -3289,6 +3672,8 @@ func belt_link_words(link: Dictionary) -> String:
 			return "fills the storage crate"
 		"hub":
 			return "hands parts to the Hub"
+		"generator":
+			return "feeds the %s: it burns %s" % [what, data.item_name(data.buildables[build.pieces["o:%d:%d" % [to.x, to.y]]["id"]]["fuel"]).to_lower()]
 	return "leads nowhere yet"
 
 
@@ -3301,15 +3686,15 @@ func machine_port_words(cell: Vector2i) -> String:
 	var at_in := Factory.input_cell(m)
 	var at_out := Factory.output_cell(m)
 	var fed := "nothing feeds it yet (E loads it by hand)"
-	if factory.belts.has(at_in) and factory.belt_link(at_in)["kind"] == "machine":
+	if factory.belt_on(at_in) != null and factory.hands_to(at_in, cell):
 		fed = "fed by a belt"
 	elif factory.machines.has(at_in) and Factory.output_cell(factory.machines[at_in]) == cell:
 		fed = "fed straight from the %s" % data.buildables[factory.machines[at_in].id]["name"]
 	elif factory.routers.has(at_in):
 		fed = "next to a %s" % data.buildables[build.pieces.get("o:%d:%d" % [at_in.x, at_in.y], {"id": "splitter"})["id"]]["name"].to_lower()
 	var goes := "nothing takes it: it waits inside (E takes it)"
-	if factory.belts.has(at_out):
-		goes = "onto a belt" if at_out + Factory.DIRS[factory.belts[at_out].facing] != cell \
+	if factory.belt_on(at_out) != null:
+		goes = "onto a belt" if factory.belt_on(at_out).takes_from(at_out, cell) \
 				else "BLOCKED: the belt there runs back into it (turn it round, R)"
 	elif factory.machines.has(at_out):
 		var next: Factory.Machine = factory.machines[at_out]
@@ -3450,7 +3835,7 @@ func loudness_of(id: String, key: String = "") -> float:
 ## build grid changes (the ghost asks again every frame while it stands on one cell).
 func heard_preview(pos: Vector3, loudness: float) -> Dictionary:
 	var bonus := float(clock.season_cfg().get("hearing_night", 0.0))
-	var cache_key := "%d:%d:%.1f:%.1f" % [floori(pos.x * 4.0), floori(pos.z * 4.0), loudness, bonus]
+	var cache_key := "%d:%d:%d:%.1f:%.1f" % [floori(pos.x * 4.0), BuildGrid.level_at(pos.y), floori(pos.z * 4.0), loudness, bonus]
 	if _heard_cache.has(cache_key):
 		return _heard_cache[cache_key]
 	if _heard_cache.size() > 64:
@@ -3531,7 +3916,7 @@ func start_broadcast(key: String) -> String:
 	if clock.time_of_day < from:
 		return "Start the broadcast at dusk (after %d:00)" % int(from)
 	if not mast_can_power(key):
-		return "The mast needs %d W of power: run a power pole to it from a generator with gas" % int(data.buildables[build.pieces[key]["id"]]["watts"])
+		return "The mast needs %d W of power: run a power line to it from a generator with gas" % int(data.buildables[build.pieces[key]["id"]]["watts"])
 	rescue_state = "broadcasting"
 	rescue_day = clock.day
 	broadcast_hours = 0.0
@@ -3599,7 +3984,7 @@ func _tick_rescue() -> void:
 			base_log.add(said, build.piece_center(mast))
 	var now := clock.day * GameClock.HOURS_PER_DAY + clock.time_of_day
 	if on:  # no power, no signal: silent, and the hours wait
-		noise.continuous.append({"pos": build.piece_center(mast), "kind": "radio_mast", "key": mast,
+		noise.continuous.append({"pos": BuildGrid.cell_mid(build.pieces[mast]["cell"], 1.0), "kind": "radio_mast", "key": mast,
 				"loudness": float(data.milestones.get("broadcast_loudness", 100.0))})
 	if on and rescue_due < 0.0:
 		broadcast_hours += TICK / clock.seconds_per_hour()
@@ -3633,7 +4018,7 @@ func _on_piece_added(key: String) -> void:
 			if str(data.buildables[piece["id"]].get("needs_node", "")) != "":  # F1: an extractor works at its node's purity
 				m.node_rate = float(node_at(piece["cell"]).get("rate", 1.0))
 		"belt":
-			factory.add_belt(piece["cell"], piece["side"])
+			factory.add_belt(piece["cell"], piece["side"], piece["id"])
 		"splitter", "merger":  # F3
 			factory.add_router(build.kind_of(piece["id"]), piece["cell"], piece["side"])
 		"hopper", "repair_station":
@@ -3647,6 +4032,13 @@ func _on_piece_removed(key: String, piece: Dictionary) -> void:
 		var cargo := carts.removed(key)
 		if not piece.get("destroyed", false):
 			inventory.give_all(cargo)
+	if build.kind_of(piece["id"]) == "rail_station":  # its cart goes with it; wrecked, the load lies where the cart stood
+		var lost := rails.removed(key)
+		if not lost.is_empty() and not lost["cargo"].is_empty():
+			if piece.get("destroyed", false):
+				drop_bag(lost["at"], lost["cargo"])
+			else:
+				inventory.give_all(lost["cargo"])
 	var cans := power.take_refund(key) + climate.take_refund(key)  # M16: and a stove's waiting planks
 	if cans > 0 and not piece.get("destroyed", false):
 		inventory.add(data.buildables[piece["id"]]["fuel"], cans)  # unburnt fuel comes back
@@ -3656,7 +4048,14 @@ func _on_piece_removed(key: String, piece: Dictionary) -> void:
 		storages.erase(key)
 		storage_gear.erase(key)
 		if not held.is_empty() or not held_gear.is_empty():
-			drop_bag(build.center_for(piece["id"], piece["cell"], piece["side"]) * Vector3(1, 0, 1), held, held_gear)
+			var spot := build.center_for(piece["id"], piece["cell"], piece["side"])
+			spot.y = floor_under(spot, spot.y)
+			drop_bag(spot, held, held_gear)
+	if build.kind_of(piece["id"]) == "foundation" and BuildGrid.level_of(piece["cell"]) > 0:
+		_drop_through(piece["cell"])
+		if piece.get("destroyed", false):
+			base_log.add_once("floor fell", 20.0, "Part of the upper floor came down: what held it up is gone",
+					build.center_for(piece["id"], piece["cell"], piece["side"]))
 	if piece.get("destroyed", false) and build.player_placeable(piece["id"]) and build.kind_of(piece["id"]) != "foundation":
 		var at := build.center_for(piece["id"], piece["cell"], piece["side"])
 		var dir := base_log.direction(at)
@@ -3667,7 +4066,7 @@ func _on_piece_removed(key: String, piece: Dictionary) -> void:
 		var parts: Dictionary = factory.turrets[piece["cell"]].parts
 		if not piece.get("destroyed", false):
 			for slot: String in parts:
-				gear.pieces.append(parts[slot])  # M15: a suppressor or scope comes back with the turret
+				FactoryAccess.return_part(gear, parts[slot])
 	if build.is_object(piece["id"]) and build.kind_of(piece["id"]) in ["machine", "belt", "turret", "hopper", "repair_station",
 			"splitter", "merger"]:  # F3
 		var m: Factory.Machine = factory.machines.get(piece["cell"])
@@ -3744,11 +4143,12 @@ func _on_piece_built(key: String) -> void:
 		_practice("building", "place")
 	# S4 (Playtest #1: "not able to figure out the building and machines"): a machine placed with no power
 	# says so at once, instead of standing there silent.
-	if build.pieces.has(key) and build.kind_of(build.pieces[key]["id"]) == "machine" and not power.free:
+	if build.pieces.has(key) and not power.free:
 		var b: Dictionary = data.buildables[build.pieces[key]["id"]]
-		if float(b.get("watts", 0.0)) > 0.0 and power.network_of(key).is_empty():
-			add_message("%s placed. It needs power: a generator (E loads gas cans) or a solar panel, and a power pole within %d m"
-					% [b["name"], int(data.buildables["power_pole"]["reach"])], 8.0)
+		if float(b.get("watts", 0.0)) > 0.0 and not power.fed(key):
+			var say := "%s placed. It needs power: run a Power line to it (B, Power)" % b["name"]
+			if not messages.any(func(m: Dictionary) -> bool: return m["text"] == say):  # once for a row of fences
+				add_message(say, 8.0)
 
 
 # --- The world gets worse (M11) -------------------------------------------------

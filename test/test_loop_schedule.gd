@@ -72,6 +72,7 @@ func _mast_world(powered: bool, hour: float = 18.5) -> SimWorld:
 		sim.build.place("foundation", Vector2i(51, 50), N, stock)
 		eq(sim.build.place("generator", Vector2i(51, 50), N, stock), "", "a generator next door")
 		sim.power.load_fuel(sim.build.key_for("generator", Vector2i(51, 50)), stock)
+		sim.power.wire_nearby()
 	sim.player_pos = Vector3(0, 0, 0)
 	return sim
 

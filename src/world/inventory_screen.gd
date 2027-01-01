@@ -1017,6 +1017,8 @@ func _show_gear(piece: Dictionary) -> void:
 	var lines := [piece["name"], "%s · %s %s · %s slot · %.1f kg · %s" % [rarity["name"], tier["name"],
 			g.base_of(piece)["name"].to_lower(), SLOT_NAMES[g.slot_of(piece)].to_lower(),
 			float(g.base_of(piece)["weight"]), g.condition_text(piece)]]
+	if _selected_side != CRATE and float(piece["condition"]) < 1.0 and sim.inventory.count("repair_kit") == 0:
+		lines.append("Repair with 1 kit in your pockets. Make one at a workbench or Press.")
 	var stats := g.stat_lines(piece)
 	for i in range(0, stats.size(), 2):  # two to a line
 		lines.append("    ".join(PackedStringArray(stats.slice(i, i + 2))))

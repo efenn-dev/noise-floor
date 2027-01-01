@@ -8,6 +8,7 @@
 	"score": {"close": 1.0, "close_range": 30.0, "hit": 0.1, "structure": 0.005, "assist": 0.05, "stuck": 0.01,
 		"groan": 0.05, "tire": 0.002},
 	"life": {"radius": 15.0, "full": 3, "seconds": 30.0,
-		"not": ["zombie_bash", "wreck", "scream", "groan", "glass_break", "noisemaker", "bell", "turret"]},
+		"not": ["zombie_bash", "wreck", "scream", "groan", "glass_break", "noisemaker", "bell", "turret",
+			"strike_steel", "strike_timber", "strike_stone", "strike_ground"]},
 	"glow_nights": 6
 }

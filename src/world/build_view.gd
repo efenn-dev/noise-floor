@@ -44,7 +44,7 @@ const COLORS := {
 }
 ## M15: walk-over pieces (only rays see them): spike strips, bear traps, tripwires. F3: and belts, so a belt run
 ## out across a field doesn't fence you in.
-const WALK_OVER := ["trap", "bear_trap", "tripwire", "belt"]
+const WALK_OVER := ["trap", "bear_trap", "tripwire", "belt", "rail", "rail_station"]  # a station: only its docks stop you
 const INPUT_COLOR := Color(0.25, 0.45, 0.9)
 const OUTPUT_COLOR := Color(0.95, 0.55, 0.15)
 ## Art made with Codex: models built by tools/art/<id>.py (checked by test_art_models.gd) replace the box mesh,
@@ -57,6 +57,10 @@ const MODELS := {
 	"water_pump": "res://assets/models/water_pump.glb",
 	"fuel_pump": "res://assets/models/fuel_pump.glb",
 	"sawmill": "res://assets/models/sawmill.glb",
+	"coal_drill": "res://assets/models/coal_drill.glb",  # tools/art/far_land.py
+	"pumpjack": "res://assets/models/pumpjack.glb",
+	"refinery": "res://assets/models/refinery.glb",
+	"coal_generator": "res://assets/models/coal_generator.glb",
 	"smelter": "res://assets/models/smelter.glb",
 	"rain_collector": "res://assets/models/rain_collector.glb",
 	"purifier": "res://assets/models/purifier.glb",
@@ -65,7 +69,17 @@ const MODELS := {
 	"generator": "res://assets/models/generator.glb",
 	"solar_panel": "res://assets/models/solar_panel.glb",
 	"power_pole": "res://assets/models/power_pole.glb",
+	"power_tower": "res://assets/models/power_tower.glb",
+	"power_line": "res://assets/models/power_line.glb",  # only its picture: a line is drawn by WireView
 	"belt": "res://assets/models/belt.glb",
+	"rail": "res://assets/models/rail.glb",
+	"rail_station": "res://assets/models/rail_station.glb",
+	"belt_slope": "res://assets/models/belt_slope.glb",
+	"belt_lift": "res://assets/models/belt_lift.glb",
+	"splitter": "res://assets/models/splitter.glb",
+	"workbench": "res://assets/models/workbench.glb",
+	"hopper": "res://assets/models/hopper.glb",
+	"merger": "res://assets/models/merger.glb",
 	"bed": "res://assets/models/bed.glb",
 	"storage": "res://assets/models/storage.glb",
 	"door": "res://assets/models/door.glb",
@@ -91,6 +105,9 @@ const MODELS := {
 	"bathtub": "res://assets/models/bathtub.glb",
 	"toilet": "res://assets/models/toilet.glb",
 }
+## A belt fed only from its left or right is drawn as a curve (Factory.bend): 3 and 1 are how far round from its front.
+const BELT_CURVES := {3: "res://assets/models/belt_curve_left.glb", 1: "res://assets/models/belt_curve_right.glb"}
+const TRACK_CURVE := "res://assets/models/rail_curve.glb"  # joins the west and north sides of its square when unturned
 const SURFACES := {"foundation": "concrete_floor", "wall": "scrap_wall", "soundproof_wall": "concrete_floor"}  # piece id -> texture name (see Surfaces)
 
 
@@ -112,17 +129,23 @@ func _on_added(key: String) -> void:
 	var piece: Dictionary = grid.pieces[key]
 	var id: String = piece["id"]
 	var info: Dictionary = grid.data.buildables[id]
-	var size: Vector3 = info["size"]
+	var size := grid.size_of(id, piece["cell"])  # an upper floor is a thicker slab
 	var body := StaticBody3D.new()
-	body.collision_layer = Layers.TRAP if info["kind"] in WALK_OVER else Layers.BUILT
+	body.collision_layer = Layers.TRAP if info["kind"] in WALK_OVER and not (info["lift"] or info["slope"]) else Layers.BUILT
 	body.collision_mask = 0
 	body.set_meta("piece_key", key)
+	body.set_meta("shot_surface", impact_surface(id, styles.get(key, "")))
 	body.position = grid.piece_center(key)
 	body.rotation_degrees.y = grid.yaw_for(id, piece["cell"], piece.get("side", 0))
 	if MODELS.has(id):
 		_add_model(body, id)
+		if id == "rail_station":
+			_add_docks(body, key, size)
+			(body.get_node("Model/Sign_Unload") as Node3D).visible = false  # RailView shows the right one
 	elif id == "window":
 		_add_window(body, key, size)
+	elif info["kind"] == "ramp":
+		_add_ramp(body, size)
 	elif id in ["town_wall", "town_floor"]:
 		var town_mesh := MeshInstance3D.new()
 		var town_box := BoxMesh.new()
@@ -145,18 +168,6 @@ func _on_added(key: String) -> void:
 		body.add_child(mesh)
 	# Models carry their own details (lamp, in/out paint), so they skip these placeholder parts.
 	match info["kind"] if not MODELS.has(id) else "":
-		"belt":
-			# Two pale chevron bars toward the front (-Z) show which way it runs.
-			for z in [-0.55, 0.25]:
-				_add_part(body, Vector3(0.7, 0.02, 0.12), Vector3(0, size.y / 2.0 + 0.01, z), Color(0.8, 0.75, 0.3))
-		"splitter", "merger":
-			# F3: a tab on each side, orange where items go out and blue where they come in (front is -Z): a
-			# splitter takes at its back and gives out the other three, a merger the other way round.
-			for d: Vector3 in [Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)]:
-				var out := d == Vector3(0, 0, -1) if info["kind"] == "merger" else d != Vector3(0, 0, 1)
-				var tab := Vector3(0.12, 0.3, 0.7) if d.x != 0.0 else Vector3(0.7, 0.3, 0.12)
-				_add_part(body, tab, d * (size.x / 2.0 + 0.06), OUTPUT_COLOR if out else INPUT_COLOR)
-			_add_part(body, Vector3(0.12, 0.02, 0.8), Vector3(0, size.y / 2.0 + 0.01, 0), Color(0.8, 0.75, 0.3))
 		"machine":
 			_add_part(body, Vector3(0.7, 0.5, 0.12), Vector3(0, -size.y / 2.0 + 0.4, -size.z / 2.0 - 0.06), OUTPUT_COLOR)
 			_add_part(body, Vector3(0.7, 0.5, 0.12), Vector3(0, -size.y / 2.0 + 0.4, size.z / 2.0 + 0.06), INPUT_COLOR)
@@ -231,9 +242,7 @@ func _on_added(key: String) -> void:
 				_add_part(body, Vector3(size.x, 0.03, 0.14), Vector3(0, y, 0), Color(0.85, 0.75, 0.3))  # live wires
 	_add_m15_parts(body, id, size)
 	var shape := CollisionShape3D.new()
-	var box_shape := BoxShape3D.new()
-	box_shape.size = size
-	shape.shape = box_shape
+	shape.shape = shape_for(info, size)
 	body.add_child(shape)
 	add_child(body)
 	body.add_to_group("build_pieces")  # ZombieBody finds the one window collider to ignore while climbing
@@ -243,6 +252,83 @@ func _on_added(key: String) -> void:
 
 
 ## The surface a town piece is drawn with (shared materials; world-space, so pieces join up).
+## A piece's collider: a wedge for a ramp, a slanting slab for a sloped belt, a box for the rest.
+static func shape_for(info: Dictionary, size: Vector3) -> Shape3D:
+	if info["kind"] == "ramp" or info["slope"]:
+		var wedge := ConvexPolygonShape3D.new()
+		var points := PackedVector3Array()
+		if info["slope"]:
+			var thick := size.y - BuildGrid.STOREY  # its foot comes to an edge on the ground: no step to trip on
+			for x: float in [-size.x / 2.0, size.x / 2.0]:
+				points.append(Vector3(x, -size.y / 2.0, size.z / 2.0))
+				points.append(Vector3(x, -size.y / 2.0, size.z / 2.0 - thick))
+				points.append(Vector3(x, size.y / 2.0, -size.z / 2.0))
+				points.append(Vector3(x, size.y / 2.0 - thick, -size.z / 2.0))
+			wedge.points = points
+			return wedge
+		for x: float in [-size.x / 2.0, size.x / 2.0]:
+			points.append(Vector3(x, -size.y / 2.0, size.z / 2.0))
+			points.append(Vector3(x, -size.y / 2.0, -size.z / 2.0))
+			points.append(Vector3(x, size.y / 2.0, -size.z / 2.0))
+		wedge.points = points
+		return wedge
+	var box := BoxShape3D.new()
+	box.size = size
+	return box
+
+
+## A ramp's shape: low at its back (+Z), a floor higher at its front (-Z).
+static func wedge_mesh(size: Vector3) -> ArrayMesh:
+	var h := size / 2.0
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var low := [Vector3(-h.x, -h.y, h.z), Vector3(h.x, -h.y, h.z)]
+	var foot := [Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z)]
+	var top := [Vector3(-h.x, h.y, -h.z), Vector3(h.x, h.y, -h.z)]
+	for tri: Array in [[low[0], top[0], top[1]], [low[0], top[1], low[1]],  # the way up
+			[foot[1], top[1], top[0]], [foot[1], top[0], foot[0]],  # the wall under its high end
+			[low[0], foot[0], top[0]], [low[1], top[1], foot[1]],  # its sides
+			[low[0], low[1], foot[1]], [low[0], foot[1], foot[0]]]:
+		for v: Vector3 in tri:
+			st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+
+## Concrete like the foundations, with dark grip strips across it and a yellow line down each side.
+func _add_ramp(body: StaticBody3D, size: Vector3) -> void:
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = wedge_mesh(size)
+	mesh.material_override = _surface("foundation")
+	body.add_child(mesh)
+	var tilt := atan2(size.y, size.z)
+	var length := Vector2(size.y, size.z).length()
+	var deck := Node3D.new()
+	deck.rotation.x = tilt
+	body.add_child(deck)
+	for i in 9:
+		_add_part(deck, Vector3(size.x - 0.5, 0.02, 0.07), Vector3(0, 0.008, length * (0.4 - 0.1 * i)), Color(0.2, 0.2, 0.21))
+	for x: float in [-1.0, 1.0]:
+		_add_part(deck, Vector3(0.08, 0.02, length - 0.1), Vector3(x * (size.x / 2.0 - 0.1), 0.008, 0), Color(0.85, 0.68, 0.2))
+
+
+static func impact_surface(id: String, style: String) -> String:
+	if id in ["town_wall", "window"]:
+		match style:
+			"corrugated": return "Steel"
+			"brick", "park_brick", "factory": return "Brick"
+			"plaster": return "Concrete"
+			_: return "Frame" if id == "window" else "Timber"
+	if id in ["town_floor", "foundation", "soundproof_wall", "ramp", "bathtub", "toilet"]:
+		return "Concrete"
+	if kind_has_wood(id) or id in ["bed", "storage", "workbench", "planter", "table", "shelf", "counter", "power_pole"]:
+		return "Timber"
+	if id == "couch":
+		return "Soft"
+	return "Steel"
+
+
 static func town_material(style: String) -> StandardMaterial3D:
 	match style:
 		"brick":
@@ -273,6 +359,7 @@ func _add_window(body: StaticBody3D, key: String, size: Vector3) -> void:
 	var h := size.y / 2.0
 	var sill := 0.9
 	var top := 0.5
+	var frame: Array[AABB] = []
 	for part: Array in [[Vector3(size.x, sill, size.z), Vector3(0, -h + sill / 2.0, 0)],
 			[Vector3(size.x, top, size.z), Vector3(0, h - top / 2.0, 0)],
 			[Vector3(0.3, size.y - sill - top, size.z), Vector3(-size.x / 2.0 + 0.15, -h + sill + (size.y - sill - top) / 2.0, 0)],
@@ -284,6 +371,8 @@ func _add_window(body: StaticBody3D, key: String, size: Vector3) -> void:
 		m.position = part[1]
 		m.material_override = mat
 		body.add_child(m)
+		frame.append(AABB(part[1] - part[0] * 0.5, part[0]))
+	body.set_meta("frame_boxes", frame)
 	var glass := _add_part(body, Vector3(size.x - 0.6, size.y - sill - top, 0.03),
 			Vector3(0, -h + sill + (size.y - sill - top) / 2.0, 0), Color(0.6, 0.75, 0.85, 0.25))
 	glass.name = "Glass"
@@ -368,14 +457,24 @@ func _add_part(body: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshI
 	return part
 
 
+const TRACK_SEEN := 260.0
+
+
 ## A model's separate parts (tools/art/kit.py) become the body's own children, where FactoryView
-## looks for them: "Lamp" (recoloured, so it gets an unshared material) and a turret's "Head" (aimed).
+## looks for them: "Lamp" (recoloured, so it gets an unshared material), a turret's "Head" (aimed) and the pumpjack's
+## "Beam" (nodding).
 func _add_model(body: StaticBody3D, id: String) -> void:
 	var model := (load(MODELS[id]) as PackedScene).instantiate() as Node3D
+	model.name = "Model"
 	body.add_child(model)
+	MachineLook.dress(model)
+	BeltLook.dress(model)
 	if MODEL_TINTS.has(id):
 		tint_model(model, MODEL_TINTS[id])
-	for part_name in ["Lamp", "Head"]:
+	if id == "rail":  # the old railway is a thousand squares long: past this the haze and the grass have them
+		for m: Node in model.find_children("*", "MeshInstance3D", true, false):
+			(m as MeshInstance3D).visibility_range_end = TRACK_SEEN
+	for part_name in ["Lamp", "Head", "Beam"]:
 		var part := model.get_node_or_null(part_name) as MeshInstance3D
 		if part == null:
 			continue
@@ -388,6 +487,57 @@ func _add_model(body: StaticBody3D, id: String) -> void:
 			part.material_override = mat
 
 
+## Draws the belt `key` straight (-1) or as a curve: `round` is the side it's fed from, counted round from its front.
+func bend_belt(key: String, round: int) -> void:
+	var body := body_for(key)
+	if body == null or body.get_meta("bend", -1) == round:
+		return
+	body.set_meta("bend", round)
+	var old := body.get_node("Model")
+	body.remove_child(old)
+	old.queue_free()
+	var model := (load(BELT_CURVES.get(round, MODELS["belt"])) as PackedScene).instantiate() as Node3D
+	model.name = "Model"
+	body.add_child(model)
+	MachineLook.dress(model)
+	BeltLook.dress(model)
+
+
+## Draws the track `key` straight or curved, its model turned `quarter` quarter turns (anticlockwise from above) in its body.
+func bend_track(key: String, curved: bool, quarter: int) -> void:
+	var body := body_for(key)
+	if body == null:
+		return
+	if body.get_meta("curved", false) != curved:
+		body.set_meta("curved", curved)
+		var old := body.get_node("Model")
+		body.remove_child(old)
+		old.queue_free()
+		var model := (load(TRACK_CURVE if curved else MODELS["rail"]) as PackedScene).instantiate() as Node3D
+		model.name = "Model"
+		body.add_child(model)
+		MachineLook.dress(model)
+	(body.get_node("Model") as Node3D).rotation.y = quarter * PI / 2.0
+
+
+## A station's docks, one along each side of its track: you walk between them, not through them.
+func _add_docks(body: StaticBody3D, key: String, size: Vector3) -> void:
+	var docks := StaticBody3D.new()
+	docks.name = "Docks"
+	docks.collision_layer = Layers.BUILT
+	docks.collision_mask = 0
+	docks.set_meta("piece_key", key)
+	for x: float in [-1.0, 1.0]:
+		for part: Array in [[Vector3(0.24, 0.34, size.z), 0.17], [Vector3(0.2, size.y, 0.3), size.y / 2.0]]:  # the dock, the crane's legs
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = part[0]
+			shape.shape = box
+			shape.position = Vector3(x * (size.x / 2.0 - part[0].x / 2.0), part[1] - size.y / 2.0, 0)
+			docks.add_child(shape)
+	body.add_child(docks)
+
+
 ## M16: model ids drawn with every material's colour multiplied by a tint (a reused body made to look different).
 const MODEL_TINTS := {"stove": Color(0.3, 0.28, 0.27), "electric_heater": Color(1.25, 1.2, 1.05)}
 
@@ -397,11 +547,10 @@ static func tint_model(model: Node3D, tint: Color) -> void:
 		if mesh.mesh == null:
 			continue
 		for s in mesh.mesh.get_surface_count():
-			var mat := mesh.mesh.surface_get_material(s) as StandardMaterial3D
+			var mat := mesh.get_active_material(s) as StandardMaterial3D
 			if mat != null:
 				mat = mat.duplicate()
-				mat.albedo_color = Color(minf(1.0, mat.albedo_color.r * tint.r), minf(1.0, mat.albedo_color.g * tint.g),
-						minf(1.0, mat.albedo_color.b * tint.b), mat.albedo_color.a)
+				mat.albedo_color = Color(mat.albedo_color.r * tint.r, mat.albedo_color.g * tint.g, mat.albedo_color.b * tint.b, mat.albedo_color.a)
 				mesh.set_surface_override_material(s, mat)
 
 
