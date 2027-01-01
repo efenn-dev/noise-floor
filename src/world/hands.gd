@@ -22,8 +22,7 @@ const LOOKS := {
 ## Materials drawn from both sides: a pose can turn a sleeve's open end or a glove's cuff toward you.
 const DOUBLE_SIDED := ["Arm Sleeve", "Arm Skin", "FP Sleeve", "FP Glove"]
 ## Where each hand goes on each weapon: [position, rotation in degrees] in the weapon model's own space.
-## Melee models: grip at the origin, pointing up +Y (tools/art/melee_common.py). Gun grips are Codex's
-## measured anchors (pistol grip (0, -0.024, 0.071), rifle grip (-0.02, -0.009, 0.18)).
+## Melee models: grip at the origin, pointing up +Y (tools/art/melee_common.py).
 const MELEE := {
 	"pipe": {"right": [Vector3.ZERO, Vector3.ZERO]},
 	"bat": {"right": [Vector3.ZERO, Vector3.ZERO], "left": [Vector3(0, -0.07, 0), Vector3(0, 0, 0)]},
@@ -36,12 +35,16 @@ const MELEE := {
 	"machete": {"right": [Vector3.ZERO, Vector3.ZERO]},
 	"knife": {"right": [Vector3.ZERO, Vector3.ZERO]},
 }
+const PISTOL_SUPPORT := Vector3(-0.0225, -0.038, 0.058)
+const PISTOL_TURN := Vector3(-17, -16, 1.5)
 const GUNS := {
-	"pistol": {"right": [Vector3(0, -0.024, 0.071), Vector3(-15, 0, 0)],
-			"left": [Vector3(-0.03, -0.04, 0.065), Vector3(-15, -30, 0)]},
+	"pistol": {"right": [Vector3(0.0017, -0.0244, 0.077), Vector3(-4.5, 17.5, -6.3)],
+			"left": [PISTOL_SUPPORT, PISTOL_TURN]},
 	# A long gun's hands rest on its outside (STOCKS, CRADLES), so these are where each palm touches the wood, not a
 	# point inside it. A left hand's place is also in Shooter's reload keys and pump_pose.
 	"hunting_rifle": {"right": [Vector3(-0.017, -0.018, 0.219), Vector3(-15, 0, 0)],
+			"left": [Vector3(-0.02, -0.013, -0.17), Vector3(90, 0, 0)]},
+	"sks": {"right": [Vector3(-0.017, -0.018, 0.219), Vector3(-15, 0, 0)],
 			"left": [Vector3(-0.02, -0.013, -0.17), Vector3(90, 0, 0)]},
 	"shotgun": {"right": [Vector3(0.017, -0.03, 0.267), Vector3(-15, 0, 0)],
 			"left": [Vector3(0.0, -0.036, -0.23), Vector3(90, 0, 0)]},
@@ -60,6 +63,8 @@ const GUNS := {
 const CRADLES := {
 	"hunting_rifle": {"palm": Vector3(0.3, 1.0, 0.0), "wrist": Vector3(-0.6, -0.5, 0.62),
 			"forearm": Vector3(-0.45, -0.25, 0.85), "pose": "RifleForeEnd"},
+	"sks": {"palm": Vector3(0.3, 1.0, 0.0), "wrist": Vector3(-0.6, -0.5, 0.62),
+			"forearm": Vector3(-0.45, -0.25, 0.85), "pose": "RifleForeEnd"},
 	"shotgun": {"palm": Vector3(0.3, 1.0, 0.0), "wrist": Vector3(-0.6, -0.5, 0.62),
 			"forearm": Vector3(-0.45, -0.25, 0.85), "pose": "ForeEnd"},
 	"crossbow": {"palm": Vector3(0.3, 1.0, 0.0), "wrist": Vector3(-0.6, -0.5, 0.62),
@@ -72,6 +77,8 @@ const CRADLES := {
 ## forward along a straight stock, so its wrist bends 50 degrees for the forearm to run down to the elbow.
 const STOCKS := {
 	"hunting_rifle": {"palm": Vector3(-0.81, 0.5, 0.3), "wrist": Vector3(0.45, 0.22, 0.86),
+			"forearm": Vector3(0.5, -0.62, 0.6), "pose": "RifleStock"},
+	"sks": {"palm": Vector3(-0.81, 0.5, 0.3), "wrist": Vector3(0.45, 0.22, 0.86),
 			"forearm": Vector3(0.5, -0.62, 0.6), "pose": "RifleStock"},
 	"shotgun": {"palm": Vector3(-0.81, 0.5, 0.3), "wrist": Vector3(0.45, 0.22, 0.86),
 			"forearm": Vector3(0.5, -0.62, 0.6), "pose": "ShotgunStock"},
@@ -135,7 +142,16 @@ static func attach(weapon: Node3D, id: String, table: Dictionary, rest: Basis = 
 		hand.set_meta("side", side)
 		hand.transform = Transform3D(hand_basis(base, best_roll(base, rest, ARM_DIR[side].normalized())), pr[0])
 		var holds: Dictionary = CRADLES if side == "left" else STOCKS
-		if table == GUNS and holds.has(id):
+		if table == GUNS and id == "pistol":
+			# The left palm cups the right fingers. Keep both palms in gun
+			# space while the wrists take up the angle down to the elbows.
+			hand.basis = base
+			hand.set_meta("sidearm_hold", base)
+			hand.set_meta("cradle_pose", "Sidearm" if side == "right" else "Support")
+			var forearm: Vector3 = ARM_DIR[side]
+			hand.set_meta("wrist_bend", Quaternion(FOREARM.normalized(), (base.inverse() * forearm).normalized()))
+			bend_wrist(hand, 1.0)
+		elif table == GUNS and holds.has(id):
 			var hold: Dictionary = holds[id]
 			hand.basis = cradle_basis(hold["palm"], hold["wrist"], side)
 			hand.set_meta("cradle", hand.basis)
@@ -198,7 +214,10 @@ static func reaim(holder: Node3D, cam_basis: Basis) -> void:
 		if hand.has_meta("target_base"):
 			free = clampf(float(hand.get_meta("target_weight", 1.0)) * position.distance_to(hand.get_meta("grip_position", position))
 					/ FREE_AT, 0.0, 1.0)
-		if hand.has_meta("cradle"):
+		if hand.has_meta("sidearm_hold"):
+			hand.basis = (hand.get_meta("sidearm_hold") as Basis).slerp(hand.basis.orthonormalized(), free)
+			bend_wrist(hand, 1.0 - free)
+		elif hand.has_meta("cradle"):
 			# V39: cradled until it leaves the barrel's line; sliding along it (the pump) keeps the cradle.
 			var off := position - (hand.get_meta("grip_position", position) as Vector3)
 			free = clampf(Vector2(off.x, off.y).length() / FREE_AT, 0.0, 1.0)
@@ -245,7 +264,7 @@ static func clear_target(hand: Node3D) -> void:
 ## no AnimationPlayer, so this deliberately does nothing for them.
 static func set_pose(hand: Node3D, pose: String, blend: float = 0.12) -> void:
 	if pose == "Grip" and hand != null and hand.has_meta("cradle_pose"):
-		pose = String(hand.get_meta("cradle_pose"))  # V39: a hand on a long gun has its own resting fingers
+		pose = String(hand.get_meta("cradle_pose"))
 	if hand == null:
 		return
 	var players := hand.find_children("*", "AnimationPlayer", true, false)
@@ -284,6 +303,12 @@ const POSE_BENDS := {
 	"Flat": {"*": [2.0, 2.0, 2.0], "Thumb": [8.0, 2.0, 0.0]},
 	"Pinch": {"Index": [38.0, 48.0, 30.0], "Middle": [46.0, 58.0, 36.0], "Ring": [54.0, 66.0, 40.0],
 			"Pinky": [60.0, 70.0, 44.0], "Thumb": [34.0, 32.0, 26.0]},
+	"BoltGrip": {"Index": [46.0, 86.0, 28.0], "Middle": [58.0, 58.0, 42.0], "Ring": [56.0, 48.0, 48.0],
+			"Pinky": [46.0, 42.0, 42.0], "Thumb": [45.0, 64.0, 52.0]},
+	"Sidearm": {"Index": [1.0, 56.0, 44.0], "Middle": [51.0, 42.0, 50.0], "Ring": [48.0, 34.0, 52.0],
+			"Pinky": [35.0, 33.0, 40.0], "Thumb": [68.0, 10.0, 63.0]},
+	"Support": {"Index": [34.0, 45.0, 22.0], "Middle": [40.0, 45.0, 30.0], "Ring": [40.0, 44.0, 24.0],
+			"Pinky": [36.0, 34.0, 26.0], "Thumb": [12.0, 13.0, 10.0]},
 	"HoldMag": {"*": [44.0, 34.0, 38.0], "Index": [20.0, 18.0, 12.0], "Thumb": [26.0, 23.0, 4.0]},
 	# 2026-12-15: the long guns' holds, each finger closed until it touches that gun (STOCKS, then CRADLES; the shotgun's
 	# and the crossbow's fore-ends are close enough in size to share one). The rifle's index finger is on the trigger.
@@ -302,7 +327,7 @@ const POSE_BENDS := {
 ## the handle; the arm's skeleton sits at the grip centre) instead of the finger's own curl axis, and the bends are
 ## measured round that axis (finger_rest's "wrap_bends"). A finger's own curl runs a little across the handle, so
 ## curling it shut walked it along the handle instead of round it.
-const WRAPS := ["Grip"]
+const WRAPS := ["Grip", "BoltGrip", "Sidearm", "Support"]
 ## Digits whose outer two joints bend about their own hinge (the axis of those two joints at rest) while the base
 ## joint turns about the digit's curl axis. A thumb's curl axis is mostly its spread from the hand (the base joint's
 ## big angle), so curling all of it about that axis could only swing the thumb out in front of a fist, never fold

@@ -27,7 +27,7 @@ extends Node3D
 ##   --blood=off|on        V32: blood sprays and stains off (or on) for this run only (not saved)
 ##   --hitboxes            V33: draw the zombies' bone hit zones (head red, body yellow, arms blue, legs green)
 ##   --weapon=BASE         V11: hold a mint melee weapon (pipe, bat, axe, machete, knife)
-##   --gun=BASE            V30: hold pistol, rifle, shotgun or crossbow (pete is the unique rifle)
+##   --gun=BASE            V30: hold pistol, rifle, sks, shotgun or crossbow (pete is the unique rifle)
 ##   --throw=ITEM          V30: ready pipe_bomb or bottle with its predicted arc visible
 ##   --drop=A,B,...        V34: lay these items or gear bases (rifle, jacket, axe...) in a row in front of you
 ##   --place=ITEM          V34: start placing ITEM (an item or a gear base) with its see-through ghost showing
@@ -65,7 +65,7 @@ extends Node3D
 ##   --skills                        open the skills and perks screen (K in game)
 ##   --gear[=RARITY]                 a rolled gear piece (white, blue, yellow (default), gold, set) in your pockets,
 ##                                   shown in the inventory screen (M13)
-##   --mod-screen[=pistol|rifle]     that gun plus every part in pockets, with its modding panel open (V23)
+##   --mod-screen[=pistol|rifle|sks]     that gun plus every part in pockets, with its modding panel open (V23)
 ##   --zombie-type=TYPE              what --zombie spawns (shambler, runner, crawler, screamer, brute)
 ##   --zombie-body=A,B,...           the bodies --zombie's zombies wear, in order (default, heavy, slim, short, woman; V36)
 ##   --drive[=car_N]                 start in a car (car_0, a sedan, by default; wrecks can't be driven)
@@ -488,7 +488,7 @@ func _ready() -> void:
 	if args.has("mod-screen"):
 		_give_mod_screen(str(args["mod-screen"]))
 	elif args.has("gun") or args.has("workbench") or args.has("shoot") or args.has("aim"):
-		_give_gun(args.get("gun", ""), args.has("workbench"))  # M14: --gun[=pistol|rifle|pete], --workbench
+		_give_gun(args.get("gun", ""), args.has("workbench"))
 	if args.has("hub") or args.has("mast"):  # F2: for screenshots
 		var ahead := player.global_position - player.global_basis.z * 5.0
 		var cell := Vector2i(floori(ahead.x / BuildGrid.GRID), floori(ahead.z / BuildGrid.GRID))
@@ -613,7 +613,7 @@ func _give_rolled_gear(rarity: String) -> void:
 	inventory_screen.select_gear(piece["uid"])
 
 
-## --gun[=pistol|rifle|shotgun|crossbow|pete]: a loaded gun in its slot, raised and in your hands.
+## --gun[=pistol|rifle|sks|shotgun|crossbow|pete]: a loaded gun in its slot, raised and in your hands.
 ## It also supplies that gun's ammo. --workbench gives every part and the crafting ingredients
 ## the bench uses, fits a crude suppressor and opens the workbench screen (for screenshots and trying it).
 func _give_gun(which: String, bench: bool) -> void:
@@ -621,7 +621,7 @@ func _give_gun(which: String, bench: bool) -> void:
 	if which == "pete":
 		piece = sim.gear.roll_unique(RandomNumberGenerator.new(), "petes_deer_rifle")
 	else:
-		var gun_base: String = {"rifle": "hunting_rifle", "shotgun": "shotgun", "crossbow": "crossbow"}.get(which, "pistol")
+		var gun_base: String = {"rifle": "hunting_rifle", "sks": "sks", "shotgun": "shotgun", "crossbow": "crossbow"}.get(which, "pistol")
 		piece = sim.gear.make(gun_base, "civilian", "white")
 	sim.gear.pieces.append(piece)
 	sim.gear.equip(int(piece["uid"]))  # V14: a pistol lands in the sidearm slot, a rifle in primary
@@ -643,10 +643,10 @@ func _give_gun(which: String, bench: bool) -> void:
 		_open_workbench("")
 
 
-## --mod-screen[=pistol|rifle]: a bare gun and all five parts in pockets, selected in Tab so the
+## --mod-screen[=pistol|rifle|sks]: a bare gun and all parts in pockets, selected in Tab so the
 ## data-driven slot panel and stat deltas are ready for screenshots.
 func _give_mod_screen(which: String) -> void:
-	var gun_base := "hunting_rifle" if which == "rifle" else "pistol"
+	var gun_base: String = {"rifle": "hunting_rifle", "sks": "sks"}.get(which, "pistol")
 	var gun := sim.gear.make(gun_base, "civilian", "white")
 	sim.gear.pieces.append(gun)
 	for part_base: String in sim.data.guns["parts"]:

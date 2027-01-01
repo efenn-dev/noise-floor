@@ -340,6 +340,27 @@ func test_shooting_and_reloading() -> void:
 			"the joiner hears each shot once")
 
 
+func test_joiner_sks_uses_one_host_round_per_press() -> void:
+	_start()
+	var s: PlayerSlot = host.players[kid]
+	var gun := s.gear.make("sks", "civilian", "white")
+	s.gear.pieces.append(gun)
+	s.gear.equip(gun.uid)
+	gun.loaded = 10
+	_pass()
+	guest.draw_weapon("primary")
+	_pass(16)
+	var origin := guest.player_pos + Vector3.UP * 1.5
+	eq(guest.fire_round(origin, Vector3.FORWARD, gun.uid, false, 1), "", "first press")
+	check(guest.fire_round(origin, Vector3.FORWARD, gun.uid, false, 2) != "", "too early")
+	_pass(8)
+	eq(guest.fire_round(origin, Vector3.FORWARD, gun.uid, false, 3), "", "next press")
+	_pass(8)
+	eq(s.guns.gun().base, "sks", "host recognises the joiner's SKS")
+	eq(s.guns.gun().loaded, 8, "two host rounds used")
+	_same_bag("SKS and remaining rounds agree")
+
+
 func test_a_bolt_is_credited_to_who_shot_it() -> void:
 	_start()
 	var s: PlayerSlot = host.players[kid]

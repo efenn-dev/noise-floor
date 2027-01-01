@@ -2,8 +2,8 @@ extends Node3D
 ## Standalone practice scene. Reuses the player, guns, animated targets, glass, impact effects
 ## and flight clock. Never starts a campaign, joins a host or reads/writes a save slot.
 
-const BASES := ["pistol", "hunting_rifle", "shotgun", "crossbow"]
-const NAMES := ["Pistol", "Hunting rifle", "Shotgun", "Crossbow"]
+const BASES := ["pistol", "hunting_rifle", "shotgun", "crossbow", "sks"]
+const NAMES := ["Pistol", "Hunting rifle  ·  Bolt action", "Shotgun", "Crossbow", "SKS  ·  Semi-auto"]
 const GOLD := Color("ffbe67")
 const MINT := Color("8ef3dc")
 const WINDOW := "w:3:-5:n"
@@ -186,7 +186,7 @@ func _input(event: InputEvent) -> void:
 		return
 	var k: int = event.physical_keycode if event.physical_keycode else event.keycode
 	match k:
-		KEY_1, KEY_2, KEY_3, KEY_4:
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 			select_gun(k - KEY_1)
 		KEY_R:
 			sim.reload()
@@ -375,7 +375,7 @@ func _process(_delta: float) -> void:
 			shots, "shot" if shots == 1 else "shots"]
 	_result.text = _summary
 	var wide := get_viewport().get_visible_rect().size.x >= 1150
-	_tips.text = "1  Pistol      2  Rifle      3  Shotgun      4  Crossbow      RMB  Aim      R  Reload" if wide else "1–4  Guns    RMB  Aim    R  Reload"
+	_tips.text = "1  Pistol    2  Bolt action    3  Shotgun    4  Crossbow    5  SKS    RMB  Aim    R  Reload" if wide else "1–5  Guns    RMB  Aim    R  Reload"
 	_controls.text = "H  Hitboxes     G  Spread     N  Light     T  Reset     Esc  Exit"
 	if get_viewport().get_visible_rect().size.x < 820:
 		_result.offset_top = -129

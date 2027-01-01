@@ -8,6 +8,7 @@ const EXPECTED := {
 	"pistol": [[0.18, "mag_out"], [0.62, "mag_in"], [0.74, "slide_rack"]],
 	"hunting_rifle": [[0.12, "bolt_open"], [0.47, "round_in"], [0.56, "round_in"],
 			[0.65, "round_in"], [0.72, "bolt_close"]],
+	"sks": [[0.15, "bolt_open"], [0.58, "round_in"], [0.74, "bolt_close"]],
 	"shotgun": [[0.62, "shell_in"]],
 	"crossbow": [[0.18, "draw_string"], [0.84, "bolt_in"]],
 }
@@ -33,6 +34,7 @@ func test_reload_sound_tables_match_choreography_keys() -> void:
 		eq(cues, EXPECTED[gun_id], "%s sound timing table" % gun_id)
 		var keys: Array = {"pistol": Shooter.PISTOL_RELOAD_KEYS,
 				"hunting_rifle": Shooter.RIFLE_RELOAD_KEYS,
+				"sks": Shooter.SKS_RELOAD_KEYS,
 				"shotgun": Shooter.SHOTGUN_RELOAD_KEYS,
 				"crossbow": Shooter.CROSSBOW_RELOAD_KEYS}[gun_id]
 		var previous := 0.0

@@ -23,6 +23,10 @@ STOPS = {
     "6": ["--time=8", "--gun=rifle", "--zombies=0", "--zombie=-2,-4,-1,-5,0,-4,1,-6,2,-5",
           "--zombie-body=heavy,slim,default,woman,short"],
     "7": ["--zombies=0", "--gun=rifle", "--workbench", "--bench-demo"],
+    "sks": ["--time=8", "--gun=sks", "--zombies=0"],
+    "rifle": ["--time=8", "--gun=rifle", "--zombies=0"],
+    "pistol": ["--time=8", "--gun=pistol", "--zombies=0"],
+    "range": [],
 }
 MODEL_TESTS = ("model_workshop", "art_models", "textured_looks", "zombie_types_world", "hitboxes",
                "hands", "hand_poses", "gun_mods", "guns", "guns_world", "new_weapons", "gear",
@@ -135,6 +139,8 @@ def main(mode):
             engine = ["--headless", "--fixed-fps", "60"] if mode == "model-rehearsal" else ["--max-fps", "30"]
             run(env, mode, [*engine, "--audio-driver", "Dummy", "--script", "res://tools/model_photos.gd",
                             "--", "--no-hints", "--time=8", "--graphics=high", "--zombies=0"], 150)
+        elif mode == "range":
+            run(env, "range", ["--max-fps", "60", "res://scenes/flight_range.tscn"])
         elif mode == "7":
             run(env, "walk", ["--max-fps", "60", "--script", "res://tools/model_photos.gd",
                               "--", "--no-hints", *STOPS[mode]])

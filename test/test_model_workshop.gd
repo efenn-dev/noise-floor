@@ -98,11 +98,11 @@ func test_workshop_weapons() -> void:
 	tree.root.add_child(bench)
 	bench.setup(s)
 	bench.open("")
-	for base: String in ["hunting_rifle", "shotgun"]:
+	for base: String in ["hunting_rifle", "sks", "shotgun"]:
 		check(bench.button("Make_bench_" + base).disabled, base + " needs Gunsmith")
 		bench.craft("bench_" + base)
 	eq(s.inventory.count("metal_plate"), 80, "gated craft doesn't spend materials")
-	for base: String in ["pipe", "machete", "bat", "knife", "axe", "pistol", "crossbow", "hunting_rifle", "shotgun"]:
+	for base: String in ["pipe", "machete", "bat", "knife", "axe", "pistol", "crossbow", "hunting_rifle", "sks", "shotgun"]:
 		if base == "hunting_rifle":
 			s.skills.perks["gunsmith"] = 1
 			bench.refresh()
@@ -188,7 +188,7 @@ func test_held_and_ground_weapons() -> void:
 		check(detail.material_override == null, "fittings permit sight fade")
 		var ground := model.find_child("Fittings", true, false) as MeshInstance3D
 		check(ground != null, "ground weapon keeps its finish")
-		if id == "hunting_rifle":
+		if id in ["hunting_rifle", "sks"]:
 			check(detail.get_aabb().position.y < -0.21, "sling hangs below the stock")
 			check(ground.get_aabb().size.x < 0.065, "strap lies flat on the ground")
 			var vertices: PackedVector3Array = detail.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
@@ -207,7 +207,7 @@ func test_held_and_ground_weapons() -> void:
 func test_single_guards_and_visible_triggers() -> void:
 	# Probe the bare props, before adding hands or folding the dropped sling.
 	# The old paired rails left the entire middle of each guard open.
-	for id: String in ["pistol", "hunting_rifle"]:
+	for id: String in ["pistol", "hunting_rifle", "sks"]:
 		var model := (load(Shooter.MODELS[id]) as PackedScene).instantiate() as Node3D
 		var body := model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 		var mesh := TriangleMesh.new()
@@ -216,7 +216,7 @@ func test_single_guards_and_visible_triggers() -> void:
 		for i in faces.size():
 			faces[i] *= 1000.0
 		mesh.create_from_faces(faces)
-		var rifle := id == "hunting_rifle"
+		var rifle := id != "pistol"
 		var centre := Vector3(-18.1, -67.0, 124.0) if rifle else Vector3(0, -16.0, 18.0)
 		for x: float in [-4.0, 0.0, 4.0]:
 			for z: float in [-11.0, 0.0, 11.0]:

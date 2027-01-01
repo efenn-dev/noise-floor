@@ -18,8 +18,9 @@ static var _meshes := {}
 static func dress(root: Node3D, id: String, dropped := false) -> void:
 	if id == "pistol":
 		return  # The original dark slide, sights and grip are part of the GLB.
-	var key := id + ("_flat" if dropped and id == "hunting_rifle" else "")
-	if id == "hunting_rifle":
+	var rifle := id in ["hunting_rifle", "sks"]
+	var key := id + ("_flat" if dropped and rifle else "")
+	if rifle:
 		# Texturing and sight fade setup both finish before the model enters the tree.
 		root.ready.connect(_warm_wood.bind(root), CONNECT_ONE_SHOT)
 	if _meshes.has(key):
@@ -30,7 +31,7 @@ static func dress(root: Node3D, id: String, dropped := false) -> void:
 		return
 	var m := TownMesh.new()
 	match id:
-		"hunting_rifle":
+		"hunting_rifle", "sks":
 			_rifle(m, dropped)
 		"shotgun":
 			_shotgun(m)

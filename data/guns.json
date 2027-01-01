@@ -6,6 +6,9 @@
 		"hunting_rifle": {"name": "Hunting rifle", "part_slots": ["muzzle", "magazine", "sight", "stock"], "damage": 95, "range": 50, "spread": 0.35, "ads_spread": 0.5, "recoil": 4.5, "settle": 6.0,
 			"handling": 0.8, "magazine": 5, "loudness": 95, "cooldown": 1.0, "reload": 2.6, "knockback": 3.0,
 			"projectile_speed": 450.0, "projectile_gravity": 9.8, "wear_per_shot": 0.003, "sound": "rifle"},
+		"sks": {"name": "SKS", "part_slots": ["muzzle", "sight", "stock"], "damage": 62, "range": 40, "spread": 0.65, "ads_spread": 0.5, "recoil": 2.8, "settle": 7.0,
+			"handling": 0.6, "magazine": 10, "loudness": 93, "cooldown": 0.28, "reload": 2.4, "knockback": 2.1,
+			"projectile_speed": 380.0, "projectile_gravity": 9.8, "wear_per_shot": 0.0025, "sound": "rifle"},
 		"shotgun": {"name": "Pump shotgun", "part_slots": ["muzzle", "stock"], "ammo": "shells", "damage": 18, "range": 35,
 			"spread": 4.5, "ads_spread": 0.75, "recoil": 7.0, "settle": 5.0, "handling": 0.9, "magazine": 6,
 			"loudness": 100, "cooldown": 0.85, "reload": 0.58, "reload_mode": "shell", "pellets": 8,
@@ -19,11 +22,11 @@
 	},
 	"part_slots": ["muzzle", "magazine", "sight", "stock"],
 	"parts": {
-		"oil_filter_suppressor": {"slot": "muzzle", "guns": ["pistol", "hunting_rifle"], "loudness": -20, "wear_per_shot": 0.005},
-		"machined_suppressor": {"slot": "muzzle", "guns": ["pistol", "hunting_rifle"], "loudness": -30, "wear_per_shot": 0.0008},
+		"oil_filter_suppressor": {"slot": "muzzle", "guns": ["pistol", "hunting_rifle", "sks"], "loudness": -20, "wear_per_shot": 0.005},
+		"machined_suppressor": {"slot": "muzzle", "guns": ["pistol", "hunting_rifle", "sks"], "loudness": -30, "wear_per_shot": 0.0008},
 		"extended_mag": {"slot": "magazine", "guns": ["pistol", "hunting_rifle"], "magazine": 0.5},
-		"scope": {"slot": "sight", "guns": ["pistol", "hunting_rifle", "crossbow"], "range": 0.6},
-		"padded_stock": {"slot": "stock", "guns": ["hunting_rifle", "shotgun"], "recoil": -0.35},
+		"scope": {"slot": "sight", "guns": ["pistol", "hunting_rifle", "sks", "crossbow"], "range": 0.6},
+		"padded_stock": {"slot": "stock", "guns": ["hunting_rifle", "sks", "shotgun"], "recoil": -0.35},
 		"choke": {"slot": "muzzle", "guns": ["shotgun"], "spread": -0.40}
 	},
 	"ammo": {
@@ -60,13 +63,13 @@
 	"police_find": 0.02,
 	"gun_weights": {"pistol": 6, "hunting_rifle": 2, "shotgun": 2, "crossbow": 1},
 	"gun_weights_by_source": {
-		"police": {"pistol": 6, "shotgun": 2, "hunting_rifle": 1},
-		"hunter": {"pistol": 3, "hunting_rifle": 3, "shotgun": 2},
-		"hunting_cabin": {"hunting_rifle": 4, "shotgun": 2, "crossbow": 1},
+		"police": {"pistol": 6, "shotgun": 2, "hunting_rifle": 1, "sks": 1},
+		"hunter": {"pistol": 3, "hunting_rifle": 3, "shotgun": 2, "sks": 1},
+		"hunting_cabin": {"hunting_rifle": 4, "shotgun": 2, "crossbow": 1, "sks": 1},
 		"garage": {"pistol": 5, "shotgun": 2, "crossbow": 1},
 		"house": {"pistol": 7, "shotgun": 1},
 		"kitchen": {"pistol": 8, "shotgun": 1},
-		"gun_locker": {"pistol": 4, "shotgun": 3, "hunting_rifle": 2},
+		"gun_locker": {"pistol": 4, "shotgun": 3, "hunting_rifle": 2, "sks": 1},
 		"police_desk": {"pistol": 1}
 	},
 	"part_weights": {"oil_filter_suppressor": 2, "machined_suppressor": 1, "extended_mag": 3, "scope": 2, "padded_stock": 3, "choke": 2},
