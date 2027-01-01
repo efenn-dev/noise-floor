@@ -2,6 +2,12 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — Homeward R1 and R2, private trial
+
+Try `play.bat --demo-homeward --time=8.3 --no-hints` in this checkout or use the private Gate 04 launcher. The Wayline starts open in the trial. On a normal day press J on foot. F3 tunes six permanent resource types, P pings at your position, F2 calls the yard speaker. Gate 04 prints what it thinks it has accomplished. Its standby battery is independent of player power. See [the trial and milestones](HOMEWARD.md).
+
+The trial alone starts with three waiting shamblers. The gate counts real arrivals regardless of their reason for moving. The host owns the call, sound, recharge, count and save. Two players need the same build. This copy includes the power-line and deposit changes through `aba079b`. Both PCs need the Homeward build.
+
 ## 2026-12-31 — Power lines you run yourself, and no flags on the deposits
 
 Emmitt: "I want them like in Satisfactory where you have to connect power poles across large distances to get power connected. I wouldn't mind connecting power to each device that needs it either", and "I think we can remove the flags from the resource deposits" (a scanner that finds them is being made separately).

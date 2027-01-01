@@ -765,6 +765,23 @@ def pass_by(bolt: bool) -> np.ndarray:
     return fade_edges(x, 1.0) * (.73 / np.max(np.abs(x)))
 
 
+def locator(relay: bool) -> np.ndarray:
+    """Wayline range transducer or the same pulse through an ageing PA horn."""
+    x = np.zeros(seconds(1.65 if relay else 0.57))
+    t = t_axis(seconds(0.58 if relay else 0.36))
+    f = 563 if relay else 1420
+    phase = 2 * np.pi * (f * t + 1.8 * (1 - np.exp(-100 * t)) + 0.28 * t * np.sin(52 * t))
+    ping = np.sin(phase) + .24 * np.sin(2 * phase) + .13 * np.sin(phase * 2.68)
+    ping *= decay(len(t), .168 if relay else .084)
+    if relay:
+        ping = np.tanh(2.15 * ping) + .025 * noise(len(t)) * decay(len(t), .22)
+    for at in ([.04, .45, .86] if relay else [.015]):
+        place(x, ping, at)
+        place(x, ping * .15, at + .091)
+    place(x, clank(.07, [(670, .48, .014), (3100, .3, .01)]), 0.0)
+    return normalize(fade_edges(x))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--only", nargs="*", default=None, help="make only these sounds (by file name)")
@@ -795,6 +812,7 @@ def main() -> None:
              "chop": chop, "tree_fall": tree_fall, "metal_strip": metal_strip,  # P11
              **{"strike_" + s: lambda s=s: impact(s) for s in ("steel", "timber", "ground", "stone")},
              "bolt_pass": lambda: pass_by(True), "round_pass": lambda: pass_by(False),
+             "wayline_ping": lambda: locator(False), "homeward_pa": lambda: locator(True),
              "sweet_hit": sweet_hit}  # a deposit's glowing spot
     global rng
     for name, make in loops.items():

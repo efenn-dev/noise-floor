@@ -43,6 +43,10 @@ const KEYS := {
 	"objectives": [KEY_O],  # V25: show or hide the first-night objectives
 	"base_log": [KEY_L],  # M15: the base log screen
 	"map": [KEY_M],  # W3e: the map screen
+	"locator": [KEY_J],
+	"locator_ping": [KEY_P],
+	"locator_pa": [KEY_F2],
+	"locator_band": [KEY_F3],
 	"swap_hands": [KEY_Q],  # M14: melee weapon or gun in your hands (R reloads, via "refuel", when on foot)
 	"inspect": [KEY_V],  # V13: turn the held gun or melee weapon over in your hands
 	"help": [KEY_F1],  # P3: the controls screen (HelpScreen describes every action here)

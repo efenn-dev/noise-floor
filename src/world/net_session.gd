@@ -16,7 +16,7 @@ const STATE_HZ := 20.0
 const BEACON_EVERY := 1.0
 # Both copies must have the same world and the same actions. Change this with either, so that an older copy isn't
 # offered during discovery or let in by the handshake, even when both say "dev build".
-const GAME_TAG := "noise-floor-power-lines-1"
+const GAME_TAG := "noise-floor-homeward-lines-1"
 const JOIN_FILE := "user://net_join.json"
 const MAX_PEERS := 4
 ## Milliseconds without an answer before the other side counts as gone. A joiner's PC stands still while it builds the

@@ -8,6 +8,12 @@ The world ended a few weeks ago. You're alone on the edge of a dead factory town
 
 **The catch: machines make noise, and noise draws the dead.** A bigger factory is a louder factory. Every upgrade trades more production against staying hidden.
 
+### October 1989
+
+In this county, decades of industrial safety investment put cheap controllers, field locators and service robots in ordinary workplaces. Homeward promised to guide every shift home. Its equipment still functions. Follow a quiet bearing to find scrap, risk an audible range fix or call the dead away over a distant speaker. The evacuation counter is the first reason to doubt what the machines report.
+
+The mast rescue still wins the game. Investigating the cause is optional. [Everyone Walks Home](HOMEWARD.md) covers the private R1 and R2 trial, the later roadmap and the story reveal for the team.
+
 **There's no ending.** The town runs dry, the dead get worse the louder you get, and the goal is to last, gearing up with Diablo 2-style loot and Tarkov-style guns, and leaving automated defenses to hold the base while you're out.
 
 ## Pillars

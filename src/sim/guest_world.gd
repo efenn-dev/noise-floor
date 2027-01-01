@@ -13,6 +13,7 @@ extends SimWorld
 signal host_spoke  # the host's word changed something an open screen may be showing
 
 const ACTIONS := [
+		"locator_pulse",
 		"use_item", "use_bandage", "eat_best", "drink_best", "equip_gear", "equip_gear_to_slot",
 		"equip_item_to_slot", "equip_bag", "unequip_gear", "quick_equip_better", "key_weapon",
 		"assign_hotbar_item", "assign_build_piece", "attach_part", "attach_part_to_gun", "detach_part",
@@ -654,6 +655,16 @@ func disconnect_power(a: String, b: String, at: Vector3) -> Dictionary:
 	var out := super(a, b, at)
 	_end("disconnect_power", [a, b, at], out)
 	return out
+
+
+## The gate is shared. Wait for the host's response before lighting the
+## panel or playing a sound, in case another operator got there first.
+func locator_pulse(relay: bool) -> String:
+	var reason := homeward.blocked(self, relay)
+	if reason == "":
+		_begin()
+		_end("locator_pulse", [relay], "")
+	return reason
 
 
 func reset_trap(key: String) -> String:

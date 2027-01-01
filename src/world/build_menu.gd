@@ -388,6 +388,11 @@ func _show_info(id: String, stock: Inventory) -> void:
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(words)
+	var maker := FactoryBadge.maker(id)
+	if maker != "":
+		var badge := _label("///  " + maker, 13)
+		badge.add_theme_color_override("font_color", FactoryBadge.COLORS[maker])
+		words.add_child(badge)
 	var name_label := _label(String(info["name"]), 24, true)
 	name_label.add_theme_color_override("font_color", GOLD)
 	words.add_child(name_label)

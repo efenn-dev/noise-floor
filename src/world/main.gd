@@ -47,6 +47,7 @@ extends Node3D
 ##   --vault-at=T          V17: face the nearest broken window and freeze its climb at fraction T (0-1)
 ##   --fists               V12: start bare-handed (your weapon goes to your pockets)
 ##   --build=PIECE         start in build mode holding PIECE (foundation or wall)
+##   --demo-homeward       start on foot facing the scrap heap and Gate 04 with a Wayline 88
 ##   --demo-base           pre-build a small base in front of the spawn point
 ##   --demo-factory        pre-build a smelter -> belts -> press line in front of spawn, loaded with scrap
 ##   --demo-farm           pre-build rain collector -> purifier and planter -> canner north of spawn
@@ -180,6 +181,7 @@ var _sun: DirectionalLight3D
 var _moon: DirectionalLight3D
 var _env: Environment
 var _first_light: FirstLight
+var locator: Wayline
 var _main_road: MeshInstance3D
 var _sky_mat: ProceduralSkyMaterial  # V1: its colours follow the sun (Atmosphere.sky_colors)
 var _ground_mesh: MeshInstance3D
@@ -237,6 +239,9 @@ func _ready() -> void:
 	InputSetup.register()
 	Settings.load_settings()
 	var args := _parse_user_args()
+	if args.has("demo-homeward"):
+		args["cam"] = "11,0,14,-89,-2"
+		args["zombies"] = "0"
 	if _from_flags(args):
 		GameSession.keep_off_slots()
 	if not GameSession.skip_menu:
@@ -295,8 +300,16 @@ func _ready() -> void:
 	_build_player(args)
 	_build_building(args)
 	_dress_world()
+	sim.homeward.site(sim.build, save)
+	if sim.homeward.installed:
+		var gate := HomewardGate.new()
+		gate.setup(sim.homeward)
+		add_child(gate)
 	_build_zombies(args)
 	_build_hud()
+	locator = Wayline.new()
+	_hud.get_parent().add_child(locator)
+	locator.setup(sim, args.has("demo-homeward"))
 	inventory_screen = InventoryScreen.new()
 	add_child(inventory_screen)
 	inventory_screen.setup(sim)
@@ -350,6 +363,9 @@ func _ready() -> void:
 		_hud.get_parent().add_child(hints)  # the HUD layer, so the title screen hides it too
 	if _loaded:
 		_apply_save(save)
+	var stash := build_view.body_for(sim.build.key_for("storage", STASH_CELL))
+	if stash != null:
+		HomewardGate.starter_kit(stash)
 	if args.has("objectives") and not args.has("no-hints"):
 		sim.guidance.debug_midway()
 		objectives_panel.force_visible = true
@@ -804,6 +820,7 @@ func _process(delta: float) -> void:
 	if _shot_path == "":
 		_footsteps(delta)
 	_update_hud(delta)
+	locator.refresh(delta, locator.drawn and _can_use_locator(), _heat_label.get_global_rect().end.y + 8.0)
 	if sim.rescue_state == "rescued" and _rescue_was == "broadcasting" and _victory == null:
 		_show_victory()  # F2
 	_rescue_was = sim.rescue_state
@@ -1047,6 +1064,13 @@ func _footsteps(delta: float) -> void:
 		sim.make_noise(player.global_position, "footstep_sprint" if sprinting else "footstep_walk")
 
 
+func _can_use_locator() -> bool:
+	return InputSetup.captured() and not sim.player.dead and not sim.player.asleep and driving == null \
+			and sim.player_vault.is_empty() and not builder.active and not placer.active() and not shooter.aiming() \
+			and not menus.is_open() and not inventory_screen.is_open() and not skills_screen.is_open() \
+			and not workbench_screen.is_open() and not _m15_screen_open() and not build_menu.is_open()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("free_mouse"):
 		if not menus.is_open():
@@ -1133,6 +1157,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if not InputSetup.captured():
+		return
+	if (event.is_action_pressed("locator") or locator.drawn) and _can_use_locator() and locator.handle(event):
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("jump") and not sim.player.dead and driving == null:
 		interactor.update_target()
@@ -2257,6 +2284,13 @@ func _build_zombies(args: Dictionary) -> void:
 		nav.request_rebake(sim.build.center_for(p["id"], p["cell"], p.get("side", BuildGrid.Side.NORTH))))
 	sim.build.piece_changed.connect(func(k: String) -> void: nav.request_rebake(sim.build.piece_center(k)))  # doors
 	if not _loaded:
+		if args.has("demo-homeward"):
+			# Waiting off the pad. After the first sound, ordinary hearing, sight,
+			# obstacles, aggro and walking decide everything, including the count.
+			for at: Vector3 in [Vector3(25, 0, 13), Vector3(23, 0, 15.2), Vector3(27.5, 0, 15.8)]:
+				var walker := sim.horde.spawn("shambler", at)
+				walker.facing = Vector3.RIGHT
+				walker._timer = 45.0
 		var street_count := int(args["zombies"]) if args.has("zombies") \
 				else sim.difficulty.count("zombie_count", DEFAULT_ZOMBIES)
 		sim.horde.spawn_town(street_count)
@@ -2557,6 +2591,8 @@ func _from_flags(args: Dictionary) -> bool:
 
 func _demo_run(args: Dictionary) -> bool:
 	for key: String in args:
+		if key == "demo-homeward":
+			continue  # keep the first day's normal learning and Hub progression
 		if key.begins_with("demo") or key in ["workbench", "sensor-screen", "mast"]:
 			return true
 	return false
@@ -2627,7 +2663,7 @@ func key_hint_text() -> String:
 			parts.append_array(["LMB swing", "RMB block", "V inspect"])
 			if not sim.gear.gun().is_empty():
 				parts.append("Q gun")
-		parts.append_array(["WASD move", "E use", "B build", "1-0 hotbar", "Tab gear", "M map", "K skills", "L log", "F light"])
+		parts.append_array(["WASD move", "E use", "B build", "J locator", "1-0 hotbar", "Tab gear", "M map", "K skills", "L log", "F light"])
 	return fit_key_hint(parts)
 
 
