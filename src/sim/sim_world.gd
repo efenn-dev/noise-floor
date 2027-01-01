@@ -2294,11 +2294,64 @@ func take_down(key: String) -> Dictionary:
 		held = factory.contents_at(piece["cell"])
 	var refund := stock_at(build.piece_center(key))
 	refund.refund_to_storage = true  # refunds go back in the crate, not your back
+	var lots := 0
+	for id: String in power.wires_on(key):
+		lots += int(power.wires[id][2])
 	var why := build.remove(key, refund)
 	if why == "":
 		stats.note_removed(piece["id"])  # P12
+		var wire := power.wire_cost(lots)  # its power lines went with it
+		refund.give_all(wire)
+		back = back.duplicate()
+		for item: String in wire:
+			back[item] = int(back.get(item, 0)) + int(wire[item])
 	return {"why": why, "id": piece["id"], "back": back, "to_crate": not refund.crates.is_empty(),
 			"held": held if why == "" else {}}
+
+
+## Joins pieces `a` and `b` with a power line, paid for from your pockets and the crates near `at`. "" or why not.
+func connect_power(a: String, b: String, at: Vector3) -> String:
+	var why := power.wire_why(a, b)
+	if why == "":
+		why = wire_short(power.metres(a, b), at)
+	if why != "":
+		return why
+	var lots := power.wire_lots(power.metres(a, b))
+	stock_at(at).take_all(power.wire_cost(lots))
+	power.lay_wire(a, b, lots)
+	learning.note_built("power_line")
+	_show_act("use")
+	return ""
+
+
+## What a power line `length` metres long needs that you haven't got ("" = nothing).
+func wire_short(length: float, at: Vector3) -> String:
+	var cost := power.wire_cost(power.wire_lots(length))
+	if stock_at(at).has_all(cost):
+		return ""
+	var parts := PackedStringArray()
+	for item: String in cost:
+		parts.append("%d %s" % [cost[item], data.item_name(item).to_lower()])
+	return "%d m of wire takes %s" % [ceili(length), " and ".join(parts)]
+
+
+## Takes off the power line between `a` and `b`, or every line on `a` if `b` is "". What they took comes back to the
+## nearest crate, else your pockets. Returns {"cut": how many, "back": the materials}.
+func disconnect_power(a: String, b: String, at: Vector3) -> Dictionary:
+	var cut := 0
+	var lots := 0
+	for id: String in power.wires_on(a).duplicate():
+		if b == "" or power.far_end(id, a) == b:
+			lots += power.cut_wire(id)
+			cut += 1
+	var back := power.wire_cost(lots)
+	if not back.is_empty():
+		var stock := stock_at(at)
+		stock.refund_to_storage = true
+		stock.give_all(back)
+	if cut > 0:
+		_show_act("use")
+	return {"cut": cut, "back": back}
 
 
 ## Loads fuel into generator `key`; returns how many went in.
@@ -3863,7 +3916,7 @@ func start_broadcast(key: String) -> String:
 	if clock.time_of_day < from:
 		return "Start the broadcast at dusk (after %d:00)" % int(from)
 	if not mast_can_power(key):
-		return "The mast needs %d W of power: run a power pole to it from a generator with gas" % int(data.buildables[build.pieces[key]["id"]]["watts"])
+		return "The mast needs %d W of power: run a power line to it from a generator with gas" % int(data.buildables[build.pieces[key]["id"]]["watts"])
 	rescue_state = "broadcasting"
 	rescue_day = clock.day
 	broadcast_hours = 0.0
@@ -4090,11 +4143,12 @@ func _on_piece_built(key: String) -> void:
 		_practice("building", "place")
 	# S4 (Playtest #1: "not able to figure out the building and machines"): a machine placed with no power
 	# says so at once, instead of standing there silent.
-	if build.pieces.has(key) and build.kind_of(build.pieces[key]["id"]) == "machine" and not power.free:
+	if build.pieces.has(key) and not power.free:
 		var b: Dictionary = data.buildables[build.pieces[key]["id"]]
-		if float(b.get("watts", 0.0)) > 0.0 and power.network_of(key).is_empty():
-			add_message("%s placed. It needs power: a generator (gas or coal) or a solar panel, and a power pole within %d m"
-					% [b["name"], int(data.buildables["power_pole"]["reach"])], 8.0)
+		if float(b.get("watts", 0.0)) > 0.0 and not power.fed(key):
+			var say := "%s placed. It needs power: run a Power line to it (B, Power)" % b["name"]
+			if not messages.any(func(m: Dictionary) -> bool: return m["text"] == say):  # once for a row of fences
+				add_message(say, 8.0)
 
 
 # --- The world gets worse (M11) -------------------------------------------------

@@ -15,10 +15,14 @@ extends Node3D
 ## Upper floors: with a foundation picked, looking up aims at the ceiling over you and, upstairs, looking down aims at
 ## the floor you're on, each snapping to the nearest square something holds up (_floor_aim). R changes the size of
 ## foundation you lay instead of turning it: SLABS squares a side, laid (and taken down) in one go.
+## Power lines: with the Power line picked you don't place a piece, you join two: a click on something powered takes a
+## line in your hand (`wire_from`), a click on another joins them, a click on the ground stands a pole there (R: a tower)
+## and carries on from it. A click on two joined things takes the line off; held right-click takes every line off one.
 const REACH := 8.0
+const WIRE_AIM := 14.0  # how far off you can click a powered piece with a power line
 const SLABS := [1, 2, 4]
 const PIECES := ["foundation", "wall", "ramp", "door", "barricade", "belt", "smelter", "press", "rain_collector",
-		"purifier", "planter", "canner", "bed", "storage", "generator", "solar_panel", "power_pole", "spikes",
+		"purifier", "planter", "canner", "bed", "storage", "generator", "solar_panel", "power_pole", "power_tower", "power_line", "spikes",
 		"nail_turret", "workbench",
 		# F2: the Hub and the rescue
 		"hub", "radio_mast",
@@ -65,6 +69,11 @@ var slab := 1  # how many squares a side a foundation goes down in
 
 var _slab_for: Array = []  # what _slab_plan was worked out for
 var _slab_plan: Dictionary = {}  # {"cells", "holds"}: see plan_slab
+var wire_from := ""  # the piece the power line in your hand starts at
+var wire_to := ""  # the powered piece you look at with the power line picked
+var wire_post := "power_pole"  # what a click on the ground stands there
+var _line: MeshInstance3D  # the line in your hand
+var _line_mat: StandardMaterial3D
 var _ghost: MeshInstance3D
 var _ghost_mat: StandardMaterial3D
 var _ghost_nose: MeshInstance3D  # marks the front of belts and machines
@@ -99,6 +108,14 @@ func setup(p_sim: SimWorld, p_camera: Camera3D, p_exclude: Array[RID]) -> void:
 	_ghost.material_override = _ghost_mat
 	_ghost.visible = false
 	add_child(_ghost)
+	_line = MeshInstance3D.new()
+	_line_mat = StandardMaterial3D.new()
+	_line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_line.material_override = _line_mat
+	_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_line.top_level = true
+	_line.visible = false
+	add_child(_line)
 	_ghost_nose = MeshInstance3D.new()
 	var nose := BoxMesh.new()
 	nose.size = Vector3(0.5, 0.3, 0.3)
@@ -131,14 +148,18 @@ func set_active(on: bool) -> void:
 	_holding = false  # P12
 	remove_hold = 0.0
 	last_message = ""
+	wire_from = ""
 	if not on:
 		_ghost.visible = false
 		_rings.visible = false
+		_line.visible = false
 
 
 func select(index: int) -> void:
 	piece_index = clampi(index, 0, PIECES.size() - 1)
 	last_message = ""
+	wire_from = ""
+	_line.visible = false
 	heard = {}  # F5: worked out again for the new piece when the ghost shows
 
 
@@ -177,6 +198,10 @@ func turn() -> void:
 		slab = SLABS[(SLABS.find(slab) + 1) % SLABS.size()]
 		last_message = ""
 		return
+	if piece() == "power_line":
+		wire_post = "power_tower" if wire_post == "power_pole" else "power_pole"
+		last_message = ""
+		return
 	turns = (turns + 1) % 4
 	_manual_turn = true  # P4: you chose the way: no snapping on this cell
 
@@ -192,18 +217,20 @@ func _physics_process(delta: float) -> void:
 ## seconds of right-click held on it, not at a tap, since right-click is "block" and "aim" everywhere else. Looking
 ## at another piece starts over; letting go early cancels and says to hold.
 func start_remove_hold() -> void:
+	if drop_wire():
+		return
 	update_aim()
 	_holding = true
 	_hold_key = aim_remove_key
 	remove_hold = 0.0
 	if aim_remove_key == "":
-		last_message = "Look at something you built"
+		last_message = "Look at something you built" if piece() != "power_line" else "Look at something with a wire on it"
 
 
 func cancel_remove_hold() -> void:
 	if _holding and _hold_key != "":
 		sim.stats.remove_taps += 1  # a tap: the log says how often players expect instant removal
-		last_message = "Hold right-click to take it down"
+		last_message = "Hold right-click to take %s" % ("its wires off" if piece() == "power_line" else "it down")
 	_holding = false
 	_hold_key = ""
 	remove_hold = 0.0
@@ -247,6 +274,8 @@ func remove_progress() -> float:
 
 
 func try_place() -> String:
+	if piece() == "power_line":
+		return click_wire()
 	update_aim()
 	if not aim_valid:
 		last_message = "Aim at the ground"
@@ -265,6 +294,9 @@ func try_place() -> String:
 
 ## F3: the place button went down: a run starts here (released at once, it's a single piece).
 func start_drag() -> void:
+	if piece() == "power_line":
+		click_wire()
+		return
 	update_aim()
 	if not aim_valid:
 		last_message = "Aim at the ground"
@@ -514,6 +546,8 @@ func _hide_run() -> void:
 
 func try_remove() -> String:
 	update_aim()
+	if piece() == "power_line":
+		return _cut(wire_to, "")
 	if aim_remove_key == "":
 		last_message = "Look at something you built"
 	elif remove_keys().size() > 1:
@@ -549,6 +583,9 @@ func update_aim() -> void:
 	aim_remove_key = ""
 	var from := camera.global_position
 	var forward := -camera.global_basis.z
+	if piece() == "power_line":
+		_aim_wire(from, forward)
+		return
 	var query := PhysicsRayQueryParameters3D.create(from, from + forward * REACH, Layers.WORLD | Layers.BUILT | Layers.TRAP, exclude)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not dragging and slab > 1:
@@ -602,6 +639,221 @@ func _aim_at(cell: Vector2i, side: int) -> void:
 	if _holding and remove_keys().size() > 1:  # what a slab's worth of right-click will take
 		var keys := remove_keys()
 		_draw_run(keys.map(func(k: String) -> Vector2i: return sim.build.pieces[k]["cell"]), 0, func(_c: Vector2i) -> bool: return false)
+
+
+# --- Power lines --------------------------------------------------------------------
+
+## Takes a line in hand from the powered piece `key` (also E on a pole).
+func start_wire(key: String) -> String:
+	last_message = sim.power.full_why(key)
+	if last_message == "":
+		wire_from = key
+		if sim.build.pieces[key]["id"] == "power_tower":
+			wire_post = "power_tower"
+		SoundView.play_at(self, "build_place", sim.build.piece_center(key), -8.0, 1.5)
+	update_aim()
+	return last_message
+
+
+## Puts the line in your hand down; whether there was one.
+func drop_wire() -> bool:
+	var had := wire_from != ""
+	wire_from = ""
+	_line.visible = false
+	if had:
+		last_message = ""
+	return had
+
+
+## A click with the power line: takes one end, joins the other, or stands the next pole. Returns why not ("" = done).
+func click_wire() -> String:
+	update_aim()
+	if wire_to != "":
+		if wire_from == "":
+			return start_wire(wire_to)
+		if wire_from == wire_to:
+			drop_wire()
+			return ""
+		if sim.power.wired(wire_from, wire_to):
+			return _cut(wire_from, wire_to)
+		var why := sim.connect_power(wire_from, wire_to, _stock_at())
+		if why == "":
+			_joined(wire_to)
+			wire_from = ""
+		update_aim()
+		last_message = why
+		return why
+	if not aim_valid:
+		last_message = "Click something that makes or needs power" if wire_from == "" else "Click what it goes to, or the ground to stand a pole"
+		return last_message
+	if aim_reason != "":
+		last_message = aim_reason
+		return last_message
+	var key := sim.build.key_for(wire_post, aim_cell, aim_side)
+	var no := sim.place_piece(wire_post, aim_cell, aim_side, _stock_at())
+	if no == "":
+		no = sim.connect_power(wire_from, key, _stock_at())
+		if no == "":
+			_joined(key)
+			wire_from = key  # and on from here
+	update_aim()
+	last_message = no
+	return no
+
+
+func _joined(key: String) -> void:
+	SoundView.play_at(self, "build_place", sim.build.piece_center(key), -4.0, randf_range(1.2, 1.35))
+
+
+## Takes the line between two pieces off, or every line on `a`.
+func _cut(a: String, b: String) -> String:
+	if a == "" or sim.power.wires_on(a).is_empty():
+		last_message = "Look at something with a wire on it"
+		return last_message
+	var what := String(sim.data.buildables[sim.build.pieces[a]["id"]]["name"]).to_lower()
+	var done := sim.disconnect_power(a, b, _stock_at())
+	wire_from = ""
+	update_aim()
+	last_message = "Took %s off the %s%s" % ["the wire" if done["cut"] == 1 else "%d wires" % done["cut"], what,
+			"" if done["back"].is_empty() else ": %s back" % _cost_text(done["back"])]
+	return ""
+
+
+## Aiming with the power line: at a powered piece (a near miss counts: poles are thin), or, with a line in hand, at
+## where the next pole would stand.
+func _aim_wire(from: Vector3, forward: Vector3) -> void:
+	_rings.visible = false
+	heard = {}
+	_hide_run()
+	_ghost.visible = false
+	sim.power.refresh()
+	if wire_from != "" and not sim.power.is_node(wire_from):
+		drop_wire()  # it was taken down
+	var was := [wire_to, aim_cell]
+	var query := PhysicsRayQueryParameters3D.create(from, from + forward * WIRE_AIM, Layers.WORLD | Layers.BUILT | Layers.TRAP, exclude)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	wire_to = _powered_at(from, forward, hit)
+	var end := from + forward * 3.0 - Vector3(0, 0.4, 0)
+	aim_reason = ""
+	if wire_to != "":
+		var piece_to: Dictionary = sim.build.pieces[wire_to]
+		aim_valid = true
+		aim_cell = piece_to["cell"]
+		aim_side = piece_to["side"]
+		aim_remove_key = wire_to if not sim.power.wires_on(wire_to).is_empty() else ""
+		end = WireView.ends(sim, wire_to, sim.power.wires_on(wire_to).size())[0]
+		if wire_from == "":
+			aim_reason = sim.power.full_why(wire_to)
+		elif wire_from != wire_to and not sim.power.wired(wire_from, wire_to):
+			aim_reason = sim.power.wire_why(wire_from, wire_to)
+			if aim_reason == "":
+				aim_reason = sim.wire_short(sim.power.metres(wire_from, wire_to), _stock_at())
+		_show_box(piece_to)
+	elif wire_from != "" and not hit.is_empty() and from.distance_to(hit["position"]) <= REACH:
+		end = _aim_post(hit)
+	if was != [wire_to, aim_cell]:
+		last_message = ""
+	if wire_from == "":
+		_line.visible = false
+		return
+	var start: Vector3 = WireView.ends(sim, wire_from, sim.power.wires_on(wire_from).size())[0]
+	_line.mesh = WireView.span(start, end)
+	var far := Vector2(start.x - end.x, start.z - end.z).length()
+	var bad := aim_reason != "" or (not aim_valid and far > _line_reach())
+	_line_mat.albedo_color = Color(1.0, 0.25, 0.2) if bad else (Color(0.3, 1.0, 0.4) if aim_valid else Color(1.0, 0.82, 0.2))
+	_line.visible = true
+
+
+## The ghost of the pole or tower a click would stand where `hit` is; returns the top of it.
+func _aim_post(hit: Dictionary) -> Vector3:
+	var point: Vector3 = hit["position"]
+	if (hit["normal"] as Vector3).y < 0.7:
+		point += hit["normal"] * 0.05
+	aim_valid = true
+	aim_cell = BuildGrid.on_level(BuildGrid.world_to_cell(point), _hit_level(hit["collider"], point, hit["normal"]))
+	var start := sim.build.piece_center(wire_from)
+	var spot := sim.build.center_for(wire_post, aim_cell, 0)
+	aim_side = _facing_side(spot - start)  # its arms square to the line
+	var far := Vector2(spot.x - start.x, spot.z - start.z).length()
+	var need: Dictionary = sim.power.wire_cost(sim.power.wire_lots(far))
+	for item: String in sim.data.buildables[wire_post]["cost"]:
+		need[item] = int(need.get(item, 0)) + int(sim.data.buildables[wire_post]["cost"][item])
+	aim_reason = sim.power.full_why(wire_from)  # the other player may have filled it since
+	if aim_reason == "":
+		aim_reason = sim.power.too_far(far, _line_reach())
+	if aim_reason == "":
+		aim_reason = sim.build.can_place(wire_post, aim_cell, aim_side, _stock())
+	if aim_reason == "" and placement_blocked(wire_post, aim_cell, aim_side):
+		aim_reason = "Something's in the way"
+	if aim_reason in ["", "Not enough materials"] and not _stock().has_all(need):
+		aim_reason = "Not enough: this takes " + _cost_text(need)
+	_show_ghost(wire_post)
+	return spot + Vector3(0, sim.data.buildables[wire_post]["size"].y / 2.0, 0)
+
+
+## How long the line in your hand may be: to the kind of pole you'd stand next.
+func _line_reach() -> float:
+	return sim.power.wire_reach(sim.build.pieces[wire_from]["id"], wire_post)
+
+
+## A see-through box round a powered piece you look at with the power line.
+func _show_box(piece_at: Dictionary) -> void:
+	var size: Vector3 = sim.data.buildables[piece_at["id"]]["size"] + Vector3.ONE * 0.12
+	var box := BoxMesh.new()
+	box.size = size.max(Vector3(0.45, 0, 0.45))
+	_ghost.mesh = box
+	_ghost.global_position = sim.build.center_for(piece_at["id"], piece_at["cell"], piece_at["side"])
+	_ghost.rotation_degrees = Vector3(0, sim.build.yaw_for(piece_at["id"], piece_at["cell"], piece_at["side"]), 0)
+	_ghost_mat.albedo_color = Color(0.3, 1.0, 0.4, 0.3) if aim_reason == "" else Color(1.0, 0.25, 0.2, 0.3)
+	_ghost_nose.visible = false
+	_ghost_ports.visible = false
+	_ghost.visible = true
+
+
+## The powered piece the look ray meets, or the one it passes nearest to ("" = none near it).
+func _powered_at(from: Vector3, forward: Vector3, hit: Dictionary) -> String:
+	var wall := WIRE_AIM
+	if not hit.is_empty():
+		wall = from.distance_to(hit["position"]) + 0.6
+		var key := str(hit["collider"].get_meta("piece_key", "")) if hit["collider"] != null else ""
+		if sim.power.is_node(key):
+			return key
+	var flat := Vector2(forward.x, forward.z)
+	var best := ""
+	var least := INF
+	for net: Dictionary in sim.power.networks:
+		for key: String in net["keys"]:
+			var at := sim.build.piece_center(key)
+			var t := Vector2(at.x - from.x, at.z - from.z).dot(flat) / maxf(flat.length_squared(), 1e-4)
+			if t <= 0.0 or t > wall:
+				continue
+			var size: Vector3 = sim.data.buildables[sim.build.pieces[key]["id"]]["size"]
+			var p := from + forward * t
+			var off := Vector2(p.x - at.x, p.z - at.z).length()
+			if off < 0.35 + minf(size.x, size.z) * 0.5 and absf(p.y - at.y) < size.y / 2.0 + 0.4 and off < least:
+				least = off
+				best = key
+	return best
+
+
+## The build line for the power line: what a click does now.
+func wire_text() -> String:
+	var post := String(sim.data.buildables[wire_post]["name"]).to_lower()
+	var on := "" if wire_to == "" else String(sim.data.buildables[sim.build.pieces[wire_to]["id"]]["name"]).to_lower()
+	if wire_from == "":
+		return "Click what it starts at: a generator, a machine, a pole" if wire_to == "" \
+				else "The %s: %d of %d wires  ·  click to start a line" % [on, sim.power.wires_on(wire_to).size(), sim.power.holds(wire_to)]
+	var start := String(sim.data.buildables[sim.build.pieces[wire_from]["id"]]["name"]).to_lower()
+	if wire_to == wire_from:
+		return "Click again to put the line down"
+	if wire_to != "":
+		if sim.power.wired(wire_from, wire_to):
+			return "They're joined: click to take the line off"
+		return "%s  →  %s  ·  %d m" % [start.capitalize(), on, ceili(sim.power.metres(wire_from, wire_to))]
+	var me := camera.global_position
+	var at := sim.build.piece_center(wire_from)
+	return "From the %s: %d of %d m\nClick what it goes to, or the ground for a %s" % [start,
+			ceili(Vector2(me.x - at.x, me.z - at.z).length()), int(_line_reach()), post]
 
 
 ## Which floor what the ray hit is on: a built piece's own, or the one under it for a ceiling seen from below.
@@ -827,6 +1079,12 @@ func status_text() -> String:
 	if piece() == "foundation":
 		for item: String in cost:
 			cost[item] *= slab * slab
+	if piece() == "power_line":
+		lines.append("BUILD  %s  (%s every %d m)" % [info["name"], _cost_text(cost), int(info["per"])])
+		lines.append(wire_text())
+		if last_message != "" or aim_reason != "":
+			lines.append(last_message if last_message != "" else aim_reason)
+		return "\n".join(lines)
 	lines.append("BUILD  %s  (%s)" % [info["name"], _cost_text(cost)])
 	var hint := "1-0 hotbar · wheel: next piece · B menu · R rotate · LMB build (drag: a row) · hold RMB: take down · Esc stop · uses crates within %dm" % int(sim.data.survival["storage_range"])
 	if aim_remove_key != "":
@@ -863,6 +1121,8 @@ func _stock() -> Stock:
 
 ## Whose crates pay: those near the spot you aim at.
 func _stock_at() -> Vector3:
+	if piece() == "power_line":
+		return camera.global_position
 	return sim.build.center_for(piece(), aim_cell, aim_side) if aim_valid else camera.global_position
 
 

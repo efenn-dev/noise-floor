@@ -31,7 +31,7 @@ const GROUPS := [
 	["Factory", ["belt", "belt_slope", "belt_lift", "splitter", "merger", "smelter", "press", "rain_collector", "purifier", "planter", "canner", "refinery", "water_tap"]],
 	["Railway", ["rail", "rail_station"]],
 	["Extractors", ["salvager", "water_pump", "fuel_pump", "sawmill", "coal_drill", "pumpjack", "cart_stop"]],
-	["Power", ["generator", "coal_generator", "solar_panel", "power_pole", "dusk_timer"]],
+	["Power", ["generator", "coal_generator", "solar_panel", "power_line", "power_pole", "power_tower", "dusk_timer"]],
 	["Defense", ["spikes", "nail_turret", "crossbow_turret", "rifle_turret", "hopper", "motion_sensor", "noise_sensor",
 			"floodlight", "noisemaker", "bear_trap", "tripwire", "electric_fence", "repair_station"]],
 ]
@@ -42,7 +42,7 @@ const GROUP_NOTES := {
 	"Railway": "Connect two stations with track. The cart picks up goods from crates by the blue station and delivers them to crates by the orange station.",
 	"Hub": "Press E at the Hub to unlock more machines. Select a locked piece to see which milestone you need.",
 	"Extractors": "Built on a resource node's yellow spot (no foundation): scrap heaps, farm wells, fuel tankers, timber stands, coal seams, oil seeps. Before you have one, E on the node gathers by hand. Loud: an outpost draws zombies.",
-	"Power": "A generator (gas cans or coal, by hand or by belt) or a solar panel, plus a power pole within reach of what it feeds.",
+	"Power": "A generator (gas cans or coal) or a solar panel makes it. Join everything up with Power lines: click one thing, then the other. Poles and towers carry it far.",
 	"Defense": "Press E on a turret to load or take ammo. Belts and hoppers can keep it supplied while you’re away.",
 }
 ## One plain line per piece (test_build_menu.gd checks every piece has one).
@@ -53,7 +53,7 @@ const BLURBS := {
 	"belt_lift": "Carries items between floors: put them in at the bottom and they come out at the top, or the other way round. Unlocked by Logistics.",
 	"wall": "Blocks zombies, sight and most sound. Needs a foundation on one side.",
 	"soundproof_wall": "A double wall lined with metal plates: stops twice the sound of a plain wall. Box a generator in with them.",
-	"dusk_timer": "Switches off the machines on its power line from dusk to dawn, when zombies hear furthest. Stand it by a pole.",
+	"dusk_timer": "Switches off the machines on its power line from dusk to dawn, when zombies hear furthest. Join it to them with a power line.",
 	"cart_stop": "Build one at home (the first is the home stop) and one by each outpost's crate: a cart drives what's in the outpost's crates home along the roads.",
 	"rail": "Drag to lay a row, on the ground or a floor. Corners bend by themselves. The cart needs unbroken track from one station to the other: leave a gap or a door where it meets a wall.",
 	"rail_station": "Build two, a storage crate beside each, and join them with track. The first LOADS the cart (blue), the second UNLOADS it (orange); E swaps them. The lamp is green when the line works.",
@@ -86,7 +86,9 @@ const BLURBS := {
 	"water_tap": "Clean water from the water tower, once the tower runs.",
 	"generator": "Burns gas cans (E to load) for 100 W. Very loud; a muffler helps (U).",
 	"solar_panel": "60 W in daylight. Silent.",
-	"power_pole": "Joins power pieces within its reach into one network.",
+	"power_line": "Carries power. Click one thing, then the other. With a line in your hand, click the ground to stand a pole there and carry on from it. Click two joined things again to take the line off. Machines take one line each.",
+	"power_pole": "Takes 6 power lines, each up to 30 m long. On bare ground or a floor.",
+	"power_tower": "Takes 8 power lines. From one tower to the next a line can be 120 m long: that's how power gets to the coal hills.",
 	"spikes": "Slows and hurts zombies that cross it. Wears out.",
 	"nail_turret": "Fires nails. Press E to load or take them. Taking down the turret returns unused nails to your pockets.",
 	"crossbow_turret": "Fires bolts quietly. Press E to load or take them.",
@@ -98,7 +100,7 @@ const BLURBS := {
 	"noisemaker": "Blares to draw zombies away (E, or a sensor's decoy action).",
 	"bear_trap": "Pins the first zombie that steps in it. E resets it.",
 	"tripwire": "Rings a bell when a zombie crosses it and wakes sensors nearby.",
-	"electric_fence": "Stuns zombies that touch it while powered.",
+	"electric_fence": "Stuns zombies that touch it while powered. Fences that touch share their power: one line does for a whole run.",
 	"repair_station": "Fixes the most damaged wall nearby with wall panels, on power.",
 }
 

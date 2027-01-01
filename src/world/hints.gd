@@ -12,7 +12,7 @@ const STEPS := [
 	"Find the crate next to you and press E to open it",
 	"Houses have food inside. E opens doors; close them behind you",
 	"Press 1 and click the ground to lay a foundation, then B and pick a Smelter to put on it",
-	"A smelter needs power: press B and build a Generator and a Power pole beside it",
+	"A smelter needs power: press B and build a Generator, then run a Power line from it to the smelter",
 	"Press E on the generator to load gas cans (your crate has some; G siphons more from cars)",
 	"Press E on the smelter. Turn on Nearby crates, load scrap metal and take the finished plates.",
 	"It's loud. Zombies hear it. Press N to see how far",
@@ -84,11 +84,11 @@ func _done(i: int) -> bool:
 	return true
 
 
-## S4: a machine of yours on a power network (a generator or panel and a pole reach it).
+## S4: a machine of yours that a power line joins to a generator or a solar panel.
 func _powered_machine() -> bool:
 	for cell: Vector2i in sim.factory.machines:
 		var key := "o:%d:%d" % [cell.x, cell.y]
-		if sim.build.pieces.has(key) and not sim.power.network_of(key).is_empty():
+		if sim.build.pieces.has(key) and not sim.power.wires_on(key).is_empty() and sim.power.fed(key):
 			return true
 	return false
 

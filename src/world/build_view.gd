@@ -69,6 +69,8 @@ const MODELS := {
 	"generator": "res://assets/models/generator.glb",
 	"solar_panel": "res://assets/models/solar_panel.glb",
 	"power_pole": "res://assets/models/power_pole.glb",
+	"power_tower": "res://assets/models/power_tower.glb",
+	"power_line": "res://assets/models/power_line.glb",  # only its picture: a line is drawn by WireView
 	"belt": "res://assets/models/belt.glb",
 	"rail": "res://assets/models/rail.glb",
 	"rail_station": "res://assets/models/rail_station.glb",

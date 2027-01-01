@@ -16,6 +16,8 @@ extends Node3D
 ##   --demo-logistics      F3: a loaded belt line on bare ground ahead, through a splitter into three crates
 ##   --demo-rails          a short railway ahead: a loading station with a full crate, a corner, an unloading station
 ##   --demo-coal           a coal plant at the coal hills with you in front of it: a drill, belts, a generator they feed, a pole
+##   --demo-power[=wire]   power lines ahead: a generator, a pole, two machines on it and one without power, towers off to
+##                         the north; =wire: you hold the next line from the pole
 ##   --demo-carts          F5: a home cart stop ahead-left and a pickup 30 m up the road with a crate of scrap
 ##   --zoop=N              F3: with --build, hold a drag preview: a run of N pieces ending where you aim
 ##   --at=PLACE            W3a: stand at a named spot on the bigger map (AT_PLACES: market, south, highway, woods, farms, west, junkyard, timber; W3b downtown, police, gas; W3c east; W3d farm, cabin; the far land coal, oil, coalroad, railyard, farfarm, forest)
@@ -115,6 +117,7 @@ var player: Player
 var build_view: BuildView
 var builder: BuildController
 var factory_view: FactoryView
+var wire_view: WireView
 var sound_view: SoundView
 var inventory_screen: InventoryScreen
 var skills_screen: SkillsScreen
@@ -488,6 +491,7 @@ func _ready() -> void:
 			sim.build.place("foundation", gen_cell, BuildGrid.Side.NORTH, stock)
 			sim.build.place("generator", gen_cell, BuildGrid.Side.NORTH, stock)
 			sim.power.load_fuel(sim.build.key_for("generator", gen_cell), stock)
+			sim.power.wire_nearby()
 			sim.start_broadcast(sim.mast_key())
 	if args.has("demo-outpost"):  # F1: one of each extractor on its node, running
 		sim.power.free = true
@@ -1047,7 +1051,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("free_mouse"):
 		if not menus.is_open():
 			if builder.active:
-				builder.set_active(false)  # S3: Esc stops building first; Esc again pauses
+				if not builder.drop_wire():  # a power line in hand goes first
+					builder.set_active(false)  # S3: Esc stops building first; Esc again pauses
 			else:
 				_open_pause()  # closing it again is handled by Menus, which runs while paused
 			get_viewport().set_input_as_handled()
@@ -1388,6 +1393,10 @@ func _update_hud(delta: float) -> void:
 	_build_label.position.y = 52.0
 	if objectives_panel.visible:
 		_build_label.position.y = objectives_panel.position.y + objectives_panel.size.y + 8.0
+	# As wide as its text, up to the pockets' column: a long line wraps instead of running under that and off a small window.
+	var wide := _build_label.get_theme_font("font").get_multiline_string_size(_build_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			_build_label.get_theme_font_size("font_size")).x + 4.0
+	_build_label.size = Vector2(minf(wide, _build_label.get_viewport_rect().size.x - MATERIALS_WIDTH - 48.0), 0.0)
 	var overlay := noise_overlay.status_text()
 	var level := sim.director.level_name()
 	_heat_label.text = overlay if overlay != "" else ({"calm": "", "noticed": "The noise is being noticed",
@@ -1420,18 +1429,19 @@ func warmth_text() -> String:
 	return "   Warmth %d%s" % [ceili(p.warmth), " FREEZING" if p.is_freezing() else (" COLD" if p.is_cold() else "")]
 
 
-## The messages and the better-gear line under them: between the two corner blocks while there's room to read there,
-## otherwise under both blocks, as wide as the window (a small one used to squeeze them into a column a word wide).
+## The messages and the better-gear line under them: between the two corner blocks while there's room to read there
+## (lower when a line of theirs reaches in), otherwise under both blocks, as wide as the window (a small one used to squeeze them into a column a word wide).
 func _place_messages() -> void:
 	var view := _message_label.get_viewport_rect().size
 	var side := MATERIALS_WIDTH + 32.0
 	var top := 60.0
 	if view.x - 2.0 * side < MESSAGE_ROOM:
 		side = 24.0
-		for corner: Control in [_hud, _build_label, objectives_panel, _materials_hud, _heat_label]:
-			if corner.visible and (not corner is Label or (corner as Label).text != ""):
-				top = maxf(top, corner.get_global_rect().end.y + 6.0)
-		top = minf(top, view.y * 0.45)  # never down on the hotbar, however much the corners hold
+	for corner: Control in [_hud, _build_label, objectives_panel, _materials_hud, _heat_label]:
+		var at := corner.get_global_rect()
+		if corner.visible and (not corner is Label or (corner as Label).text != "") and at.end.x > side and at.position.x < view.x - side:
+			top = maxf(top, at.end.y + 6.0)  # under what reaches in between (the build tool's long line does at any size)
+	top = minf(top, view.y * 0.45)  # never down on the hotbar, however much the corners hold
 	_lay_line(_message_label, side, top)
 	var under := top + _message_label.get_combined_minimum_size().y + 6.0 if _message_label.text != "" else top
 	_lay_line(_gear_toast_label, side, maxf(128.0, under))
@@ -1928,6 +1938,9 @@ func _build_building(args: Dictionary) -> void:
 	add_child(factory_view)
 	factory_view.setup(sim, build_view)
 	factory_view.ports = ports
+	wire_view = WireView.new()
+	add_child(wire_view)
+	wire_view.setup(sim)
 	sound_view = SoundView.new()
 	add_child(sound_view)
 	sound_view.setup(sim)
@@ -1944,6 +1957,12 @@ func _build_building(args: Dictionary) -> void:
 	interactor.opened_project.connect(_open_project)
 	interactor.opened_container.connect(_open_loot_container)
 	interactor.opened_storage.connect(_open_storage)
+	interactor.started_wire.connect(func(key: String) -> void:
+		builder.select_id("power_line")
+		builder.set_active(true)
+		var why := builder.start_wire(key)
+		if why != "":
+			sim.add_message(why, 3.0))
 	defense_view = DefenseView.new()
 	add_child(defense_view)
 	defense_view.setup(sim, build_view)
@@ -1965,6 +1984,8 @@ func _build_building(args: Dictionary) -> void:
 		_place_demo_belts()
 	if args.has("demo-coal"):
 		_build_demo_coal()
+	if args.has("demo-power"):
+		_place_demo_power(str(args["demo-power"]) == "wire")
 	if args.has("demo-carts"):
 		_place_demo_carts()
 	if args.has("demo-rails"):
@@ -2112,8 +2133,39 @@ func _build_demo_coal() -> void:
 		if why != "":
 			push_warning("--demo-coal: %s: %s" % [p[0], why])
 	sim.power.load_fuel(sim.build.key_for("coal_generator", c + Vector2i(4, 0)), stock)
+	sim.power.wire_nearby()
 	player.position = Vector3(seam["pos"].x + 4.0, 0.05, seam["pos"].z + 7.5)
 	player.set_look(0.0, -10.0)
+
+
+## --demo-power: a fuelled generator, a pole, a smelter and a press on its lines, a smelter with none (its bolt shows), and
+## a line of three towers off to the north. `wire`: a line from the pole in your hand. Built from a stock.
+func _place_demo_power(wire: bool) -> void:
+	var stock := Inventory.new()
+	stock.give_all({"plank": 200, "scrap_metal": 300, "nails": 300, "metal_plate": 300, "gas_can": 8})
+	var c0 := BuildGrid.world_to_cell(player.global_position)
+	var S := BuildGrid.Side
+	var key := {}
+	for p: Array in [["gen", "generator", -3, -4], ["pole", "power_pole", -1, -6], ["a", "smelter", 1, -5], ["b", "press", 3, -5],
+			["c", "smelter", 5, -5], ["t0", "power_tower", 1, -12], ["t1", "power_tower", 9, -60], ["t2", "power_tower", 17, -108]]:
+		var cell := c0 + Vector2i(p[2], p[3])
+		if not p[1] in ["power_pole", "power_tower"]:
+			sim.build.place("foundation", cell, 0, stock)
+		var why := sim.build.place(p[1], cell, S.SOUTH if p[1] != "power_tower" else S.NORTH, stock)
+		if why != "":
+			push_warning("--demo-power: %s: %s" % [p[1], why])
+		key[p[0]] = sim.build.key_for(p[1], cell, S.NORTH)
+	sim.power.load_fuel(key["gen"], stock)
+	for j: Array in [["gen", "pole"], ["pole", "a"], ["pole", "b"], ["pole", "t0"], ["t0", "t1"], ["t1", "t2"]]:
+		if sim.power.wire_why(key[j[0]], key[j[1]]) == "":
+			sim.power.lay_wire(key[j[0]], key[j[1]])
+	for id: String in ["a", "b"]:
+		sim.factory.machines[sim.build.pieces[key[id]]["cell"]].input = {"scrap_metal": 20}
+	sim.messages.clear()
+	if wire:
+		builder.select_id("power_line")
+		builder.set_active(true)
+		builder.start_wire(key["pole"])
 
 
 ## --demo-rails: a railway ahead of you: a station with crates of goods to your left, track across and round a corner,
@@ -2280,6 +2332,7 @@ func _place_demo_factory() -> void:
 	var feed := Inventory.new()
 	feed.add("scrap_metal", 20)
 	sim.factory.hand_interact(Vector2i(-2, 0), feed)
+	sim.power.wire_nearby()
 
 
 ## Two short lines a row apart: rain collector -> belt -> purifier, and planter -> belt -> canner.
@@ -2296,6 +2349,7 @@ func _place_demo_farm() -> void:
 	sim.build.place("canner", Vector2i(0, 1), E, stock)
 	sim.build.place("foundation", Vector2i(1, 0), 0, stock)
 	sim.build.place("solar_panel", Vector2i(1, 0), E, stock)  # silent power for the purifier and canner
+	sim.power.wire_nearby()
 	sim.factory.machines[Vector2i(-2, 1)].input = {"seeds": 3, "dirty_water": 3}
 	sim.factory.machines[Vector2i(0, 1)].input = {"metal_plate": 3}
 
@@ -2334,6 +2388,7 @@ func _place_demo_defense() -> void:
 	for c: Vector2i in [Vector2i(1, -1), Vector2i(7, -1), Vector2i(13, -1)]:
 		sim.build.place("power_pole", c, S.NORTH, stock)
 	sim.build.place("noisemaker", Vector2i(15, -1), S.NORTH, stock)
+	sim.power.wire_nearby()
 	sim.build.place("bear_trap", Vector2i(-1, -4), 0, stock)
 	for x in [-1, 0]:
 		sim.build.place("tripwire", Vector2i(x, -4), S.NORTH, stock)
@@ -2373,6 +2428,7 @@ func _build_hud() -> void:
 
 	_build_label = _outlined_label(20)
 	_build_label.position = Vector2(16, 52)
+	_build_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	layer.add_child(_build_label)
 	heard_map = HeardMap.new()  # F5: the shape of how far the piece you're placing is heard
 	layer.add_child(heard_map)
@@ -2552,6 +2608,8 @@ func key_hint_text() -> String:
 		pass
 	elif driving != null:
 		parts.append_array(["WASD drive", "Space handbrake", "E get out", "H horn", "F lights"])
+	elif builder.active and builder.piece() == "power_line":
+		parts.append_array(["LMB join two things", "R pole or tower", "RMB put it down", "hold RMB take lines off", "B menu", "Esc stop"])
 	elif builder.active:
 		parts.append_array(["1-0 hotbar", "R rotate", "LMB place (drag: a row)", "hold RMB remove", "B menu", "Esc stop", "wheel next"])
 	elif placer != null and placer.active():

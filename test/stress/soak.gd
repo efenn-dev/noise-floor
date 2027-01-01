@@ -244,6 +244,9 @@ func _build_factory() -> String:
 	_try(errs, sim.build.place("foundation", Vector2i(-2, 1), 0, stock))
 	_try(errs, sim.build.place("generator", Vector2i(-2, 1), E, stock))
 	_try(errs, sim.build.place("power_pole", Vector2i(0, 1), E, stock))
+	var pole := sim.build.key_for("power_pole", Vector2i(0, 1))
+	for m: Array in [["generator", Vector2i(-2, 1)], ["smelter", Vector2i(-2, 0)], ["press", Vector2i(2, 0)]]:
+		_try(errs, sim.connect_power(pole, sim.build.key_for(m[0], m[1]), main.player.global_position))
 	sim.power.load_fuel(sim.build.key_for("generator", Vector2i(-2, 1)), stock)
 	var fed := sim.machine_interact(Vector2i(-2, 0), main.player.global_position)
 	if fed.get("fed", {}).is_empty():

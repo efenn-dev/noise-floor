@@ -277,6 +277,8 @@ var nodes: Dictionary = {}
 func can_place(id: String, cell: Vector2i, side: int, inv: Inventory, holds: Dictionary = {}) -> String:
 	if not data.buildables.has(id):
 		return "Unknown piece"
+	if _kind(id) == "wire":
+		return "Click two things to join them"  # SimWorld.connect_power
 	if not player_placeable(id):
 		return "Only found in town"
 	if milestones != null and not milestones.unlocked(id):

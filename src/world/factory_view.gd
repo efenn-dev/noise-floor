@@ -2,7 +2,7 @@ class_name FactoryView
 extends Node3D
 ## Draws what the factory is doing: belts bending and rolling and the items riding them (smoothed between sim ticks), a lamp on each
 ## machine (green working, amber output full, red wants power but has none) and on each generator
-## (green running), and the power wires between connected pieces.
+## (green running). WireView draws the power lines.
 
 const NOD := 0.2  # how far a pumpjack's beam rocks either way (radians)
 const NOD_SPEED := 2.6  # radians of its crank a second at a normal seep
@@ -26,11 +26,6 @@ func setup(p_sim: SimWorld, p_build_view: BuildView) -> void:
 	sim.build.piece_removed.connect(func(_k: String, _p: Dictionary) -> void: _changed = true)
 
 
-var _wires := ImmediateMesh.new()
-var _wire_node: MeshInstance3D
-var _wired_links: Array = []
-
-
 var _tracers := ImmediateMesh.new()
 var _tracer_node: MeshInstance3D
 
@@ -42,7 +37,6 @@ func _process(delta: float) -> void:
 	_roll(delta)
 	_draw_items()
 	_draw_lamps()
-	_draw_wires()
 	_draw_turrets()
 	_nod_beams(delta)
 
@@ -88,41 +82,6 @@ func _draw_turrets() -> void:
 		_tracers.surface_add_vertex(s["from"])
 		_tracers.surface_add_vertex(s["to"])
 	_tracers.surface_end()
-
-
-## Wires sag a little between the tops of connected pieces; redrawn only when the network changes.
-func _draw_wires() -> void:
-	sim.power.refresh()
-	if sim.power.links == _wired_links:
-		return
-	_wired_links = sim.power.links.duplicate()
-	if _wire_node == null:
-		_wire_node = MeshInstance3D.new()
-		_wire_node.mesh = _wires
-		_wire_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = Color(0.08, 0.08, 0.08)
-		_wire_node.material_override = mat
-		add_child(_wire_node)
-	_wires.clear_surfaces()
-	if _wired_links.is_empty():
-		return
-	_wires.surface_begin(Mesh.PRIMITIVE_LINES)
-	for link: Array in _wired_links:
-		var a := _wire_end(link[0])
-		var b := _wire_end(link[1])
-		var mid := (a + b) / 2.0 - Vector3(0, 0.03 * a.distance_to(b), 0)
-		for seg in [[a, mid], [mid, b]]:
-			_wires.surface_add_vertex(seg[0])
-			_wires.surface_add_vertex(seg[1])
-	_wires.surface_end()
-
-
-func _wire_end(key: String) -> Vector3:
-	var piece: Dictionary = sim.build.pieces[key]
-	var size: Vector3 = sim.data.buildables[piece["id"]]["size"]
-	return sim.build.piece_center(key) + Vector3(0, size.y / 2.0 - (0.2 if sim.build.kind_of(piece["id"]) == "pole" else 0.0), 0)
 
 
 ## Belts that turn a corner become curves, and every band starts afresh.

@@ -23,7 +23,8 @@ const ACTIONS := [
 		"place_pieces", "take_down_all",
 		"seen_piece", "repair", "fit_muffler", "machine_interact", "cycle_recipe", "turret_interact",
 		"move_factory_stock", "set_turret_part",
-		"stove_interact", "load_generator", "make_cart_home", "swap_rail", "reset_trap", "toggle_floodlight", "fire_noisemaker",
+		"stove_interact", "load_generator", "make_cart_home", "swap_rail", "connect_power",
+		"disconnect_power", "reset_trap", "toggle_floodlight", "fire_noisemaker",
 		"set_sensor_action", "hub_deliver", "project_start", "project_deliver", "start_broadcast", "toggle_door",
 		"start_vault", "start_clear_glass", "gather_start", "sleep_in", "wake_up", "make_noise", "spend_perk",
 		"reset_perks", "perk_snooze", "note_perk_offered", "enter_car", "hotwire", "honk", "siphon", "refuel_car",
@@ -638,6 +639,20 @@ func swap_rail(key: String) -> String:
 	_begin()
 	var out := super(key)
 	_end("swap_rail", [key], out)
+	return out
+
+
+func connect_power(a: String, b: String, at: Vector3) -> String:
+	_begin()
+	var out := super(a, b, at)
+	_end("connect_power", [a, b, at], out)
+	return out
+
+
+func disconnect_power(a: String, b: String, at: Vector3) -> Dictionary:
+	_begin()
+	var out := super(a, b, at)
+	_end("disconnect_power", [a, b, at], out)
 	return out
 
 

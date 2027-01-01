@@ -4,7 +4,7 @@ extends RefCounted
 
 const DIR := "res://data/"
 const KINDS := ["foundation", "wall", "door", "barricade", "window", "belt", "machine", "bed", "storage", "generator", "solar",
-		"pole", "trap", "turret", "prop", "workbench",
+		"pole", "wire", "trap", "turret", "prop", "workbench",
 		# M15: automated defense
 		"hopper", "sensor", "floodlight", "noisemaker", "bear_trap", "tripwire", "fence", "repair_station",
 		# M16: heat
@@ -114,7 +114,9 @@ func load_from(raw_items: Dictionary, raw_buildables: Dictionary, raw_kit: Dicti
 			"fuel": b.get("fuel", ""),
 			"burn_time": float(b.get("burn_time", 0.0)),  # seconds of full load per fuel item
 			"fuel_max": int(b.get("fuel_max", PowerGrid.MAX_CANS)),  # how many of them a generator holds
-			"reach": float(b.get("reach", 0.0)),          # how far a power pole connects
+			"reach": float(b.get("reach", 0.0)),          # how long a power line may be: this pole's, or any line's
+			"wires": int(b.get("wires", 0)),              # how many power lines a pole takes
+			"per": float(b.get("per", 0.0)),              # a power line costs its cost once for every this many metres
 			"damage": float(b.get("damage", 0.0)),        # trap: per second; turret: per shot
 			"slow": float(b.get("slow", 1.0)),            # trap: speed factor for zombies on it
 			"range": float(b.get("range", 0.0)),          # turret reach in m
@@ -187,6 +189,10 @@ func validate() -> PackedStringArray:
 				errors.append("machine '%s' can switch to unknown recipe '%s'" % [id, r])
 		if b["kind"] in ["generator", "solar"] and b["watts_out"] <= 0.0:
 			errors.append("%s '%s' needs a positive watts_out" % [b["kind"], id])
+		if b["kind"] == "pole" and b["wires"] < 2:
+			errors.append("pole '%s' needs to take 2 wires or more" % id)
+		if b["kind"] == "wire" and (b["per"] <= 0.0 or b["reach"] <= 0.0):
+			errors.append("wire '%s' needs a positive reach and per (the metres its cost buys)" % id)
 		if b["kind"] == "generator" and (not items.has(b["fuel"]) or b["burn_time"] <= 0.0):
 			errors.append("generator '%s' needs a known fuel item and a positive burn_time" % id)
 		if b["kind"] == "trap" and (b["damage"] <= 0.0 or b["slow"] <= 0.0 or b["slow"] > 1.0):

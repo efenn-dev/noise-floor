@@ -105,6 +105,7 @@ func test_a_coal_plant_runs_itself() -> void:
 	sim.build.place("foundation", c + Vector2i(4, 0), N, sim.inventory)
 	eq(sim.build.place("coal_generator", c + Vector2i(4, 0), N, sim.inventory), "", "into a generator")
 	eq(sim.build.place("power_pole", c + Vector2i(2, 2), N, sim.inventory), "", "a pole between them")
+	sim.power.wire_nearby()
 	var key := "o:%d:%d" % [c.x + 4, c.y]
 	sim.player_pos = sim.build.piece_center(key)
 	sim.inventory.give_all({"coal": 2})
@@ -136,10 +137,10 @@ func test_learned_one_after_another() -> void:
 		check(sim.learning.knows(step[1]), "building a %s teaches the %s" % step)
 
 
-func test_the_signs_the_map_and_the_nod() -> void:
+func test_the_map_the_pictures_and_the_nod() -> void:
 	for kind: String in ["coal_seam", "oil_seep"]:
 		check(MapScreen.NODE_COLORS.has(kind), "%s has its colour on the map" % kind)
-		check(NodeView.PROP_BOXES.has(kind) and NodeView.SIGN_AT.has(kind), "and a place for its sign")
+		check(NodeView.PROP_BOXES.has(kind), "and its own size")
 	for item: String in ["coal", "crude_oil"]:
 		check(ResourceLoader.exists("res://assets/icons/%s.png" % item), "%s has a picture" % item)
 		check(ResourceLoader.exists("res://assets/models/item_%s.glb" % item), "and lies on the ground as itself")

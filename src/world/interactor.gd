@@ -11,6 +11,7 @@ signal opened_hub(key: String)  # F2: E on the Hub (main opens the milestones sc
 signal opened_project(id: String)  # M17a: E on the water tower (main opens the project screen)
 signal opened_sensor(key: String)  # M15: E on a motion or noise sensor (main opens the sensor screen)
 signal opened_container(id: String)  # V18: searched world loot opens in the inventory screen
+signal started_wire(key: String)  # E on a power pole: a power line from it (main picks the tool)
 signal opened_storage(key: String)  # V18: a built crate opens without a search
 
 const REACH := 4.0
@@ -244,7 +245,10 @@ func interact() -> String:
 		"stove":
 			last_message = sim.stove_interact(target_key)  # M16
 			return last_message
-		"solar", "pole", "heater":
+		"pole":
+			started_wire.emit(target_key)
+			return ""
+		"solar", "heater":
 			return ""
 		"workbench":
 			opened_workbench.emit(target_key)
@@ -493,8 +497,11 @@ func status_text() -> String:
 		lines.append("Solar panel · silent · %d W now (sunlight only)" % roundi(sim.data.buildables["solar_panel"]["watts_out"] * sim.clock_daylight()))
 		lines.append(_network_line(sim.power.network_of(target_key)))
 	elif kind == "pole":
-		lines.append("Power pole · links anything within %d m" % int(sim.data.buildables["power_pole"]["reach"]))
+		lines.append("%s · %d of %d wires" % [sim.data.buildables[sim.build.pieces[target_key]["id"]]["name"],
+				sim.power.wires_on(target_key).size(), sim.power.holds(target_key)])
 		lines.append(_network_line(sim.power.network_of(target_key)))
+		if sim.power.room_on(target_key):
+			lines.append("[E] run a power line from here")
 	elif kind == "workbench":
 		lines.append("Workbench · repair gear, fit parts and craft weapons or ammo")
 		lines.append("[E] use it")
@@ -612,6 +619,8 @@ static func heard_words(night: float, day: float) -> String:
 func _network_line(net: Dictionary) -> String:
 	if net.is_empty():
 		return "not connected to any power"
+	if int(net["sources"]) == 0:
+		return "NO POWER: run a power line from a generator or a solar panel"
 	return "network: %d W made / %d W wanted%s" % [roundi(net["supply"]), roundi(net["demand"]),
 			"  BROWNOUT: everything stopped" if net["brownout"] else ""]
 

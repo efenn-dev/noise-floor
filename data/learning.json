@@ -12,6 +12,8 @@
 		"hub": "workbench",
 		"generator": "workbench",
 		"power_pole": "generator",
+		"power_line": "generator",
+		"power_tower": "power_pole",
 		"soundproof_wall": "generator",
 		"electric_heater": "power_pole",
 		"dusk_timer": "power_pole",

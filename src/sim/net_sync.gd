@@ -26,7 +26,8 @@ const TOUCHES := {"hub_deliver": ["milestones"], "project_start": ["projects"], 
 		"load_generator": ["power"], "fit_muffler": ["power"], "set_sensor_action": ["automation"],
 		"toggle_floodlight": ["automation"], "fire_noisemaker": ["automation"], "start_broadcast": ["rescue"],
 		"seen_piece": ["learning"], "place_piece": ["learning"], "place_pieces": ["learning"], "reset_trap": ["sprung"], "make_cart_home": ["home"],
-		"swap_rail": ["rails"],
+		"swap_rail": ["rails"], "connect_power": ["wires", "learning"], "disconnect_power": ["wires"],
+		"take_down": ["wires"], "take_down_all": ["wires"], "player_hit_piece": ["wires"],
 		"take_bag": ["bags"], "drop_items": ["bags"], "drop_gear": ["bags"], "place_item": ["bags"], "place_gear": ["bags"]}
 const SNEAKING := 1  # what a joiner is doing, as bits (player_state)
 const LIT := 2
@@ -312,6 +313,7 @@ func _world_now() -> Dictionary:
 			"power": [sim.power.generators.duplicate(true), sim.power.switched_off.duplicate(), sim.power.wants.duplicate()],
 			"automation": sim.automation.to_dict().duplicate(true), "sprung": sim.defense.sprung.keys(), "turrets": turrets,
 			"bins": bins, "routers": routers, "home": [sim.carts.home, sim.carts.delivered], "rails": sim.rails.lines(),
+			"wires": sim.power.wire_list(),
 			"made": [sim.factory.made.duplicate(), sim.made_mark.duplicate(), sim.made_yesterday.duplicate()],
 			"guidance": sim.guidance.to_dict().duplicate(true),
 			"salvage": [sim.salvage.to_dict(), sim.salvage._chop.duplicate(), sim.salvage._strip.duplicate(),
@@ -788,6 +790,8 @@ static func _set_world(p_sim: SimWorld, w: Dictionary) -> void:
 				p_sim.carts.delivered = int(v[1])
 			"rails":
 				p_sim.rails.set_lines(v)
+			"wires":
+				p_sim.power.set_wires(v)
 			"made":
 				p_sim.factory.made = v[0]
 				p_sim.made_mark = v[1]

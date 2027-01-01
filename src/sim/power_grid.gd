@@ -1,15 +1,21 @@
 class_name PowerGrid
 extends RefCounted
 ## Electricity. Generators (burn fuel, loud), solar panels (silent, daylight only) and power poles form
-## networks with the machines that need power:
-##   * a power pole links to anything within its reach (12 m), including other poles
-##   * other powered things link to each other within DEVICE_REACH (next-door cells)
+## networks with the machines that need power, joined by the power lines you run yourself (Emmitt: "like in Satisfactory
+## where you have to connect power poles across large distances"):
+##   * `wires`: one line joins two powered pieces, no longer than the shorter `reach` of the two (a pole or a machine
+##     30 m, a power tower 120 m between towers); a pole or a tower takes several, everything else one (`room_on`)
+##   * electric fences that touch share their power, so a run of fence needs one line
+## Until 2026-12-31 everything near a pole was joined by itself. `wire_nearby` lays real lines by that old rule: once for
+## a save from before, and for demo bases and tests.
 ## Each network adds up supply and demand every tick. If demand is more than supply, it browns out:
 ## every machine on it stops. Solar is used first (it's free); generators cover the rest and burn fuel
 ## in proportion to that load. An idle generator burns nothing and makes no noise.
 ## Machines that draw no watts (rain collector, planter) don't need power at all.
 
-const DEVICE_REACH := 3.0
+const DEVICE_REACH := 3.0  # the old rule: what stood this close was joined...
+const POLE_NEAR := 12.0    # ...and a pole joined everything this near. Still how near the water tower's pump needs one.
+const DEVICE_WIRES := 1    # lines a machine, generator or anything else that isn't a pole takes
 const MAX_CANS := 10
 
 var data: GameData
@@ -22,10 +28,12 @@ var free := false
 ## Generators: piece key -> {cans: int, fuel: float (seconds of full load left in the open can),
 ##   running: bool, load: float 0..1, muffled: bool, boxed: bool (F5: a sound box over the muffler)}
 var generators: Dictionary = {}
-## Networks after the last tick: [{keys: Array, supply: float, demand: float, brownout: bool}]
+## Networks after the last tick: [{keys: Array, supply: float, demand: float, brownout: bool, sources: int}]
 var networks: Array = []
-## Every connection, for drawing wires: [[key_a, key_b], ...]
-var links: Array = []
+## The power lines: wire_id(a, b) -> [key a, key b, how many lots of the power line's cost it took (0: laid free)].
+var wires: Dictionary = {}
+var wire_changes := 0  # goes up with every line laid or taken off (the world draws them again)
+var _wired: Dictionary = {}  # piece key -> the ids of the lines on it
 var _network_of: Dictionary = {}  # piece key -> index into networks
 ## M15: pieces a sensor's quiet mode has switched off (machines and generators): key -> true. Set by Automation.
 var switched_off: Dictionary = {}
@@ -104,10 +112,176 @@ func fuel_seconds(key: String) -> float:
 	return g["fuel"] + g["cans"] * data.buildables[build.pieces[key]["id"]]["burn_time"]
 
 
-## Rebuilds the networks now if building changed since the last tick (the world calls this to draw wires).
+## Rebuilds the networks now if building changed since the last tick.
 func refresh() -> void:
 	if _dirty:
 		_rebuild()
+
+
+# --- Power lines ------------------------------------------------------------------
+
+static func wire_id(a: String, b: String) -> String:
+	return a + "~" + b if a < b else b + "~" + a
+
+
+func wired(a: String, b: String) -> bool:
+	return wires.has(wire_id(a, b))
+
+
+## The lines on piece `key`: their ids.
+func wires_on(key: String) -> Array:
+	return _wired.get(key, [])
+
+
+## The other end of line `id` from `key`.
+func far_end(id: String, key: String) -> String:
+	return wires[id][1] if wires[id][0] == key else wires[id][0]
+
+
+## How many lines piece `key` takes.
+func holds(key: String) -> int:
+	return maxi(DEVICE_WIRES, int(_data_of(key).get("wires", 0)))
+
+
+func room_on(key: String) -> bool:
+	return wires_on(key).size() < holds(key)
+
+
+## How long a line from `a` to `b` is, in metres along the ground.
+func metres(a: String, b: String) -> float:
+	var pa := build.piece_center(a)
+	var pb := build.piece_center(b)
+	return Vector2(pa.x - pb.x, pa.z - pb.z).length()
+
+
+## How long a line between an `a` and a `b` (buildable ids) may be.
+func wire_reach(a: String, b: String) -> float:
+	var out := float(data.buildables["power_line"]["reach"])
+	var poles: Array = [a, b].filter(func(id: String) -> bool: return data.buildables[id]["kind"] == "pole")
+	return minf(data.buildables[a]["reach"], data.buildables[b]["reach"]) if poles.size() == 2 else out
+
+
+## Why no line can go from `a` to `b` ("" = it can).
+func wire_why(a: String, b: String) -> String:
+	for key: String in [a, b]:
+		if not is_node(key):
+			return "That doesn't use power"
+	if a == b:
+		return "Pick something else for the other end"
+	if wired(a, b):
+		return "Already joined"
+	for key: String in [a, b]:
+		var full := full_why(key)
+		if full != "":
+			return full
+	return too_far(metres(a, b), wire_reach(build.pieces[a]["id"], build.pieces[b]["id"]))
+
+
+func full_why(key: String) -> String:
+	if room_on(key):
+		return ""
+	var what := String(_data_of(key)["name"])
+	return "This %s is full (%d wires)" % [what.to_lower(), holds(key)] if holds(key) > 1 \
+			else "The %s has its wire. Join more at a power pole" % what.to_lower()
+
+
+static func too_far(length: float, most: float) -> String:
+	return "Too far: %d m, and a line reaches %d m" % [ceili(length), int(most)] if length > most + 1e-3 else ""
+
+
+## How many lots of the power line's cost a line `length` metres long takes.
+func wire_lots(length: float) -> int:
+	return maxi(1, ceili(length / float(data.buildables["power_line"]["per"]) - 1e-3))
+
+
+func wire_cost(lots: int) -> Dictionary:
+	var out := {}
+	if lots > 0:
+		for item: String in data.buildables["power_line"]["cost"]:
+			out[item] = int(data.buildables["power_line"]["cost"][item]) * lots
+	return out
+
+
+## Lays a line (SimWorld.connect_power checks it and takes the cost).
+func lay_wire(a: String, b: String, lots: int = 0) -> void:
+	var id := wire_id(a, b)
+	if wires.has(id):
+		return
+	wires[id] = [a, b, lots]
+	for key: String in [a, b]:
+		if not _wired.has(key):
+			_wired[key] = []
+		_wired[key].append(id)
+	_wires_changed()
+
+
+## Takes line `id` off; returns how many lots of the cost it took.
+func cut_wire(id: String) -> int:
+	if not wires.has(id):
+		return 0
+	var wire: Array = wires[id]
+	wires.erase(id)
+	for key: String in [wire[0], wire[1]]:
+		if _wired.has(key):
+			_wired[key].erase(id)
+			if _wired[key].is_empty():
+				_wired.erase(key)
+	_wires_changed()
+	return int(wire[2])
+
+
+## Does a generator or a solar panel reach piece `key` (whether or not it's making enough)?
+func fed(key: String) -> bool:
+	refresh()
+	return free or int(network_of(key).get("sources", 0)) > 0
+
+
+## The lines as a save or the network keeps them.
+func wire_list() -> Array:
+	return wires.values().map(func(w: Array) -> Array: return w.duplicate())
+
+
+func set_wires(list: Array) -> void:
+	wires = {}
+	_wired = {}
+	for w: Array in list:
+		lay_wire(str(w[0]), str(w[1]), int(w[2]))
+	_wires_changed()
+
+
+## Lays lines, free, between what the old rule joined: as few as do it, off poles first, and no more on a piece than it
+## takes unless there's no other way. Leaves what is joined already alone.
+func wire_nearby() -> void:
+	refresh()
+	var keys := _network_of.keys()
+	var parent := {}
+	for k: String in keys:
+		parent[k] = k
+	for net: Dictionary in networks:
+		for k: String in net["keys"]:
+			parent[_find(parent, k)] = _find(parent, net["keys"][0])
+	var pairs := []
+	for i in keys.size():
+		for j in range(i + 1, keys.size()):
+			var poles := int(_data_of(keys[i])["kind"] == "pole") + int(_data_of(keys[j])["kind"] == "pole")
+			var far := metres(keys[i], keys[j])
+			if far <= (POLE_NEAR if poles > 0 else DEVICE_REACH) + 1e-3:
+				pairs.append([poles == 0, far, wire_id(keys[i], keys[j]), keys[i], keys[j]])
+	pairs.sort()
+	for anyhow: bool in [false, true]:
+		for p: Array in pairs:
+			if _find(parent, p[3]) != _find(parent, p[4]) and (anyhow or (room_on(p[3]) and room_on(p[4]))):
+				parent[_find(parent, p[3])] = _find(parent, p[4])
+				lay_wire(p[3], p[4])
+
+
+func _wires_changed() -> void:
+	wire_changes += 1
+	_dirty = true
+
+
+func _data_of(key: String) -> Dictionary:
+	return data.buildables[build.pieces[key]["id"]]
 
 
 func tick(dt: float, daylight: float) -> void:
@@ -221,10 +395,12 @@ func _on_removed(key: String, _piece: Dictionary) -> void:
 	if generators.has(key):
 		_refunds[key] = generators[key]["cans"]
 	generators.erase(key)
+	for id: String in wires_on(key).duplicate():
+		cut_wire(id)
 	_dirty = true
 
 
-## Groups the powered pieces into networks (union-find over every pair in reach).
+## Groups the powered pieces into networks: what the lines join, and fences that touch.
 func _rebuild() -> void:
 	_dirty = false
 	var keys := []
@@ -233,19 +409,19 @@ func _rebuild() -> void:
 			keys.append(key)
 	keys.sort()
 	var parent := {}
-	links = []
 	for k: String in keys:
 		parent[k] = k
-	for i in keys.size():
-		for j in range(i + 1, keys.size()):
-			var a: String = keys[i]
-			var b: String = keys[j]
-			var reach := maxf(_reach(a), _reach(b))
-			var pa := build.piece_center(a)
-			var pb := build.piece_center(b)
-			if Vector2(pa.x - pb.x, pa.z - pb.z).length() <= reach + 1e-3:
-				parent[_find(parent, a)] = _find(parent, b)
-				links.append([a, b])
+	for w: Array in wires.values():
+		if parent.has(w[0]) and parent.has(w[1]):  # a joiner can hear of a line before the piece it ends at
+			parent[_find(parent, w[0])] = _find(parent, w[1])
+	var posts := {}  # where a fence ends -> a fence that ends there
+	for k: String in keys:
+		if _data_of(k)["kind"] != "fence":
+			continue
+		for post: Vector3i in _posts(k):
+			if posts.has(post):
+				parent[_find(parent, k)] = _find(parent, posts[post])
+			posts[post] = k
 	var index := {}
 	networks = []
 	_network_of = {}
@@ -253,8 +429,10 @@ func _rebuild() -> void:
 		var root := _find(parent, k)
 		if not index.has(root):
 			index[root] = networks.size()
-			networks.append({"keys": [], "supply": 0.0, "demand": 0.0, "brownout": false})
+			networks.append({"keys": [], "supply": 0.0, "demand": 0.0, "brownout": false, "sources": 0})
 		networks[index[root]]["keys"].append(k)
+		if _data_of(k)["kind"] in ["generator", "solar"]:
+			networks[index[root]]["sources"] += 1
 		_network_of[k] = index[root]
 
 
@@ -266,16 +444,18 @@ func _network_reaching(pos: Vector3) -> int:
 		var c := build.piece_center(key)
 		var d := Vector2(c.x - pos.x, c.z - pos.z).length()
 		var b: Dictionary = data.buildables[build.pieces[key]["id"]]
-		var reach: float = b["reach"] if b["kind"] == "pole" else DEVICE_REACH + EXTERNAL_SIZE
+		var reach := POLE_NEAR if b["kind"] == "pole" else DEVICE_REACH + EXTERNAL_SIZE
 		if d <= reach + 1e-3 and d < best_d:
 			best_d = d
 			best = _network_of[key]
 	return best
 
 
-func _reach(key: String) -> float:
-	var b: Dictionary = data.buildables[build.pieces[key]["id"]]
-	return b["reach"] if b["kind"] == "pole" else DEVICE_REACH
+## The two ends of the fence at `key`, in half-metres, so neighbours' ends compare equal.
+func _posts(key: String) -> Array[Vector3i]:
+	var at := build.piece_center(key)
+	var along := Vector3(BuildGrid.GRID / 2.0, 0, 0) if int(build.pieces[key]["side"]) % 2 == 0 else Vector3(0, 0, BuildGrid.GRID / 2.0)
+	return [Vector3i(((at - along) * 2.0).round()), Vector3i(((at + along) * 2.0).round())]
 
 
 static func _find(parent: Dictionary, k: String) -> String:

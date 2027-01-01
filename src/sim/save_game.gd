@@ -215,6 +215,7 @@ static func to_dict(sim: SimWorld) -> Dictionary:
 		"far_skipped": sim.far_skipped.duplicate(),  # the far land: having this at all says its pieces are in here (holds_far)
 		"crate_gear": crate_gear,
 		"generators": sim.power.generators,
+		"wires": sim.power.wire_list(),
 		"stoves": sim.climate.to_dict(),
 		"projects": sim.projects.to_dict(),
 		"carts": sim.carts.to_dict(),  # F5: the home stop and each cart's trip and load
@@ -444,6 +445,11 @@ static func apply(sim: SimWorld, d: Dictionary) -> String:
 			var g: Dictionary = d["generators"][key]
 			sim.power.generators[key] = {"cans": int(g["cans"]), "fuel": float(g["fuel"]), "running": false,
 					"load": 0.0, "muffled": bool(g["muffled"]), "boxed": bool(g.get("boxed", false))}
+	if d.has("wires"):
+		sim.power.set_wires((d["wires"] as Array).filter(func(w: Array) -> bool:
+				return sim.build.pieces.has(w[0]) and sim.build.pieces.has(w[1])))
+	else:
+		sim.power.wire_nearby()  # before power lines: what a pole or a neighbour joined by itself gets real ones
 	sim.climate.from_dict(d.get("stoves", {}))  # M16: none before 11
 	sim.projects.load_dict(d.get("projects", {}), d.get("projects_done", []))  # M17a: phase 0 before 12
 	sim.carts.from_dict(d.get("carts", {}))  # F5: none before

@@ -35,7 +35,7 @@ func test_a_new_game_grows_round_you() -> void:
 	var far: FarView = main.far_view
 	check(far.big.size() == FarPlan.landmarks().size(), "the headframe, the heaps, the derrick and the tanks stand")
 	check(far.big.all(func(b: Node) -> bool: return b.has_meta("shot_surface")), "and a shot knows what it hit on them")
-	check(NodeView.SIGN_AT.keys().all(func(k: String) -> bool: return NodeView.PROP_SURFACES.has(k)), "and on every kind of deposit")
+	check(NodeView.PROP_BOXES.keys().all(func(k: String) -> bool: return NodeView.PROP_SURFACES.has(k)), "and on every kind of deposit")
 	check(sim.horde.zombies.size() > 80, "the far places have their dead (%d in all)" % sim.horde.zombies.size())
 	check(sim.build.pieces.values().any(func(p: Dictionary) -> bool: return p["id"] == "rail"), "the old railway is down")
 	var start := far.regions.size()

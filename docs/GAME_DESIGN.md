@@ -53,7 +53,7 @@ Machines have input and output buffers, and each recipe takes a set time. Belts 
 ### Power
 A generator burns fuel and feeds a power network through poles. Machines draw watts, and if demand exceeds supply, everything stops. Later: solar, wind, batteries. **Quiet power is a big reward because of noise.**
 
-**As built (M7):** poles link anything within 12 m; other powered pieces link to neighbours within 3 m. Generators (100 W, loudness 80) burn gas cans siphoned from cars, only in proportion to the load, and are silent when idle. Solar panels (60 W x daylight) are silent and used first. Smelter 40 W, press 30 W, purifier 20 W, canner 30 W; the rain collector and planter need no power.
+**As built (M7; lines since 2026-12-31):** you run every power line yourself, from the generator to each machine. A machine takes one, a power pole six over 30 m, a power tower eight and 120 m to the next tower; fences that touch share one. Generators (100 W, loudness 80) burn gas cans siphoned from cars, only in proportion to the load, and are silent when idle. Solar panels (60 W x daylight) are silent and used first. Smelter 40 W, press 30 W, purifier 20 W, canner 30 W; the rain collector and planter need no power.
 
 ### Noise (the signature system)
 - Every source has a **loudness** L from 0 to 100. Continuous: machines, generators. One-off: gunshots, breaking glass, sprinting footsteps.

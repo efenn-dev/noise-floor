@@ -96,6 +96,45 @@ func test_a_long_message_reads_at_every_window_size() -> void:
 	await tree.process_frame
 
 
+## Power lines' first picture: what the build tool says ran under the pockets' column and off a small window.
+func test_the_build_lines_fit_every_window() -> void:
+	GameSession.skip_menu = true
+	GameSession.skip_hints = true
+	var main: Node3D = load(MAIN).instantiate()
+	tree.root.add_child(main)
+	for i in 3:
+		await tree.process_frame
+	var sim: SimWorld = main.sim
+	sim.learning.knows_all = true
+	sim.inventory.give_all({"scrap_metal": 90, "plank": 90, "nails": 90, "metal_plate": 90, "gas_can": 3, "chips": 4})
+	var was_size: Vector2i = main.get_window().size
+	var at := BuildGrid.world_to_cell(main.player.global_position)
+	sim.build.place("power_pole", at + Vector2i(0, 4), 0, sim.inventory)
+	main.builder.set_active(true)
+	for what: String in ["smelter", "power_line"]:
+		main.builder.select_id(what)
+		if what == "power_line":
+			eq(main.builder.start_wire(sim.build.key_for("power_pole", at + Vector2i(0, 4), 0)), "", "a line in hand")
+		for size: Vector2i in [Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1920, 1080)]:
+			sim.messages.clear()
+			sim.add_message("Smelter placed. It needs power: run a Power line to it (B, Power)", 60.0)
+			main.get_window().size = size
+			for i in 4:
+				await tree.process_frame
+			var says := _rect(main._build_label)
+			var note := "%s, %s" % [what, size]
+			check(says.size.y > 20.0 and says.end.x <= size.x, "%s: on screen (%s)" % [note, says])
+			check(not says.intersects(_rect(main._materials_hud)), "%s: clear of the pockets (%s, %s)" % [note, says, _rect(main._materials_hud)])
+			check(not says.intersects(_rect(main._message_label)), "%s: clear of the messages (%s, %s)" % [note, says, _rect(main._message_label)])
+			check(_rect(main._message_label).end.y < main.hotbar_view.get_global_rect().position.y, "%s: and those above the hotbar" % note)
+	check(main.key_hint_text().contains("R pole or tower"), "the keys are on the bottom line (%s)" % main.key_hint_text())
+	main.get_window().size = was_size
+	main.queue_free()
+	GameSession.skip_menu = false
+	GameSession.skip_hints = false
+	await tree.process_frame
+
+
 ## S3: a new game's first hints sit above the hotbar, not on it.
 func test_first_game_hints_sit_above_the_hotbar() -> void:
 	GameSession.skip_menu = true

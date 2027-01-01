@@ -798,6 +798,41 @@ func test_the_railway() -> void:
 	eq(guest.rails.carts.size(), 0, "no cart in the copy either")
 
 
+func test_power_lines() -> void:
+	_start()
+	_give({"plank": 60, "scrap_metal": 60, "nails": 60, "metal_plate": 60})
+	_pass()
+	var at := Vector3(21, 0, 21)
+	guest.place_pieces("foundation", [Vector2i(10, 10), Vector2i(14, 10)], N, at)
+	eq(guest.place_piece("generator", Vector2i(10, 10), N, at), "", "the joiner builds a generator")
+	eq(guest.place_piece("smelter", Vector2i(14, 10), N, at), "", "and a smelter")
+	var gen := "o:10:10"
+	var smelter := "o:14:10"
+	var scrap := guest.inventory.count("scrap_metal")
+	eq(guest.connect_power(gen, smelter, at), "", "and joins them")
+	check(guest.power.wired(gen, smelter), "at once on their own screen")
+	eq(guest.inventory.count("scrap_metal"), scrap - 1, "for a scrap")
+	_pass(4)
+	_pass(20)
+	check(host.power.wired(gen, smelter), "and in the host's world")
+	eq(guest.power.wire_list(), host.power.wire_list(), "they agree")
+	eq(guest.inventory.count("scrap_metal"), host.players[kid].inventory.count("scrap_metal"), "on what it cost too")
+	eq(host.connect_power(gen, smelter, at), "Already joined", "the host can't lay it twice")
+	eq(host.place_piece("power_pole", Vector2i(12, 12), N, at), "Not enough materials" if not host.inventory.has_all({"plank": 2, "nails": 2}) else "", "the host's own pole")
+	eq(int(guest.disconnect_power(smelter, "", at)["cut"]), 1, "the joiner takes it off again")
+	_pass(4)
+	_pass(20)
+	eq([guest.power.wires.size(), host.power.wires.size()], [0, 0], "gone from both")
+	eq(host.players[kid].inventory.count("scrap_metal"), scrap, "the scrap is back")
+	guest.connect_power(gen, smelter, at)
+	_pass(4)
+	_pass(20)
+	host.build.destroy(smelter)
+	_pass(4)
+	_pass(20)
+	eq([guest.power.wires.size(), host.power.wires.size()], [0, 0], "a wrecked machine's line goes on both")
+
+
 func test_a_bad_word_from_the_wire_does_nothing() -> void:
 	_start()
 	var before := NetSync.snapshot(host)

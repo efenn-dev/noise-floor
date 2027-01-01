@@ -425,9 +425,28 @@
 		"name": "Power pole",
 		"kind": "pole",
 		"hp": 60,
-		"reach": 12,
+		"reach": 30,
+		"wires": 6,
 		"size": [0.25, 3.0, 0.25],
 		"cost": { "plank": 2, "nails": 2 }
+	},
+	"power_tower": {
+		"name": "Power tower",
+		"kind": "pole",
+		"hp": 200,
+		"reach": 120,
+		"wires": 8,
+		"size": [1.8, 12.0, 1.8],
+		"cost": { "metal_plate": 6, "scrap_metal": 6, "nails": 12 }
+	},
+	"power_line": {
+		"name": "Power line",
+		"kind": "wire",
+		"hp": 1,
+		"reach": 30,
+		"per": 10,
+		"size": [0.7, 0.7, 0.3],
+		"cost": { "scrap_metal": 1 }
 	},
 	"spikes": {
 		"name": "Spike strip",

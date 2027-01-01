@@ -2,6 +2,27 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — Power lines you run yourself, and no flags on the deposits
+
+Emmitt: "I want them like in Satisfactory where you have to connect power poles across large distances to get power connected. I wouldn't mind connecting power to each device that needs it either", and "I think we can remove the flags from the resource deposits" (a scanner that finds them is being made separately).
+
+**Built:**
+- **Nothing joins by itself any more.** Pick the **Power line** (B, Power), click one thing, click the other. Every machine, turret, light and sensor needs its own line; one line each.
+- **Power poles** reach 30 m and take six lines. With a line in your hand, a click on the ground stands a pole there, joins it and carries on from it, so a long run is click, walk, click. E on a pole starts a line from it.
+- **Power tower** (new, after your first pole): 12 m of steel that reaches 120 m to the next tower and takes eight lines. About nine of them bring the coal hills' power home. R switches between standing poles and towers.
+- **Taking lines off:** click two joined things again, or hold right-click on something to take all of its lines off. A line costs 1 scrap metal every 10 m and gives all of it back.
+- **A yellow lightning bolt** floats over anything of yours that no generator or solar panel reaches.
+- **Fences that touch** share one line.
+- **The flags are gone** from the deposits: pole, flags, picture box and night lamp. The painted spot on the ground with the machine's picture stays.
+
+**Older saves keep their power:** a base from before gets lines laid, free, wherever the old poles and neighbours carried it.
+
+**Both PCs need this build** (link tag `noise-floor-power-lines-1`).
+
+**Try it on the PC:** `play.bat --demo-power --at=farms --time=12 --zombies=0`, and `--demo-power=wire` with a line already in your hand.
+
+**Known gaps:** lines aren't on the map (M) yet; zombies can wreck a pole or a tower but not a line by itself; the water tower's pump still finds a pole within 12 m on its own.
+
 ## 2026-12-31 — Everything in one game
 
 Emmitt: "I want all the recent updates in the game, including the one's Codex has finished so we can test it in the real build".

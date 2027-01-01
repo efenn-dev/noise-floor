@@ -46,7 +46,7 @@ const DIG_HOWTO := [
 	"New goal: dig in. Build a Hub at your base (B, Hub; it needs a workbench first). O shows the goals.",
 	"Hub built. E on it: hand in the Salvage rig (20 planks, 20 scrap metal, 10 nails) and it unlocks the Salvager.",
 	"Salvage rig done. Build a Salvager on a scrap heap's yellow spot: there's a small heap just east of Main Street (M shows it).",
-	"Salvager built. Power it (a generator and a pole in reach): it digs scrap on its own. 10 pieces proves it. A belt from its front into a crate keeps them.",
+	"Salvager built. Power it (a generator and a Power line to it): it digs scrap on its own. 10 pieces proves it. A belt from its front into a crate keeps them.",
 ]
 const DIG_DONE := "Your base digs its own scrap. A Sawmill does the same for planks on a timber stand (the Lumber yard milestone; one stands west of Main Street), water and fuel pumps too."
 var dig_active := false
