@@ -21,7 +21,9 @@ Emmitt: "I want them like in Satisfactory where you have to connect power poles 
 
 **Try it on the PC:** `play.bat --demo-power --at=farms --time=12 --zombies=0`, and `--demo-power=wire` with a line already in your hand.
 
-**Known gaps:** lines aren't on the map (M) yet; zombies can wreck a pole or a tower but not a line by itself; the water tower's pump still finds a pole within 12 m on its own.
+**Known gaps:** lines aren't on the map (M) yet; zombies can wreck a pole or a tower but not a line by itself; the water tower's pump still finds a pole within 12 m on its own. While you drive hard with zombies after you, the engine now and then says it found no path for one; that zombie walks straight at you for that moment.
+
+**Tests:** new `test_power_lines.gd` (163 checks, with wiring by hand in the real game) and a build-line check in `test_hud_layout.gd`. The complete set ran on the combined game on 31 December: all passed but one check that only failed when its file ran first (corrected), and both linked-copy checks passed. Copies of three real saved worlds load with every piece and all their power.
 
 ## 2026-12-31 — Everything in one game
 

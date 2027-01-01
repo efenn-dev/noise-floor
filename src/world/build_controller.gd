@@ -159,7 +159,8 @@ func select(index: int) -> void:
 	piece_index = clampi(index, 0, PIECES.size() - 1)
 	last_message = ""
 	wire_from = ""
-	_line.visible = false
+	if _line != null:  # not in the world yet (tests)
+		_line.visible = false
 	heard = {}  # F5: worked out again for the new piece when the ghost shows
 
 

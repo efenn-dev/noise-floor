@@ -21,6 +21,7 @@ func test_opening_is_safe_and_taking_ammo_uses_the_current_magazine() -> void:
 	var t: Factory.Turret = sim.factory.turrets[Vector2i.ZERO]
 	var panel := FactoryScreen.new()
 	tree.root.add_child(panel)
+	await tree.process_frame  # run first, this comes before the tree's first frame: the panel isn't ready yet
 	var start := sim.inventory.count("nails")
 	panel.open(sim, key)
 	var load_five := panel.find_child("Ammo_nails_Load_5", true, false) as Button
