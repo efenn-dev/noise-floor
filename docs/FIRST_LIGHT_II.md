@@ -11,6 +11,12 @@ Double-click [Try Both Rifles.bat](../Try%20Both%20Rifles.bat) and choose **1** 
 
 Both take standard or subsonic rounds. Find an SKS in police loot, gun lockers, hunting cabins or hunter loot. You can also make one at a workbench with the Gunsmith perk. The damage, timing, crafting cost and drop weights are initial balance choices.
 
+### Working the bolt
+
+On the range, press **2** and fire once. Your right hand leaves the trigger, lifts the handle, pulls the bolt back, pushes it forward and locks it down. The support hand stays under the wood. Hold aim through the shot to see the rifle lower and return to the scope. The full motion takes the original one second between shots. There is no extra key. A dry click leaves the handle alone. Switching guns, reloading or inspecting cancels the cycle and restores the grip.
+
+The [local replay](../.shots/first-light-ii/bolt/index.html) follows the same motion from three angles. Space pauses. The arrow keys step one frame. The stills below the replay include all five ranged weapons and the pistol’s new two-handed grip. For a live view without a scope, start the private launcher and choose **3** for Main Street.
+
 Old hunting rifles and Old Pete’s Deer Rifle keep their saved identities, ammo and parts. Co-op requires two copies of this trial. The previous family preview cannot read a character carrying an SKS, so this trial has its own network compatibility tag. Keep saves made here in the trial profile.
 
 ## Take a walk
@@ -69,7 +75,9 @@ These ranges are draw settings. They do not measure frame time. Low still builds
 
 The [two-rifle gallery](../.shots/first-light-ii/rifles/index.html) has 27 in-game views from this private checkout. In the [side-by-side view](../.shots/first-light-ii/rifles/pair.png), the SKS is above the hunting rifle. Open the [pistol profile](../.shots/first-light-ii/rifles/pistol-profile.png) to see how the heel now angles back. Press **B** in the gallery to switch between matched views.
 
-The [focused run](../.shots/first-light-ii/rifles/check.log) passed 2,853 checks across 17 files. A held firing input spent one SKS round, a second press spent the next and switching rifles preserved both counts. The save test restored the fitted SKS alongside Old Pete’s rifle. Separate host and guest processes passed a local SKS reload session and a hunting rifle reconnect session. Play across two PCs and the final weapon balance remain untested. The hunting rifle dips at the hip and plays two bolt sounds between shots. The bolt handle itself stays fixed.
+The [rifle split run](../.shots/first-light-ii/rifles/check.log) passed 2,853 checks across 17 files. A held firing input spent one SKS round, a second press spent the next and switching rifles preserved both counts. The save test restored the fitted SKS alongside Old Pete’s rifle. Separate host and guest processes passed a local SKS reload session and a hunting rifle reconnect session. Play across two PCs and the final weapon balance remain untested.
+
+The [bolt and hand run](../.shots/first-light-ii/bolt/check.log) passed 5,853 checks in 18 files. The range test samples the one-second cycle at 60 steps, including contact with the moving knob, the fixed support hand, the return to scope and changing weapons. The hand tests measure the posed glove vertices. The [capture](../.shots/first-light-ii/bolt/engine.log) recorded 96 frames and 30 stills at 1280 × 720. This animation is for first-person shots. The separate reload sequence and other players’ third-person models are unchanged.
 
 ### Earlier art checks in the original First Light II checkout
 

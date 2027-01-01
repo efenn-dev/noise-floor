@@ -111,7 +111,8 @@ def paint(path):
     doc["asset"].setdefault("extras", {})["noise_floor_paint"] = "First Light II"
     buf = bytearray(raw[28+n:])
     views, accessors = doc["bufferViews"], doc["accessors"]
-    if len(doc["buffers"]) != 1 or len(doc["meshes"]) != 1:
+    split = path.stem == "hunting_rifle" and [m["name"] for m in doc["meshes"]] == ["hunting_rifle", "Bolt"]
+    if len(doc["buffers"]) != 1 or (len(doc["meshes"]) != 1 and not split):
         raise ValueError(path)
     if path.stem in ("hunting_rifle", "sks"):
         sculpt(doc, buf, path.stem == "sks")
@@ -129,7 +130,10 @@ def paint(path):
     body = path.stem in BODIES
     if body:
         eyes = read(parts["Eyes"]["POSITION"]).mean(axis=0)
-    for material, attr in parts.items():
+    surfaces = list(parts.items())
+    if path.stem == "hunting_rifle":
+        surfaces.append(("Gun Metal", doc["meshes"][1]["primitives"][0]["attributes"]))
+    for material, attr in surfaces:
         pos = read(attr["POSITION"])
         if path.stem == "shotgun" and material == "Gun Metal":
             # Match the satin finish used in play. The unpainted machined

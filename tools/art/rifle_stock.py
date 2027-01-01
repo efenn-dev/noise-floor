@@ -4,6 +4,8 @@ Use the Blender export's local space. Keep the metal from hunting_rifle.py,
 both sling loops, and the small dark insert at the front. Only the wood and
 soft end pad need new topology. No scene-time geometry generation.
 """
+from copy import deepcopy
+
 import numpy as np
 
 
@@ -147,6 +149,57 @@ def surface(keys, steps):
     return (np.vstack(verts), np.vstack(normals), np.vstack(coords), np.array(faces))
 
 
+def _separate_bolt(doc, data, metal):
+    """Give the three connected bolt parts their own pivot in the exported GLB."""
+    views, fields = doc["bufferViews"], doc["accessors"]
+    streams = dict(metal["attributes"], indices=metal["indices"])
+    arrays = {}
+    for key, idx in streams.items():
+        field = fields[idx]
+        view = field["bufferView"]
+        if field.get("byteOffset", 0) or "byteStride" in views[view]:
+            raise ValueError("Expected packed rifle streams")
+        dtype = {5121: "u1", 5123: "<u2", 5126: "<f4"}[field["componentType"]]
+        arrays[key] = np.frombuffer(data[view], dtype).reshape(field["count"], -1)
+    # In the centred Blender export this box isolates the side rail, lever
+    # and knob. Never separate a partial face or leave a second static lever.
+    x, y, z = arrays["POSITION"].T
+    moving = (x > -.0063) & (y > .005) & (y < .050) & (z > .059) & (z < .142)
+    faces = arrays["indices"].reshape(-1, 3)
+    if moving.sum() != 628 or np.any(moving[faces].any(1) != moving[faces].all(1)):
+        raise ValueError("Review bolt bounds after changing hunting_rifle.py")
+    pivot = [-.0011141, .0448, .11325]
+    knob = [.036, -.031, 0.]
+    bolt = deepcopy(metal)
+    for key, idx in streams.items():
+        field = fields[idx]
+        original = field["bufferView"]
+        added = deepcopy(field)
+        added["bufferView"] = len(views)
+        views.append(deepcopy(views[original]))
+        data.append(b"")
+        if key == "indices":
+            bolt[key] = len(fields)
+        else:
+            bolt["attributes"][key] = len(fields)
+        fields.append(added)
+        for dest, keep in ((field, ~moving), (added, moving)):
+            if key == "indices":
+                values = (keep.cumsum()[faces[keep[faces].all(1)]] - 1).astype(faces.dtype).reshape(-1, 1)
+            else:
+                values = arrays[key][keep]
+            if key == "POSITION" and dest is added:
+                values -= pivot
+            dest["count"] = len(values)
+            if "min" in dest:
+                dest.update(min=values.min(0).tolist(), max=values.max(0).tolist())
+            data[dest["bufferView"]] = values.tobytes()
+    doc["meshes"].append(dict(name="Bolt", primitives=[bolt]))
+    doc["nodes"][0]["children"] = [1]
+    doc["nodes"].extend([dict(name="Bolt", mesh=1, translation=pivot, children=[2]),
+                         dict(name="Knob", translation=knob)])
+
+
 def sculpt(doc, buf, sks):
     """Replace complete tightly packed attribute streams, preserving all others."""
     views = doc["bufferViews"]
@@ -208,6 +261,8 @@ def sculpt(doc, buf, sks):
                 raise ValueError("Unexpected stock paint")
             paint["count"] = len(mesh[0])
             data[view] = bytearray(paint["count"] * 4)
+    if not sks and len(doc["meshes"]) == 1:
+        _separate_bolt(doc, data, parts["Gun Metal"])
     buf.clear()
     for view, raw in zip(views, data):
         view.update(byteOffset=len(buf), byteLength=len(raw))
