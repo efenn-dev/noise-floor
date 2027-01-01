@@ -10,6 +10,9 @@ extends RefCounted
 ## A tree's kind is "tree" (the town's leafy tree), "pine_tree" or "pine_tree_small"; props are rocks and bushes
 ## in the woods and fields, guardrails down both sides of the highway (open where Market Street joins it),
 ## concrete barriers across every road where it leaves the map, and a road sign at each junction.
+## The far land grew round it since: everything here still works from WorldMap.HEART and the roads there were then, so
+## every tree stands where it always did (felled ones are saved by where they stood). `open_up` is what the game draws:
+## the way out cleared (no barriers across the old exits, the old edge's tree belt thinned to a scatter).
 
 const WOODS_SPACING := 8.0
 const CLEARING_CHANCE := 0.18
@@ -56,8 +59,8 @@ static func generate(seed_value: int, keep_out: Array = [], later: Array = []) -
 	var field := 0
 	while field < FIELD_TREES and tries < FIELD_TREES * 20:
 		tries += 1
-		var p := Vector2(rng.randf_range(WorldMap.EXTENT.position.x, WorldMap.EXTENT.end.x),
-				rng.randf_range(WorldMap.EXTENT.position.y, WorldMap.EXTENT.end.y))
+		var p := Vector2(rng.randf_range(WorldMap.HEART.position.x, WorldMap.HEART.end.x),
+				rng.randf_range(WorldMap.HEART.position.y, WorldMap.HEART.end.y))
 		if _try(trees, p, rng, false):
 			field += 1
 	for p: Vector2 in _edge_points(rng):
@@ -77,14 +80,37 @@ static func generate(seed_value: int, keep_out: Array = [], later: Array = []) -
 	return {"trees": trees, "props": props, "wrecks": wrecks}
 
 
+## The countryside as it stands now the map goes on past it: `plan` (generate's) less the barriers across the roads that
+## used to end there, most of the old edge's tree belt (BELT_LEFT of it stays), and whatever grew where `clear` (a
+## Callable: Vector2 -> bool, the old railway) says nothing may.
+const BELT_LEFT := 0.2
+
+
+static func open_up(plan: Dictionary, clear: Callable) -> Dictionary:
+	var out := plan.duplicate()
+	var inner := WorldMap.HEART.grow(-EDGE_BELT - 3.0)
+	var stays := func(it: Dictionary) -> bool:
+		var p := Vector2(it["pos"].x, it["pos"].z)
+		if clear.call(p) or str(it["kind"]) == "concrete_barrier":
+			return false
+		if not str(it["kind"]) in ["tree", "pine_tree", "pine_tree_small"] or inner.has_point(p):
+			return true
+		if WorldMap.on_road(p, ROAD_CLEAR):  # the roads go on from here now
+			return false
+		return posmod(hash(Salvage.tree_id(it["pos"])), 1000) < BELT_LEFT * 1000.0
+	out["trees"] = (plan["trees"] as Array).filter(stays)
+	out["props"] = (plan["props"] as Array).filter(stays)
+	return out
+
+
 ## Adds a tree at `p` unless something must stay clear there. Returns whether it did.
 static func _try(trees: Array, p: Vector2, rng: RandomNumberGenerator, edge: bool) -> bool:
-	if not WorldMap.EXTENT.has_point(p) or WorldMap.on_road(p, ROAD_CLEAR) or _near_node(p):
+	if not WorldMap.HEART.has_point(p) or WorldMap.on_road(p, ROAD_CLEAR, true) or _near_node(p):
 		return false
 	for id: String in KEEP_CLEAR:
 		if (WorldMap.AREAS[id] as Rect2).grow(4.0).has_point(p):
 			return false
-	if not edge and WorldMap.EXTENT.grow(-EDGE_BELT).has_point(p) == false:
+	if not edge and WorldMap.HEART.grow(-EDGE_BELT).has_point(p) == false:
 		return false  # the belt is laid on its own
 	var in_woods := (WorldMap.AREAS["woods"] as Rect2).has_point(p)
 	var roll := rng.randf()
@@ -98,7 +124,7 @@ static func _try(trees: Array, p: Vector2, rng: RandomNumberGenerator, edge: boo
 
 static func _edge_points(rng: RandomNumberGenerator) -> Array:
 	var out: Array = []
-	var e := WorldMap.EXTENT
+	var e := WorldMap.HEART
 	var x := e.position.x + 4.0
 	while x < e.end.x - 4.0:
 		for z0: float in [e.position.y + 4.0, e.end.y - EDGE_BELT]:
@@ -128,8 +154,8 @@ static func _props(rng: RandomNumberGenerator, trees: Array) -> Array:
 		var tries := 0
 		while placed < int(want[1]) and tries < int(want[1]) * 20:
 			tries += 1
-			var p := Vector2(rng.randf_range(WorldMap.EXTENT.position.x, WorldMap.EXTENT.end.x),
-					rng.randf_range(WorldMap.EXTENT.position.y, WorldMap.EXTENT.end.y))
+			var p := Vector2(rng.randf_range(WorldMap.HEART.position.x, WorldMap.HEART.end.x),
+					rng.randf_range(WorldMap.HEART.position.y, WorldMap.HEART.end.y))
 			if not _clear(p) or taken.has(Vector2i(floori(p.x / 4.0), floori(p.y / 4.0))):
 				continue
 			out.append({"kind": want[0], "pos": Vector3(p.x, 0, p.y), "yaw": rng.randf_range(0, TAU),
@@ -139,17 +165,19 @@ static func _props(rng: RandomNumberGenerator, trees: Array) -> Array:
 	var hx: float = (hw["points"][0] as Vector2).x
 	var junction_z: float = (hw["points"][1] as Vector2).y
 	var half: float = float(hw["width"]) / 2.0 + 0.6
-	var z := WorldMap.EXTENT.position.y + BARRIER_INSET + 4.0
-	while z < WorldMap.EXTENT.end.y - BARRIER_INSET - 4.0:
+	var z := WorldMap.HEART.position.y + BARRIER_INSET + 4.0
+	while z < WorldMap.HEART.end.y - BARRIER_INSET - 4.0:
 		if absf(z - junction_z) > JUNCTION_GAP:
 			for side: float in [-1.0, 1.0]:
 				out.append({"kind": "guardrail", "pos": Vector3(hx + side * half, 0, z), "yaw": PI / 2.0, "scale": 1.0})
 		z += GUARDRAIL
 	for road: Dictionary in WorldMap.ROADS:
+		if road.get("far", false):
+			continue
 		var pts: Array = road["points"]
 		for end: int in [0, pts.size() - 1]:
 			var at: Vector2 = pts[end]
-			if WorldMap.EXTENT.grow(-1.0).has_point(at):
+			if WorldMap.HEART.grow(-1.0).has_point(at):
 				continue  # not at the map's edge
 			var inward: Vector2 = ((pts[1] if end == 0 else pts[end - 1]) as Vector2 - at).normalized()
 			var across := Vector2(-inward.y, inward.x)
@@ -177,7 +205,7 @@ static func _near_node(p: Vector2) -> bool:
 
 
 static func _clear(p: Vector2) -> bool:
-	if not WorldMap.EXTENT.grow(-6.0).has_point(p) or WorldMap.on_road(p, ROAD_CLEAR) or _near_node(p):
+	if not WorldMap.HEART.grow(-6.0).has_point(p) or WorldMap.on_road(p, ROAD_CLEAR, true) or _near_node(p):
 		return false
 	for id: String in KEEP_CLEAR:
 		if (WorldMap.AREAS[id] as Rect2).grow(4.0).has_point(p):
@@ -206,7 +234,7 @@ static func _junkyard(rng: RandomNumberGenerator, props: Array, wrecks: Array) -
 	while placed < 7 and tries < 200:
 		tries += 1
 		var p := Vector2(rng.randf_range(yard.position.x + 5, yard.end.x - 5), rng.randf_range(yard.position.y + 5, yard.end.y - 5))
-		if _near_node(p) or WorldMap.on_road(p, 3.0):
+		if _near_node(p) or WorldMap.on_road(p, 3.0, true):
 			continue
 		var clash := false
 		for w: Dictionary in wrecks:

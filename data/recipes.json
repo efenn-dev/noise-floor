@@ -14,6 +14,9 @@
 	"salvage_scrap": { "name": "Scrap metal", "time": 4.0, "in": {}, "out": { "scrap_metal": 1 } },
 	"pump_water": { "name": "Well water", "time": 10.0, "in": {}, "out": { "dirty_water": 1 } },
 	"pump_fuel": { "name": "Gas", "time": 45.0, "in": {}, "out": { "gas_can": 1 } },
+	"dig_coal": { "name": "Coal", "time": 4.0, "in": {}, "out": { "coal": 1 } },
+	"pump_crude": { "name": "Crude oil", "time": 6.0, "in": {}, "out": { "crude_oil": 1 } },
+	"refine_gas": { "name": "Gas", "time": 12.0, "in": { "crude_oil": 2 }, "out": { "gas_can": 1 } },
 	"saw_planks": { "name": "Planks", "time": 4.0, "in": {}, "out": { "plank": 1 } },
 	"collect_rain": {
 		"name": "Rainwater",

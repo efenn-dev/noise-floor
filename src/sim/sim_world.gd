@@ -186,6 +186,7 @@ var house_cells: Dictionary = {}
 var suburbs_skipped: Array = []
 ## W3d: the same for the countryside's buildings (the farmhouses, barns and the hunting cabin).
 var rural_skipped: Array = []
+var far_skipped: Array = []  # the far land's buildings this game does without, likewise (place_far)
 var scares: Scares  # S4: jumpscare stings (SoundView plays scares.fired)
 var _told_corpse := false  # S4: "dead zombies can be searched", once
 ## Bags dropped where the player died: {id: int, pos: Vector3, items: {item: count}}.
@@ -1442,6 +1443,36 @@ func place_rural(plan: Dictionary, lay_pieces: bool, taken: Dictionary = {}) -> 
 	return part
 
 
+## The far land (FarPlan.places): its farm and huts laid like the farms, then the old railway's track wherever nothing of
+## yours stands, unless `lay_pieces` is false (a save that already holds them); its wrecks and lockers either way.
+## Returns the plan less what was left out.
+func place_far(plan: Dictionary, lay_pieces: bool, taken: Dictionary = {}) -> Dictionary:
+	if lay_pieces:
+		far_skipped = []
+		for b: String in RuralPlan.buildings(plan):
+			for key: String in RuralPlan.building_keys(plan, b):
+				if taken.has(key) or build.pieces.has(key):
+					far_skipped.append(b)
+					break
+	var part := RuralPlan.without(plan, far_skipped)
+	if lay_pieces:
+		place_town(part)
+		place_props(part)
+		var was_muted := stats.muted
+		stats.muted = true
+		for r: Dictionary in part["rails"]:
+			var c: Vector2i = r["cell"]
+			var keys := ["o:%d:%d" % [c.x, c.y], "f:%d:%d" % [c.x, c.y]]
+			if not keys.any(func(k: String) -> bool: return taken.has(k) or build.pieces.has(k)):
+				build.restore(keys[0], {"id": "rail", "cell": c, "side": r["side"], "hp": data.buildables["rail"]["hp"], "town": true})
+		stats.muted = was_muted
+	for f: Dictionary in part["fixtures"]:
+		if str(f["table"]) != "":
+			loot.add(f["id"], f["table"], downtown_prop_pos(f))
+	place_country(part)
+	return part
+
+
 ## W3d: the countryside's wrecks (CountryPlan "wrecks", the same every game): each trunk can be searched.
 func place_country(country: Dictionary) -> void:
 	for w: Dictionary in country.get("wrecks", []):
@@ -2239,7 +2270,7 @@ func take_down(key: String) -> Dictionary:
 	return {"why": why, "id": piece["id"], "back": back, "to_crate": not refund.crates.is_empty()}
 
 
-## Loads gas cans into generator `key`; returns how many went in.
+## Loads fuel into generator `key`; returns how many went in.
 func load_generator(key: String) -> int:
 	if not build.pieces.has(key):
 		return 0
@@ -3331,6 +3362,8 @@ func _milestone_finished(id: String) -> String:
 ## anything no milestone wants stays on the belt. A milestone the belt finishes is announced as one handed in.
 func _sink_at_cell(cell: Vector2i, item: String) -> bool:
 	var key := "o:%d:%d" % [cell.x, cell.y]
+	if power.generators.has(key):
+		return power.feed(key, item)
 	if not build.pieces.has(key) or build.kind_of(build.pieces[key]["id"]) != "hub":
 		return false
 	var id := milestones.take(item)
@@ -3481,7 +3514,9 @@ func belt_target(cell: Vector2i, facing: int = -1) -> Dictionary:
 			link["kind"] = "crate"
 		elif build.pieces.has(key) and build.kind_of(build.pieces[key]["id"]) == "hub":
 			link["kind"] = "hub"
-	link["ok"] = link["kind"] in ["machine", "router", "turret", "bin", "crate", "hub"]
+		elif power.generators.has(key):
+			link["kind"] = "generator"
+	link["ok"] = link["kind"] in ["machine", "router", "turret", "bin", "crate", "hub", "generator"]
 	link["bad"] = link["kind"] in ["machine_side", "belt_backwards", "belt_side", "router_side"]
 	return link
 
@@ -3517,6 +3552,8 @@ func belt_link_words(link: Dictionary) -> String:
 			return "fills the storage crate"
 		"hub":
 			return "hands parts to the Hub"
+		"generator":
+			return "feeds the %s: it burns %s" % [what, data.item_name(data.buildables[build.pieces["o:%d:%d" % [to.x, to.y]]["id"]]["fuel"]).to_lower()]
 	return "leads nowhere yet"
 
 

@@ -57,6 +57,10 @@ const MODELS := {
 	"water_pump": "res://assets/models/water_pump.glb",
 	"fuel_pump": "res://assets/models/fuel_pump.glb",
 	"sawmill": "res://assets/models/sawmill.glb",
+	"coal_drill": "res://assets/models/coal_drill.glb",  # tools/art/far_land.py
+	"pumpjack": "res://assets/models/pumpjack.glb",
+	"refinery": "res://assets/models/refinery.glb",
+	"coal_generator": "res://assets/models/coal_generator.glb",
 	"smelter": "res://assets/models/smelter.glb",
 	"rain_collector": "res://assets/models/rain_collector.glb",
 	"purifier": "res://assets/models/purifier.glb",
@@ -431,8 +435,12 @@ func _add_part(body: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshI
 	return part
 
 
+const TRACK_SEEN := 260.0
+
+
 ## A model's separate parts (tools/art/kit.py) become the body's own children, where FactoryView
-## looks for them: "Lamp" (recoloured, so it gets an unshared material) and a turret's "Head" (aimed).
+## looks for them: "Lamp" (recoloured, so it gets an unshared material), a turret's "Head" (aimed) and the pumpjack's
+## "Beam" (nodding).
 func _add_model(body: StaticBody3D, id: String) -> void:
 	var model := (load(MODELS[id]) as PackedScene).instantiate() as Node3D
 	model.name = "Model"
@@ -441,7 +449,10 @@ func _add_model(body: StaticBody3D, id: String) -> void:
 	BeltLook.dress(model)
 	if MODEL_TINTS.has(id):
 		tint_model(model, MODEL_TINTS[id])
-	for part_name in ["Lamp", "Head"]:
+	if id == "rail":  # the old railway is a thousand squares long: past this the haze and the grass have them
+		for m: Node in model.find_children("*", "MeshInstance3D", true, false):
+			(m as MeshInstance3D).visibility_range_end = TRACK_SEEN
+	for part_name in ["Lamp", "Head", "Beam"]:
 		var part := model.get_node_or_null(part_name) as MeshInstance3D
 		if part == null:
 			continue

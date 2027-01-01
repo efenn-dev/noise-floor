@@ -4,6 +4,9 @@ extends Node3D
 ## machine (green working, amber output full, red wants power but has none) and on each generator
 ## (green running), and the power wires between connected pieces.
 
+const NOD := 0.2  # how far a pumpjack's beam rocks either way (radians)
+const NOD_SPEED := 2.6  # radians of its crank a second at a normal seep
+
 var sim: SimWorld
 var build_view: BuildView
 var ports: PortView  # its chutes stop and roll with the belts they belong to (optional)
@@ -41,6 +44,21 @@ func _process(delta: float) -> void:
 	_draw_lamps()
 	_draw_wires()
 	_draw_turrets()
+	_nod_beams(delta)
+
+
+## A working pumpjack's beam rocks up and down on its pivot; it stops where it is when the machine does.
+func _nod_beams(delta: float) -> void:
+	for cell: Vector2i in sim.factory.machines:
+		var m: Factory.Machine = sim.factory.machines[cell]
+		if m.id != "pumpjack" or not m.crafting or not m.powered:
+			continue
+		var body := build_view.body_for("o:%d:%d" % [cell.x, cell.y])
+		var beam := body.find_child("Beam", true, false) as Node3D if body != null else null
+		if beam != null:
+			var turn := float(beam.get_meta("turn", 0.0)) + delta * NOD_SPEED * m.node_rate
+			beam.set_meta("turn", turn)
+			beam.rotation.x = sin(turn) * NOD
 
 
 ## Turret heads swing toward their target; each shot leaves a brief tracer.
@@ -177,7 +195,7 @@ func _riders_of(item: String) -> MultiMeshInstance3D:
 		node.multimesh = MultiMesh.new()
 		node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 		node.multimesh.mesh = BeltLook.item_mesh(item)
-		node.custom_aabb = AABB(Vector3(-600, -10, -600), Vector3(1200, 40, 1200))  # they move every frame: never measured
+		node.custom_aabb = NavBaker.EVERYWHERE  # they move every frame: never measured
 		add_child(node)
 		_riders[item] = node
 	return _riders[item]

@@ -23,7 +23,7 @@ const PIECES := ["foundation", "wall", "ramp", "door", "barricade", "belt", "sme
 		# F2: the Hub and the rescue
 		"hub", "radio_mast",
 		# F1: extractors (built on resource nodes)
-		"salvager", "water_pump", "fuel_pump", "sawmill",
+		"salvager", "water_pump", "fuel_pump", "sawmill", "coal_drill", "pumpjack", "refinery", "coal_generator",
 		# M15: automated defense (mouse wheel)
 		"crossbow_turret", "rifle_turret", "hopper", "motion_sensor", "noise_sensor", "floodlight", "noisemaker",
 		"bear_trap", "tripwire", "electric_fence", "repair_station",

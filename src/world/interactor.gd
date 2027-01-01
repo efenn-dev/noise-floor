@@ -232,7 +232,14 @@ func interact() -> String:
 			return last_message
 		"generator":
 			var n := sim.load_generator(target_key)
-			last_message = ("Loaded %d gas can%s" % [n, "s" if n > 1 else ""]) if n > 0 else "No gas cans (G on a car siphons some)"
+			var fuel := str(sim.data.buildables[sim.build.pieces[target_key]["id"]]["fuel"])
+			if n > 0:
+				last_message = "Loaded %d %s" % [n, "gas can%s" % ("s" if n > 1 else "") if fuel == "gas_can" else sim.data.item_name(fuel).to_lower()]
+			elif int(sim.power.generators[target_key]["cans"]) >= sim.power.room_for(target_key):
+				last_message = "It's full"
+			else:
+				last_message = "No gas cans (G on a car siphons some)" if fuel == "gas_can" else "No %s: %s" % [
+						sim.data.item_name(fuel).to_lower(), sim.data.items[fuel].get("where", "")]
 			return last_message
 		"stove":
 			last_message = sim.stove_interact(target_key)  # M16
@@ -457,13 +464,18 @@ func status_text() -> String:
 	elif kind == "generator":
 		var g: Dictionary = sim.power.generators[target_key]
 		var net := sim.power.network_of(target_key)
-		var loud := sim.loudness_of("generator", target_key)
+		var gid: String = sim.build.pieces[target_key]["id"]
+		var gas: bool = str(sim.data.buildables[gid]["fuel"]) == "gas_can"
+		var loud := sim.loudness_of(gid, target_key)
 		var boxed := bool(g.get("boxed", false))
-		lines.append("Generator · %s · %d gas cans + %ds in the tank · loudness %d%s" % [
-				"running at %d%%" % roundi(g["load"] * 100.0) if g["running"] else "idle", g["cans"], roundi(g["fuel"]),
+		lines.append("%s · %s · %d %s + %ds %s · loudness %d%s" % [sim.data.buildables[gid]["name"],
+				"running at %d%%" % roundi(g["load"] * 100.0) if g["running"] else "idle", g["cans"],
+				"gas cans" if gas else sim.data.item_name(sim.data.buildables[gid]["fuel"]).to_lower(),
+				roundi(g["fuel"]), "in the tank" if gas else "in the fire",
 				roundi(loud), _muffle_tag(g["muffled"], boxed)])
 		lines.append(_network_line(net) + "   " + _heard_line(target_key, loud))
-		lines.append("[E] load gas cans" + _muffle_hint(g["muffled"], boxed))
+		lines.append("[E] load %s (or run a belt into it)" % ("gas cans" if gas else sim.data.item_name(sim.data.buildables[gid]["fuel"]).to_lower())
+				+ _muffle_hint(g["muffled"], boxed))
 	elif kind == "stove":  # M16
 		var st: Dictionary = sim.climate.stoves[target_key]
 		lines.append("Stove · %s · %d plank%s waiting · heats %d m · loudness %d" % [

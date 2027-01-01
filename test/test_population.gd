@@ -99,6 +99,21 @@ func test_map_screen_opens_draws_and_closes() -> void:
 	check(MapScreen.to_map(r, WorldMap.EXTENT.position).distance_to(r.position) < 0.01, "the north-west corner at the top left")
 	check(MapScreen.to_map(r, WorldMap.EXTENT.end).distance_to(r.end) < 0.01, "the south-east corner at the bottom right")
 	check(MapScreen.to_map(r, Vector2(0, -400)).y < MapScreen.to_map(r, Vector2(0, 200)).y, "north is up")
+	map.look(1.0, Vector2(700, 0))
+	eq(map.view(), WorldMap.EXTENT, "as far out as it goes: the whole map, whatever you were looking at")
+	map.look(4.0, Vector2(5000, 0))
+	near(map.view().end.x, WorldMap.EXTENT.end.x, "closer, it stops at the map's edge", 0.01)
+	map.look(3.0, Vector2(10, 20))
+	map._root.size = Vector2(1920, 1080)
+	var spot := MapScreen.map_rect(map._root.size).get_center() + Vector2(120, -60)
+	var under := func() -> Vector2:
+		var mr := MapScreen.map_rect(map._root.size)
+		return map.view().position + (spot - mr.position) / mr.size * map.view().size
+	var was: Vector2 = under.call()
+	map.wheel(2.0, spot)
+	check(map.zoom > 4.0, "the wheel comes closer")
+	check((under.call() as Vector2).distance_to(was) < 0.5, "and what's under the pointer stays there")
+	check(map.gaps.size() > 900, "with no track laid the whole old railway shows as missing")
 	var press := InputEventAction.new()
 	press.action = "map"
 	press.pressed = true

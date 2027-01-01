@@ -2,6 +2,36 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — The bigger map, with coal and oil
+
+Emmitt: "Start on the bigger map with coal and oil", after "I want to make the world big like Satisfactory with rails we can build to transport goods or people across the map".
+
+**Built:**
+- **Nine times the ground.** The map is now 2.2 by 2.3 km. The town and everything round it stands exactly where it did, down to each tree; the wall of trees at the old edge is thinned out and the roads run on.
+- **New places:** the coal hills (north-west), the oil field (north-east), a rail yard by East Street's north end, a big pine forest (west), a far farm (south-west) and two more stretches of highway. A headframe, a derrick, old pumpjacks and oil tanks show you where to go once you're close; the map gets you there.
+- **Coal and oil:** both can be got by hand (E, or swing at a coal seam). The **coal drill** opens after the salvager, the **pumpjack** after the fuel pump.
+- **Coal generator** (after the coal drill): 300 W, and loud. A belt can feed it, so a drill, a few belts and a generator run themselves once started with a lump or two. Belts feed the gas generator too.
+- **Refinery** (after the pumpjack): two barrels of crude oil make a can of gas.
+- **An old railway** runs from the coal hills and from the oil field to the rail yard, with about one square in ten missing. Mend the gaps, put a station at each end, and a cart brings it home. The map shows the gaps as red dots.
+- **The map (M) zooms** with the mouse wheel and drags.
+- **Carts are faster:** 10 m/s, was 6.
+
+**Changed on the way:**
+- Waves now count only the living zombies within 500 m of the noise toward their limit. Before, a crowd on the other side of the map could hold a wave back.
+- The salvager, sawmill, water pump and fuel pump were silent to you (never to zombies). They hum now.
+
+**Older saves** get the new land once, laid round whatever you've built. They still open in the build before this one.
+
+**Try it on the PC:** `play.bat --demo-coal --time=12` (a coal plant at the hills), `play.bat --at=coal --time=12`, `play.bat --at=oil --time=12`, `play.bat --map --time=12`.
+
+**Found by the logs, not by a failing test:** the navigation server printed "4142 edge errors" in five test files. A `NavigationRegion3D` tells the server where it stands a physics frame late, and not at all while the game is paused, so the 1036 flat ground tiles could all lie on one spot while the zombies' paths were worked out. `NavBaker._put` now tells the server itself, before the tile gets its mesh (`test_nav_tiles.gd`). In a loaded game the far tiles bake in the background for about ten seconds, as they always did in a new one; until then a zombie out there has no path and walks straight.
+
+**Tests:** new `test_far_land.gd`, `test_far_world.gd` (the running game, a new one and an older save), `test_coal_oil.gd` and `test_nav_tiles.gd`. Every test file and both linked-copy checks ran on 31 December: one outdated count (`test_furniture_world.gd` left out the far land's furniture), corrected. After the navigation fix, the files that use it ran again and passed.
+
+**Known gaps:** the ground is flat everywhere (the coal hills are spoil heaps, not hills); no lake and no new town; nothing needs steel or plastic yet; you can't ride the cart. A truck carries almost 800 m by day, so driving one brings in the dead of the new places as well.
+
+**Next:** riding the cart, then the recruitable helper. Each waits for Emmitt's word.
+
 ## 2026-12-31 — The first railway
 
 Emmitt: "First railway: track laid like belts, one cart, two stations that load and unload crates".

@@ -71,13 +71,27 @@ func network_of(key: String) -> Dictionary:
 	return networks[_network_of[key]] if _network_of.has(key) else {}
 
 
-## Loads fuel into a generator from `inv`, up to MAX_CANS. Returns how many went in.
+## How many cans (or lumps of coal) generator `key` holds: its "fuel_max".
+func room_for(key: String) -> int:
+	return int(data.buildables[build.pieces[key]["id"]]["fuel_max"])
+
+
+## One `item` off a belt into generator `key`: whether it took it.
+func feed(key: String, item: String) -> bool:
+	if not generators.has(key) or str(data.buildables[build.pieces[key]["id"]]["fuel"]) != item \
+			or int(generators[key]["cans"]) >= room_for(key):
+		return false
+	generators[key]["cans"] += 1
+	return true
+
+
+## Loads fuel into a generator from `inv`, as much as it holds. Returns how many went in.
 func load_fuel(key: String, inv: Inventory) -> int:
 	if not generators.has(key):
 		return 0
 	var g: Dictionary = generators[key]
 	var fuel: String = data.buildables[build.pieces[key]["id"]]["fuel"]
-	var n := mini(inv.count(fuel), MAX_CANS - g["cans"])
+	var n := mini(inv.count(fuel), room_for(key) - g["cans"])
 	if n > 0 and inv.remove(fuel, n):
 		g["cans"] += n
 		return n
@@ -190,7 +204,7 @@ func noise_sources() -> Array:
 	return out
 
 
-## Full gas cans that were in generator `key` when it was removed (once).
+## The fuel (full cans, coal) that was in generator `key` when it was removed (once).
 func take_refund(key: String) -> int:
 	var n: int = _refunds.get(key, 0)
 	_refunds.erase(key)

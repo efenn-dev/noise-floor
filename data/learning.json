@@ -22,6 +22,10 @@
 		"belt_slope": "belt",
 		"rail": "belt",
 		"rail_station": "rail",
+		"coal_drill": "salvager",
+		"coal_generator": "coal_drill",
+		"pumpjack": "fuel_pump",
+		"refinery": "pumpjack",
 		"rain_collector": "workbench",
 		"planter": "rain_collector",
 		"water_tap": "rain_collector"
