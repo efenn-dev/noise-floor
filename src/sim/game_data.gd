@@ -113,6 +113,7 @@ func load_from(raw_items: Dictionary, raw_buildables: Dictionary, raw_kit: Dicti
 			"watts_out": float(b.get("watts_out", 0.0)),  # power a generator or panel makes
 			"fuel": b.get("fuel", ""),
 			"burn_time": float(b.get("burn_time", 0.0)),  # seconds of full load per fuel item
+			"fuel_max": int(b.get("fuel_max", PowerGrid.MAX_CANS)),  # how many of them a generator holds
 			"reach": float(b.get("reach", 0.0)),          # how far a power pole connects
 			"damage": float(b.get("damage", 0.0)),        # trap: per second; turret: per shot
 			"slow": float(b.get("slow", 1.0)),            # trap: speed factor for zombies on it

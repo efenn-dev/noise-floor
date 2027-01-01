@@ -15,9 +15,10 @@ extends Node3D
 ##   --slab=N              with --build=foundation: lay N x N squares at a time (1, 2 or 4)
 ##   --demo-logistics      F3: a loaded belt line on bare ground ahead, through a splitter into three crates
 ##   --demo-rails          a short railway ahead: a loading station with a full crate, a corner, an unloading station
+##   --demo-coal           a coal plant at the coal hills with you in front of it: a drill, belts, a generator they feed, a pole
 ##   --demo-carts          F5: a home cart stop ahead-left and a pickup 30 m up the road with a crate of scrap
 ##   --zoop=N              F3: with --build, hold a drag preview: a run of N pieces ending where you aim
-##   --at=PLACE            W3a: stand at a named spot on the bigger map (AT_PLACES: market, south, highway, woods, farms, west, junkyard, timber; W3b downtown, police, gas; W3c east; W3d farm, cabin)
+##   --at=PLACE            W3a: stand at a named spot on the bigger map (AT_PLACES: market, south, highway, woods, farms, west, junkyard, timber; W3b downtown, police, gas; W3c east; W3d farm, cabin; the far land coal, oil, coalroad, railyard, farfarm, forest)
 ##                        (0,0 = north, level; +yaw turns left, +pitch looks up)
 ##   --flashlight          start with the flashlight on
 ##   --graphics=Q          V1: low, medium or high for this run only (not saved), for screenshots
@@ -81,9 +82,10 @@ const STASH_CELL := Vector2i(1, 3)  # just east of the spawn point
 const ROADSIDE_ZOMBIES := 8  # W3e: wandering the roads between the places (a new game)
 const PERK_PICK_CLOSE := 12.0  # F4: a zombie this close (m) closes the perk pick (P13: the prompted skill tree)
 ## The area the zombie navmesh covers. W3a: the whole bigger map (WorldMap.EXTENT), in NavBaker tiles.
-const NAV_BOUNDS := AABB(Vector3(-360, -1, -460), Vector3(720, 13, 760))
-const GROUND_SIZE := Vector2(840, 880)  # W3a: x -420..420, z -520..360 (centred at GROUND_Z), past the map's edge
-const GROUND_Z := -80.0
+const NAV_BOUNDS := AABB(Vector3(-1088, -1, -1280), Vector3(2176, 13, 2368))
+const GROUND_SIZE := Vector2(3200, 3320)  # past the map's edge by as far as you can see (centred at GROUND_Z)
+const GROUND_Z := -100.0
+const FAR_ROADSIDE := 10  # zombies wandering the far land's roads
 ## W3a: --at=PLACE spots: [feet position, yaw, pitch] (yaw 0 = north, +90 = west).
 const AT_PLACES := {
 	"market": [Vector3(4, 0, 66), -70.0, 0.0],        # Market Street, looking east toward downtown
@@ -100,6 +102,12 @@ const AT_PLACES := {
 	"downtown": [Vector3(20, 0, 58), 12.0, -4.0],     # W3b: on Market Street, the grocery ahead and to the right
 	"police": [Vector3(20, 0, 63), 180.0, -4.0],      # W3b: on Market Street, looking south at the police station
 	"gas": [Vector3(69, 0, 62), 180.0, -8.0],         # W3b: at the gas station's pumps
+	"coal": [Vector3(-548, 0, -826), 20.0, 3.0],      # the far land: the coal hills, the mine's headframe ahead
+	"oil": [Vector3(768, 0, -226), -45.0, 3.0],       # the oil field, a rich seep ahead and the derrick behind it
+	"coalroad": [Vector3(-300, 0, -737), 90.0, 0.0],  # on the coal road, on the way to the mine
+	"railyard": [Vector3(108, 0, -124), 0.0, -4.0],   # where the old railway's two lines end
+	"farfarm": [Vector3(-300, 0, 596), 180.0, -4.0],  # the far farm's drive
+	"forest": [Vector3(-620, 0, -300), 90.0, 0.0],    # the pine forest, from the west road
 }
 
 var sim: SimWorld
@@ -136,6 +144,10 @@ var rural_town_view: TownView  # W3d: the farmhouses' and cabin's roofs
 var rural_view: RuralView  # W3d: the barns' roofs and the fixtures
 var rural_scatter: CountryView  # W3d: corn, field fences, yard hay
 var road_view: RoadView  # W3a: the bigger map's new roads
+var far: Dictionary = {}  # FarPlan.places (the far land's farm, huts, wrecks and old railway) less any buildings a save had built over
+var far_view: FarView
+var far_town_view: TownView  # its farmhouse's and huts' roofs
+var far_rural_view: RuralView  # its barn's roof and the fixtures
 var country_view: CountryView  # W3a: woods, field trees, highway wrecks, the map's edge
 var country: Dictionary = {}
 var node_view: NodeView  # F1: resource nodes (their models and yellow spots)
@@ -274,6 +286,7 @@ func _ready() -> void:
 	_build_downtown(not (_loaded and SaveGame.holds_downtown(save)))  # W3b: likewise downtown
 	_build_suburbs(_loaded and SaveGame.holds_suburbs(save), save)  # W3c: and West and East Street
 	_build_rural(_loaded and SaveGame.holds_rural(save), save)  # W3d: and the farms and the hunting cabin
+	_build_far(_loaded and SaveGame.holds_far(save), save)
 	_build_country()  # W3a: the bigger map round the town (nothing in it is saved: the same land every game)
 	_build_player(args)
 	_build_building(args)
@@ -541,6 +554,8 @@ func _ready() -> void:
 	if args.has("horde-mind"):
 		base_log_screen.open()  # horde brains: --horde-mind shows what the horde learned (with --horde-learned=N)
 	if args.has("map"):
+		if str(args["map"]).is_valid_float():
+			map_screen.zoom = float(args["map"])  # --map=1: the whole of it
 		map_screen.open()  # W3e: --map, for screenshots
 	if args.has("tower"):
 		_setup_tower(args["tower"])  # M17a: --tower[=N], N phases done and the next one's materials in your pockets
@@ -872,6 +887,10 @@ func apply_season(season: String) -> void:
 		downtown_view.apply_season(season)
 	if country_view != null:
 		country_view.apply_season(season)
+	if far_view != null:
+		far_view.apply_season(season)
+		far_town_view.apply_season(season)
+		far_rural_view.apply_season(season)
 
 
 ## Q2: 1 while the camera is under a roof (TownView knows the house cells and the factory hall), else 0.
@@ -887,6 +906,8 @@ func indoor_fog_target() -> float:
 		return 1.0  # W3c: in a West or East Street house
 	if rural_view != null and (rural_view.is_under_roof(cam.global_position) or rural_town_view.is_under_roof(cam.global_position)):
 		return 1.0  # W3d: in a barn, a farmhouse or the cabin
+	if far_view != null and (far_rural_view.is_under_roof(cam.global_position) or far_town_view.is_under_roof(cam.global_position)):
+		return 1.0
 	return 1.0 if town_view.is_under_roof(cam.global_position) else 0.0
 
 
@@ -1312,6 +1333,8 @@ func _apply_save(save: Dictionary) -> void:
 		sim.spawn_house_zombies(suburbs)  # W3c: and West and East Street's
 	if not SaveGame.holds_rural(save):
 		_spawn_rural_zombies()  # W3d: and the countryside's
+	if not SaveGame.holds_far(save):
+		_spawn_far_zombies()
 	if not SaveGame.holds_supplies(save):
 		sim.spawn_guardians()  # R1b: the named dead are new to this save
 	player.position = sim.player_pos
@@ -1324,7 +1347,8 @@ func _apply_save(save: Dictionary) -> void:
 		if Vector2(to.x, to.z).length() > 0.5:
 			player.set_look(rad_to_deg(atan2(-to.x, -to.z)), 0.0)
 	node_view.drop_missing()  # a deposit new to the map stays out of your base
-	nav.bake_now()  # the saved base changes where zombies can walk
+	nav.bake_near(player.position)  # the saved base changes where zombies can walk: here first, the rest in the background
+	far_view.catch_up(player.position)
 	_apply_time()
 	sim.add_message("Loaded: day %d, %s" % [sim.clock.day, sim.clock.clock_text()], 3.0)
 
@@ -1501,7 +1525,8 @@ func _build_country() -> void:
 		list.append(Vector2(n["prop_pos"].x, n["prop_pos"].z))
 	for sp: Dictionary in sim.supplies.truck_cfg().get("spots", []):  # R1b: nor where a supply truck may land
 		keep_out.append(Vector2(float(sp["pos"][0]), float(sp["pos"][1])))
-	country = CountryPlan.generate(sim.seed_value, keep_out, later)
+	country = CountryPlan.open_up(CountryPlan.generate(sim.seed_value, keep_out, later), func(p: Vector2) -> bool:
+		return FarPlan.near_old_rail(p) or (WorldMap.AREAS["rail_yard"] as Rect2).has_point(p))
 	sim.place_country(country)  # W3d: the wrecks' trunks can be searched
 	country_view = CountryView.new()
 	country_view.name = "CountryView"
@@ -1592,6 +1617,70 @@ func _build_rural(held: bool, save: Dictionary) -> void:
 	add_child(rural_scatter)
 	rural_scatter.setup({"props": rural["outdoor"]}, false)
 	sim.know_houses({"houses": town["houses"] + suburbs["houses"] + rural["houses"]})
+
+
+## The far land (FarPlan): its buildings laid as pieces like the farms (unless the save holds them), the old railway, and
+## FarView, which grows the rest round you as you go.
+func _build_far(held: bool, save: Dictionary) -> void:
+	var full := FarPlan.places(sim.seed_value)
+	var taken := {}
+	if held:
+		sim.far_skipped = Array(save["far_skipped"])
+	elif _loaded:
+		for p: Dictionary in save.get("pieces", []):
+			taken[str(p.get("key", ""))] = true
+	far = sim.place_far(full, not held, taken)
+	for c: Dictionary in far["containers"]:
+		var fridge: bool = c["table"] == "fridge"
+		var box := _add_container(c["id"], c["table"], SimWorld.town_container_pos(c), Vector3(0.7, 1.6, 0.7),
+				Color(0.85, 0.85, 0.8) if fridge else Color(0.55, 0.42, 0.3))
+		var out := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)][c["side"]] as Vector2
+		_dress(box, "fridge" if fridge else "cabinet", atan2(out.x, out.y))
+	far_town_view = TownView.new()
+	add_child(far_town_view)
+	far_town_view.setup(far, sim.build)
+	far_rural_view = RuralView.new()
+	add_child(far_rural_view)
+	far_rural_view.setup(sim, far)
+	far_view = FarView.new()
+	far_view.name = "FarView"
+	add_child(far_view)
+	far_view.setup(sim, far)
+	sim.know_houses({"houses": town["houses"] + suburbs["houses"] + rural["houses"] + far["houses"]})
+
+
+func _spawn_far_zombies() -> void:
+	sim.spawn_house_zombies(far)
+	sim.spawn_park_zombies({"zombies": far["yard_zombies"] + WorldMap.roadside_zombies(sim.seed_value, FAR_ROADSIDE, true)})
+
+
+## The navmesh tiles with more on them than grass and trees (NavBaker.busy_tiles): all of the old map, and in the far
+## land whatever is built or stands there. Track doesn't count: you walk over it.
+func _busy_tiles() -> Dictionary:
+	var out := {}
+	var mark := func(x: float, z: float, r: float) -> void:
+		var lo := NavBaker.tile_of(Vector3(x - r, 0, z - r))
+		var hi := NavBaker.tile_of(Vector3(x + r, 0, z + r))
+		for tz in range(lo.y, hi.y + 1):
+			for tx in range(lo.x, hi.x + 1):
+				out[Vector2i(tx, tz)] = true
+	var heart := WorldMap.HEART
+	for tz in range(floori(heart.position.y / NavBaker.TILE), ceili(heart.end.y / NavBaker.TILE)):
+		for tx in range(floori(heart.position.x / NavBaker.TILE), ceili(heart.end.x / NavBaker.TILE)):
+			out[Vector2i(tx, tz)] = true
+	for key: String in sim.build.pieces:
+		if sim.build.pieces[key]["id"] != "rail":
+			var at := sim.build.piece_center(key)
+			mark.call(at.x, at.z, 2.0)
+	for b: Dictionary in far["big"]:
+		var size: Vector3 = FarPlan.SIZES[b["model"]]
+		mark.call(b["pos"].x, b["pos"].z, maxf(size.x, size.z) * float(b["scale"]) * 0.75)
+	for list: Array in [far["wrecks"], far["fixtures"], far["outdoor"].filter(func(o: Dictionary) -> bool: return o["kind"] != "corn_row")]:
+		for it: Dictionary in list:
+			mark.call(it["pos"].x, it["pos"].z, 3.0)
+	for n: Dictionary in sim.resource_nodes:
+		mark.call(n["prop_pos"].x, n["prop_pos"].z, 5.0)
+	return out
 
 
 ## W3d: a zombie in one of the farmhouses or the cabin (house-style), one in each barn, two in each field, one by
@@ -1794,7 +1883,7 @@ func _build_building(args: Dictionary) -> void:
 		sim.inventory.give_all({"clean_water": 1, "chips": 1, "bandage": 1})
 	build_view = BuildView.new()
 	add_child(build_view)
-	for p: Dictionary in town["pieces"] + town["factory"]["pieces"] + park.get("pieces", []) + downtown.get("pieces", []) + suburbs.get("pieces", []) + rural.get("pieces", []):
+	for p: Dictionary in town["pieces"] + town["factory"]["pieces"] + park.get("pieces", []) + downtown.get("pieces", []) + suburbs.get("pieces", []) + rural.get("pieces", []) + far.get("pieces", []):
 		build_view.styles[TownPlan.piece_key(p)] = p["style"]  # brick, siding, plaster, factory, floor; M17a park_brick, corrugated
 	build_view.setup(sim.build)
 	builder = BuildController.new()
@@ -1848,6 +1937,8 @@ func _build_building(args: Dictionary) -> void:
 		_place_demo_floors()
 	if args.has("demo-belts"):
 		_place_demo_belts()
+	if args.has("demo-coal"):
+		_build_demo_coal()
 	if args.has("demo-carts"):
 		_place_demo_carts()
 	if args.has("demo-rails"):
@@ -1983,6 +2074,22 @@ func _place_demo_carts() -> void:
 		(crate as Inventory).add("scrap_metal", 30)
 
 
+## --demo-coal: a coal plant that runs itself at the coal hills' first seam, and you in front of it: the drill's coal goes
+## along three belts into a generator, which powers the drill. Two lumps start it.
+func _build_demo_coal() -> void:
+	var seam := sim.resource_node("coal_hills_1")
+	var c: Vector2i = seam["cell"]
+	var stock := Inventory.new()
+	stock.give_all({"metal_plate": 200, "nails": 200, "scrap_metal": 200, "plank": 200, "coal": 2})
+	for p: Array in [["coal_drill", 0, 0], ["belt", 1, 0], ["belt", 2, 0], ["belt", 3, 0], ["foundation", 4, 0], ["coal_generator", 4, 0], ["power_pole", 2, -2]]:
+		var why := sim.build.place(p[0], c + Vector2i(p[1], p[2]), BuildGrid.Side.EAST, stock)
+		if why != "":
+			push_warning("--demo-coal: %s: %s" % [p[0], why])
+	sim.power.load_fuel(sim.build.key_for("coal_generator", c + Vector2i(4, 0)), stock)
+	player.position = Vector3(seam["pos"].x + 4.0, 0.05, seam["pos"].z + 7.5)
+	player.set_look(0.0, -10.0)
+
+
 ## --demo-rails: a railway ahead of you: a station with crates of goods to your left, track across and round a corner,
 ## and a station with an empty crate to your right. Built from a stock.
 func _place_demo_rails() -> void:
@@ -2059,10 +2166,11 @@ func _place_demo_base() -> void:
 func _build_zombies(args: Dictionary) -> void:
 	nav = NavBaker.new()
 	add_child(nav)
-	nav.setup(self, NAV_BOUNDS, build_view)  # W3a: tiles; the pieces re-read on their own
+	nav.setup(self, NAV_BOUNDS, build_view, _busy_tiles)  # W3a: tiles; the pieces re-read on their own
 	var t0 := Time.get_ticks_usec()
 	nav.bake_near(player.global_position)  # where you are now; the rest of the map bakes in the background
 	first_bake_ms = (Time.get_ticks_usec() - t0) / 1000.0
+	far_view.catch_up(player.global_position)  # after the bake: its trees aren't for the navmesh
 	if DisplayServer.get_name() != "headless":
 		print("Town: %d town pieces laid (houses and factory), %d park pieces, first navmesh bake %.0f ms" % [town_pieces,
 				park_pieces, first_bake_ms])
@@ -2083,6 +2191,7 @@ func _build_zombies(args: Dictionary) -> void:
 			sim.spawn_house_zombies(suburbs)  # W3c: one in about a third of West and East Street's houses
 			_spawn_rural_zombies()  # W3d: in a farmhouse or the cabin, the barns, the fields
 			sim.spawn_park_zombies({"zombies": WorldMap.roadside_zombies(sim.seed_value, ROADSIDE_ZOMBIES)})  # W3e: on the roads between
+			_spawn_far_zombies()
 	if args.has("zombie"):
 		var v := String(args["zombie"]).split(",")
 		for i in range(0, v.size() - 1, 2):

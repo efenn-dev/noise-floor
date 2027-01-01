@@ -14,9 +14,9 @@ const BEACON_PORT := 40612
 const REFRESH_HZ := 10.0
 const STATE_HZ := 20.0
 const BEACON_EVERY := 1.0
-# Older trials lack the rail pieces, cart refresh and swap action. Filter them
-# during discovery and the handshake even when both copies say "dev build".
-const GAME_TAG := "noise-floor-rail-flight-1"
+# Both copies must have the same world and the same actions. Change this with either, so that an older copy isn't
+# offered during discovery or let in by the handshake, even when both say "dev build".
+const GAME_TAG := "noise-floor-far-land-1"
 const JOIN_FILE := "user://net_join.json"
 const MAX_PEERS := 4
 ## Milliseconds without an answer before the other side counts as gone. A joiner's PC stands still while it builds the

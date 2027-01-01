@@ -196,7 +196,8 @@ func test_the_round_trip() -> void:
 	var trip := _until(sim, 60.0, func() -> bool:
 		top[0] = maxf(top[0], absf(c["v"]))
 		return c["d"] >= sim.rails.length_of(a))
-	near(top[0], float(data.buildables["rail_station"]["speed"]), "it gets up to speed", 0.2)
+	# (on a line this short it's slowing for the far station before it's flat out)
+	near(top[0], minf(float(data.buildables["rail_station"]["speed"]), sqrt(Railway.PULL * sim.rails.length_of(a))), "it gets up to speed", 0.2)
 	check(trip > 3.0 and trip < 12.0, "and is there in %.1f s" % trip)
 	_until(sim, 20.0, func() -> bool: return c["cargo"].is_empty())
 	eq((w["to"] as Inventory).count("scrap_metal"), 100, "unloaded into the other crate")

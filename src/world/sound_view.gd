@@ -17,12 +17,14 @@ const LOOPS := {"smelter": "hum_smelter", "press": "hum_press", "purifier": "hum
 		"tower_hammer": "hum_press", "tower_pump": "engine_generator",
 		"cart": "engine_car",  # F5: a supply cart on the road
 		"rail_cart": "rail_roll",
+		"salvager": "hum_press", "sawmill": "hum_press", "water_pump": "hum_purifier", "fuel_pump": "hum_purifier",
+		"coal_drill": "hum_smelter", "pumpjack": "hum_press", "refinery": "hum_purifier", "coal_generator": "engine_generator",
 		"horn_truck": "horn"}  # R1b: a crashed truck's stuck horn (the one-off, looped: _looped)
 const STEPS := ["step_1", "step_2", "step_3", "step_4"]
 const EVENTS := {"footstep_walk": STEPS, "footstep_sprint": STEPS, "melee_hit": ["hit_body"],
 		"block": ["bash"],  # V15: a guarded hit reuses the existing solid thud
 		"zombie_bash": ["bash"], "wreck": ["bash"], "door": ["door"], "horn": ["horn"],
-		"gather_scrap_heap": ["bash"], "gather_timber": ["bash"],  # P5: pulling scrap, chopping planks
+		"gather_scrap_heap": ["bash"], "gather_timber": ["bash"], "gather_coal_seam": ["bash"],  # P5: pulling scrap, chopping planks
 		# M14: guns (the sim's shot loudness sets the volume) and the reload click
 		"gunshot_pistol": ["shot_pistol"], "gunshot_rifle": ["shot_rifle"],
 		"gunshot_shotgun": ["shot_shotgun"], "gunshot_crossbow": ["shot_crossbow"],

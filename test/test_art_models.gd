@@ -21,7 +21,7 @@ func test_models_fit_their_pieces() -> void:
 		var meshes := root.find_children("*", "MeshInstance3D", true, false)
 		var lamp := root.get_node_or_null("Lamp")
 		var head := root.get_node_or_null("Head")
-		var signs := 2 if id == "rail_station" else 0  # one board for loading, one for unloading
+		var signs := 2 if id == "rail_station" else (1 if id == "pumpjack" else 0)  # a board for loading and one for unloading; the beam
 		check(meshes.size() <= 2 + signs, "%s is one merged mesh plus its lamp or head (%d meshes)" % [id, meshes.size()])
 		if data.buildables[id]["kind"] in ["machine", "generator"]:
 			check(lamp is MeshInstance3D, "%s has a Lamp directly under the model root" % id)

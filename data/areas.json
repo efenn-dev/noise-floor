@@ -10,5 +10,12 @@
 	"farm_south": {"name": "South farm", "loot": 1.3, "kind": "farm"},
 	"highway": {"name": "Highway", "loot": 1.3, "kind": "road"},
 	"woods": {"name": "The woods", "loot": 1.4, "kind": "woods"},
-	"cabin": {"name": "Hunting cabin", "loot": 1.5, "kind": "cabin"}
+	"cabin": {"name": "Hunting cabin", "loot": 1.5, "kind": "cabin"},
+	"rail_yard": {"name": "Old rail yard", "loot": 1.2, "kind": "industry"},
+	"coal_hills": {"name": "Coal hills", "loot": 1.6, "kind": "coal"},
+	"oil_field": {"name": "Oil field", "loot": 1.6, "kind": "oil"},
+	"pine_forest": {"name": "Pine forest", "loot": 1.5, "kind": "woods"},
+	"south_farm_far": {"name": "Far farm", "loot": 1.6, "kind": "farm"},
+	"highway_north": {"name": "Highway north", "loot": 1.5, "kind": "road"},
+	"highway_south": {"name": "Highway south", "loot": 1.5, "kind": "road"}
 }

@@ -21,6 +21,7 @@ ENTRIES = {
     "Play Noise Floor": "",
     # Lay the practice line in the open yard, clear of the house at (-5, -5).
     "Try the Railway": "-- --demo-rails --time=12 --zombies=0 --no-hints --cam=1.5,0,15.5,0,-6",
+    "Try the Coal Plant": "-- --demo-coal --time=12 --no-hints",
     "Try Diversion": "res://scenes/diversion.tscn",
     "Shooting Range": "res://scenes/flight_range.tscn",
 }
@@ -50,7 +51,7 @@ if not "%result%"=="0" (
 exit /b %result%
 """)
     write_windows(folder / "README.txt", f"""NOISE FLOOR   /   Family preview {revision}
-Railway and Ballistics III
+Bigger map, railway and Ballistics III
 
 PLAY TOGETHER
 1. Extract this entire ZIP to a new local folder on each Windows PC.
@@ -65,6 +66,7 @@ This build has no updater. Keep both players on {revision}.
 
 QUICK SOLO PRACTICE
 Try the Railway.bat     Watch the cart make a delivery. Use E at a station to reverse the line.
+Try the Coal Plant.bat  A drill, a belt and a generator that keep each other going.
 Try Diversion.bat       Shoot the STEEL marker with the crossbow, then walk to EXIT 02.
                         T resets the drill. Compare TIMBER or try N for night.
 Shooting Range.bat      Practice bullet travel, drop and hit locations. G toggles spread.
@@ -117,7 +119,7 @@ def build(engine, out):
     git("archive", "--format=zip", "-0", "--output=" + str(src), commit, "--", *CONTENT)
     with zipfile.ZipFile(src) as source:
         source.extractall(game)
-    (game / "version.txt").write_text(pin + "  Family preview - Railway and Ballistics III\n", encoding="utf-8")
+    (game / "version.txt").write_text(pin + "  Family preview - Bigger map, railway and Ballistics III\n", encoding="utf-8")
     (game / "override.cfg").write_text(
         '[application]\nconfig/use_custom_user_dir=true\nconfig/custom_user_dir_name="' + PROFILE + '"\n',
         encoding="utf-8")

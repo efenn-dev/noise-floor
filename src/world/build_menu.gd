@@ -28,10 +28,10 @@ static var _small: Dictionary = {}  # F5: small_icon's cache
 const GROUPS := [
 	["Base", ["foundation", "wall", "ramp", "soundproof_wall", "door", "barricade", "bed", "storage", "workbench", "stove", "electric_heater"]],
 	["Hub", ["hub", "radio_mast"]],
-	["Factory", ["belt", "belt_slope", "belt_lift", "splitter", "merger", "smelter", "press", "rain_collector", "purifier", "planter", "canner", "water_tap"]],
+	["Factory", ["belt", "belt_slope", "belt_lift", "splitter", "merger", "smelter", "press", "rain_collector", "purifier", "planter", "canner", "refinery", "water_tap"]],
 	["Railway", ["rail", "rail_station"]],
-	["Extractors", ["salvager", "water_pump", "fuel_pump", "sawmill", "cart_stop"]],
-	["Power", ["generator", "solar_panel", "power_pole", "dusk_timer"]],
+	["Extractors", ["salvager", "water_pump", "fuel_pump", "sawmill", "coal_drill", "pumpjack", "cart_stop"]],
+	["Power", ["generator", "coal_generator", "solar_panel", "power_pole", "dusk_timer"]],
 	["Defense", ["spikes", "nail_turret", "crossbow_turret", "rifle_turret", "hopper", "motion_sensor", "noise_sensor",
 			"floodlight", "noisemaker", "bear_trap", "tripwire", "electric_fence", "repair_station"]],
 ]
@@ -41,8 +41,8 @@ const GROUP_NOTES := {
 	"Factory": "Most machines need power. Snap belts to blue inputs and orange outputs, or press E to move stock by hand.",
 	"Railway": "Connect two stations with track. The cart picks up goods from crates by the blue station and delivers them to crates by the orange station.",
 	"Hub": "Press E at the Hub to unlock more machines. Select a locked piece to see which milestone you need.",
-	"Extractors": "Built on a resource node's yellow spot (no foundation): scrap heaps, farm wells, fuel tankers, timber stands. Before you have one, E on the node gathers by hand. Loud: an outpost draws zombies.",
-	"Power": "A generator (E loads gas cans) or a solar panel, plus a power pole within reach of what it feeds.",
+	"Extractors": "Built on a resource node's yellow spot (no foundation): scrap heaps, farm wells, fuel tankers, timber stands, coal seams, oil seeps. Before you have one, E on the node gathers by hand. Loud: an outpost draws zombies.",
+	"Power": "A generator (gas cans or coal, by hand or by belt) or a solar panel, plus a power pole within reach of what it feeds.",
 	"Defense": "Press E on a turret to load or take ammo. Belts and hoppers can keep it supplied while you’re away.",
 }
 ## One plain line per piece (test_build_menu.gd checks every piece has one).
@@ -74,6 +74,10 @@ const BLURBS := {
 	"water_pump": "Pumps dirty water from a farm well. Needs power. Build it on a well's yellow spot.",
 	"fuel_pump": "Draws gas cans out of a crashed fuel tanker. Needs power. Build it on a tanker's yellow spot.",
 	"sawmill": "A portable bandsaw mill: logs from a timber stand into planks. Loud. Needs power. Build it on a timber stand's yellow spot.",
+	"coal_drill": "Digs coal out of a coal seam, nonstop. Very loud. Needs power. Build it on a coal seam's yellow spot.",
+	"pumpjack": "Pumps crude oil out of an oil seep. Needs power. Build it on an oil seep's yellow spot.",
+	"refinery": "Crude oil into gas cans: two in, one out. Needs power.",
+	"coal_generator": "Burns coal for 300 W, three times a gas generator. Load it with E, or run a belt of coal into it. Very loud.",
 	"press": "Plates into nails, wall panels, repair kits or casings (R switches). Needs power.",
 	"rain_collector": "Fills with rainwater over time. Quiet.",
 	"purifier": "Rainwater into clean water. Needs power.",

@@ -88,6 +88,12 @@ static func holds_rural(d: Dictionary) -> bool:
 	return int(d.get("version", 0)) >= FIRST_WITH_RURAL
 
 
+## True if the save already holds the far land's buildings and old railway (and its zombies). No VERSION of its own: a copy
+## of the game from before it still loads the save.
+static func holds_far(d: Dictionary) -> bool:
+	return d.has("far_skipped")
+
+
 ## W3c: true if the save already holds West and East Street's houses (and their zombies).
 static func holds_suburbs(d: Dictionary) -> bool:
 	return int(d.get("version", 0)) >= FIRST_WITH_SUBURBS
@@ -206,6 +212,7 @@ static func to_dict(sim: SimWorld) -> Dictionary:
 		"crates": crates,
 		"suburbs_skipped": sim.suburbs_skipped.duplicate(),  # W3c
 		"rural_skipped": sim.rural_skipped.duplicate(),  # W3d
+		"far_skipped": sim.far_skipped.duplicate(),  # the far land: having this at all says its pieces are in here (holds_far)
 		"crate_gear": crate_gear,
 		"generators": sim.power.generators,
 		"stoves": sim.climate.to_dict(),
@@ -423,6 +430,8 @@ static func apply(sim: SimWorld, d: Dictionary) -> String:
 		sim.suburbs_skipped = Array(d.get("suburbs_skipped", []))
 	if holds_rural(d):  # W3d, likewise
 		sim.rural_skipped = Array(d.get("rural_skipped", []))
+	if holds_far(d):
+		sim.far_skipped = Array(d["far_skipped"])
 	for key: String in d["crates"]:
 		if sim.storages.has(key):
 			sim.storages[key].give_all(_ints(d["crates"][key]))

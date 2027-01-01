@@ -14,12 +14,15 @@ const MARK_SIZE := 1.9
 const PROP_BOXES := {  # the models' boxes (tools/art/f1_models.py), for colliders and placeholders
 	"scrap_heap": Vector3(3.6, 1.7, 3.2), "well": Vector3(1.7, 1.5, 1.7),
 	"fuel_tanker": Vector3(8.4, 3.2, 2.8), "timber_stand": Vector3(3.4, 1.3, 2.2),
+	"coal_seam": Vector3(4.2, 2.4, 3.4), "oil_seep": Vector3(4.3, 0.5, 3.2),  # tools/art/far_land.py
 }
-const PROP_SURFACES := {"scrap_heap": "Steel", "fuel_tanker": "Steel", "well": "Concrete", "timber_stand": "Timber"}
+const PROP_SURFACES := {"scrap_heap": "Steel", "fuel_tanker": "Steel", "well": "Concrete", "timber_stand": "Timber",
+	"coal_seam": "Concrete", "oil_seep": "Ground"}
 ## Where the sign's foot stands inside its model's box: a corner the model leaves empty.
 const SIGN_AT := {
 	"scrap_heap": Vector3(1.55, 0, 1.35), "well": Vector3(0.78, 0, 0.78),
 	"fuel_tanker": Vector3(-3.9, 0, 1.25), "timber_stand": Vector3(1.5, 0, 0.95),
+	"coal_seam": Vector3(-2.0, 0, 1.6), "oil_seep": Vector3(1.0, 0, 1.45),
 }
 const SIGN_HEIGHT := 7.4  # to the lamp: over the roofs
 const PICTURE_AT := {"fuel_tanker": 4.4}  # height of the picture box's middle: just over the model (3.4 for the rest)

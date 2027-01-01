@@ -74,9 +74,15 @@ func spawn_starting(pos: Vector3, indoors: bool) -> ZombieBrain:
 
 
 func alive_count() -> int:
+	return alive_near(Vector3.ZERO, INF)
+
+
+## The living within `reach` metres (flat) of `at`.
+func alive_near(at: Vector3, reach: float) -> int:
 	var n := 0
 	for id: int in zombies:
-		if not zombies[id].is_dead():
+		var z: ZombieBrain = zombies[id]
+		if not z.is_dead() and Vector2(z.pos.x - at.x, z.pos.z - at.z).length() <= reach:
 			n += 1
 	return n
 

@@ -23,7 +23,7 @@ const READS := ["add_message", "alpha", "all_asleep", "as_player", "belt_link_wo
 		"swing_cooldown", "vault_fraction", "weapon_stats", "when_text", "window_in_reach", "wreck_type", "zombie_within"]
 ## Setting the world up, or a picture of it (command-line flags): a joiner's copy does these before it has a host.
 const SETUP := ["add_car", "add_player", "enable_horde_brains", "give_debug_kit", "know_houses", "place_country",
-		"place_downtown", "place_factory", "place_park", "place_props", "place_rural", "place_start_stash", "place_street",
+		"place_downtown", "place_factory", "place_far", "place_park", "place_props", "place_rural", "place_start_stash", "place_street",
 		"place_suburbs", "place_town", "place_truck", "reveal_container", "set_vault_fraction", "spawn_downtown_zombies",
 		"spawn_guardians", "spawn_house_zombies", "spawn_old_pete", "spawn_park_zombies", "step", "update"]
 
