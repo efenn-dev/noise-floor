@@ -69,6 +69,13 @@ function Get-Fingerprint([string]$text) {
     return ""
 }
 
+# The network drive and the fallback server may carry different releases.
+# Old manifests have only a display name and fingerprint.
+function Get-PortableRevision([string]$text) {
+    if ($text -match '(?m)^revision ([0-9]{1,12})\r?$') { return [long]$Matches[1] }
+    return 0
+}
+
 function Send-SessionLogs([string]$src) {
     try {
         $sessions = Join-Path $env:APPDATA "Godot\app_userdata\Noise Floor\sessions"
@@ -176,6 +183,15 @@ try {
         Write-Host "Noise Floor is up to date."
         return
     }
+    $revisionFile = Join-Path $Here "game\portable-revision.txt"
+    $incoming = Get-PortableRevision $zipFrom["text"]
+    if (Test-Path -LiteralPath $revisionFile) {
+        $current = Get-PortableRevision ([System.IO.File]::ReadAllText($revisionFile))
+        if ($incoming -le $current) {
+            Write-Host "This source has no newer release. Keeping your installed version."
+            return
+        }
+    }
     Write-Host ""
     Write-Host "Updating Noise Floor to: $remote"
     Write-Host "This takes about a minute. Please don't close this window."
@@ -199,6 +215,10 @@ try {
     [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $tmp)
     $new = Join-Path $tmp "NoiseFloor"
     if (-not (Test-Path -LiteralPath (Join-Path $new "game\project.godot"))) { throw "the new copy looks incomplete" }
+    if ($incoming -gt 0) {
+        $packed = Get-PortableRevision ([System.IO.File]::ReadAllText((Join-Path $new "game\portable-revision.txt")))
+        if ($packed -ne $incoming) { throw "the release number in the zip does not match" }
+    }
     Write-Host "  3/3 Putting it in place..."
     if (-not (Same-Godot (Join-Path $new "godot") $Here)) { Install-Part (Join-Path $new "godot") $Here "godot" }
     Install-Part (Join-Path $new "game") $Here "game"

@@ -32,6 +32,7 @@ const EVENTS := {"footstep_walk": STEPS, "footstep_sprint": STEPS, "melee_hit": 
 		"reload": ["reload"], "gun_mod": ["click"],  # V23: a small part-fit handling click
 		# M15: a decoy noisemaker is a horn; a tripwire bell borrows the click until it gets its own sound
 		"noisemaker": ["horn"], "bell": ["click"],
+		"wayline_ping": ["wayline_ping"], "homeward_pa": ["homeward_pa"],
 		"weapon_break": ["weapon_break"],  # V9: a weapon snapping
 		"bottle_break": ["bottle_break"], "pipe_bomb": ["pipe_bomb"],
 		"glass_break": ["glass_break"], "glass_clear": ["glass_break"],
@@ -39,7 +40,7 @@ const EVENTS := {"footstep_walk": STEPS, "footstep_sprint": STEPS, "melee_hit": 
 		"strike_stone": ["strike_stone"], "strike_ground": ["strike_ground"],
 		"vault": STEPS, "wood_hit": ["bash"], "wood_break": ["wood_break"],  # W2, V17
 		"chop": ["chop"], "tree_fall": ["tree_fall"], "metal_strip": ["metal_strip"]}  # P11
-const CHOREOGRAPHED_RELOADS: Array[String] = ["pistol", "hunting_rifle", "shotgun", "crossbow"]
+const CHOREOGRAPHED_RELOADS: Array[String] = ["pistol", "hunting_rifle", "sks", "shotgun", "crossbow"]
 ## Gunshots are 85-95 loud, so the usual boost would blare: they play this much under their level instead.
 const GUN_BOOST := -8.0
 ## One-offs play this much above their loudness level; footsteps much less (Emmitt: the first ones

@@ -132,6 +132,7 @@ static func snapshot(p_sim: SimWorld) -> Dictionary:
 func refresh(dt: float) -> Dictionary:
 	var d := {"clock": [sim.clock.time_of_day, sim.clock.day], "players": [], "zombies": [], "belts": [], "machines": [],
 			"cars": [], "acks": acks.duplicate(), "heat": sim.director.heat}
+	d["homeward"] = sim.homeward.panel()
 	var was := sim.active
 	for i in sim.players.size():
 		var s: PlayerSlot = sim.players[i]
@@ -393,7 +394,10 @@ func run_action(i: int, d: Dictionary) -> void:
 	var args: Variant = d.get("args", [])
 	if not GuestWorld.ACTIONS.has(what) or not args is Array or sim.get_method_argument_count(what) != (args as Array).size():
 		return
-	if what == "fire_round":
+	if what == "locator_pulse":
+		if not args[0] is bool or int(d.get("n", 0)) <= int(acks.get(i, 0)):
+			return
+	elif what == "fire_round":
 		if int(d.get("n", 0)) <= int(acks.get(i, 0)):
 			return
 		if not (args[0] is Vector3 and args[1] is Vector3 and args[2] is int and args[3] is bool and args[4] is int):
@@ -403,12 +407,12 @@ func run_action(i: int, d: Dictionary) -> void:
 	var s: PlayerSlot = sim.players[i]
 	var at: Variant = d.get("at")
 	var face: Variant = d.get("face")
-	if at is Vector3 and face is Vector3 and not s.stats.dead:
+	if what != "locator_pulse" and at is Vector3 and face is Vector3 and not s.stats.dead:
 		apply_player_state(sim, i, at, face, flags(s))
 	_keep_pace(s, what)
 	var before := s.messages
 	s.messages = []
-	sim.noise.told = i
+	sim.noise.told = -1 if what == "locator_pulse" else i
 	var out: Variant = sim.as_player(i, sim.callv.bind(what, args))
 	sim.noise.told = -1
 	if d.has("said") and str(d["said"]) != str(out):
@@ -619,6 +623,8 @@ static func _lay(p_sim: SimWorld, d: Dictionary, local: int, guest: GuestWorld) 
 			if p_sim.carts.carts.has(key):
 				p_sim.carts.carts[key] = d["carts"][key]
 	p_sim.rails.set_running(d.get("rails", {}))
+	if d.has("homeward"):
+		p_sim.homeward.set_panel(d["homeward"])
 	if d.has("projectiles") and (guest == null or guest.acked >= guest.seq):  # else my own shot isn't in it yet
 		p_sim.projectiles = d["projectiles"]
 		p_sim.thrown = d["thrown"]

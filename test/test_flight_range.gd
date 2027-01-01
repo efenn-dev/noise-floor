@@ -114,8 +114,23 @@ func test_rifle_uses_the_distant_head_even_after_switching_weapons() -> void:
 	await _stop()
 
 
+func test_only_a_successful_hunting_rifle_shot_cycles_the_bolt() -> void:
+	for base: String in ["hunting_rifle", "sks"]:
+		_start(base)
+		shooter.fire()
+		sim.guns.tick(0.45, sim.inventory)
+		var cycle := shooter._cycle_bolt(base, true)
+		eq(cycle > 0.0, base == "hunting_rifle", base + " uses the right firing action")
+		shooter._cycle_bolt(base, false)
+		near(shooter._cycle_bolt(base, true), 0.0, "holstering cancels the bolt cues")
+		sim.guns.tick(1.0, sim.inventory)
+		eq(shooter.fire(), -2, "empty")
+		eq(shooter._bolt_uid, -1, "dry fire does not cycle")
+		await _stop()
+
+
 func test_thin_cover_stops_every_weapon_including_all_pellets() -> void:
-	for base: String in ["pistol", "hunting_rifle", "shotgun", "crossbow"]:
+	for base: String in ["pistol", "hunting_rifle", "sks", "shotgun", "crossbow"]:
 		_start(base)
 		var wall := StaticBody3D.new()
 		var cs := CollisionShape3D.new()
@@ -281,6 +296,36 @@ func test_private_range_opens_armed_and_uses_the_same_shooter() -> void:
 	eq(yard.sim.guns.base_id(), "shotgun", "change primary to shotgun")
 	yard.select_gun(1)
 	check(yard.sim.guns.scoped(), "the rifle keeps its scope")
+	var five := InputEventKey.new()
+	five.physical_keycode = KEY_5
+	five.pressed = true
+	tree.root.push_input(five)
+	five.pressed = false
+	tree.root.push_input(five)
+	eq(yard.sim.guns.base_id(), "sks", "key 5 selects the SKS")
+	yard.reset_lane()
+	InputSetup.assume_captured = true
+	var trigger := InputEventMouseButton.new()
+	trigger.button_index = MOUSE_BUTTON_LEFT
+	trigger.pressed = true
+	tree.root.push_input(trigger)
+	for i in 32:
+		await tree.physics_frame
+	eq(yard.shots, 1, "holding the trigger past the SKS cooldown does not fire again")
+	eq(yard.sim.guns.gun().loaded, 9, "exactly one round spent")
+	trigger.pressed = false
+	tree.root.push_input(trigger)
+	trigger.pressed = true
+	tree.root.push_input(trigger)
+	trigger.pressed = false
+	tree.root.push_input(trigger)
+	InputSetup.assume_captured = was
+	eq(yard.shots, 2, "a second press fires once")
+	yard.select_gun(1)
+	eq(yard.sim.guns.base_id(), "hunting_rifle", "the bolt action is still available")
+	eq(yard.sim.guns.gun().loaded, 5, "each primary keeps its own magazine")
+	yard.select_gun(4)
+	eq(yard.sim.guns.gun().loaded, 8, "swapping back preserves the partially used SKS")
 	yard.queue_free()
 	await tree.process_frame
 
@@ -314,7 +359,7 @@ func test_shotgun_travels_as_one_shell_with_eight_independent_hits() -> void:
 
 
 func test_level_shots_report_flight_time_and_drop_and_stop_at_max_range() -> void:
-	for base: String in ["pistol", "hunting_rifle", "shotgun", "crossbow"]:
+	for base: String in ["pistol", "hunting_rifle", "sks", "shotgun", "crossbow"]:
 		_start(base)
 		var events: Array = []
 		sim.flight.landed.connect(func(e: Dictionary) -> void: events.append(e))

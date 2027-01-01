@@ -2,6 +2,24 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — Homeward and the two rifles
+
+The October 1989 yard, Wayline 88 and survival gauges now share a build with the semi-auto SKS and the bolt-action hunting rifle. The firing hand cycles the hunting rifle and both hands have new pistol poses. [Field guide](HOMEWARD.md) · [Weapon notes](FIRST_LIGHT_II.md)
+
+Update both PCs before co-op. The portable launcher now compares release dates before installing a different build, so an older fallback cannot replace the updated game. Older saves start with an empty Homeward record. Existing hunting rifles retain their identity. A full shift on two PCs remains a playtest item.
+
+## 2026-12-31 — Homeward survival HUD, private trial
+
+The [Gate 04 walkthrough](HOMEWARD.md) now uses two bars for health and stamina, three dials for food, water and energy, and a strip for actions. The first warning accounts for bleeding, supplies, cold, energy, load and being in a vehicle. Hold Alt for exact readings if you turn the numbers off. The preference belongs to the local video settings. Try a sprint with J open, then a normal first day with tips on.
+
+The HUD reads the existing player, weather, carry and inventory state. The compact pockets display keeps hands and weight on screen. The full list is available with Tab and during building. This pass leaves the survival rules, save format and co-op protocol alone. The [remaining roadmap](FOUNDRY_ROADMAP.md) includes menu styling and a human readability check.
+
+## 2026-12-31 — Homeward R1 and R2, private trial
+
+Try `play.bat --demo-homeward --time=8.3 --no-hints` in this checkout or use the private Gate 04 launcher. The Wayline starts open in the trial. On a normal day press J on foot. F3 tunes six permanent resource types, P pings at your position, F2 calls the yard speaker. Gate 04 prints what it thinks it has accomplished. Its standby battery is independent of player power. See [the trial and milestones](HOMEWARD.md).
+
+The trial alone starts with three waiting shamblers. The gate counts real arrivals regardless of their reason for moving. The host owns the call, sound, recharge, count and save. This private copy builds on `325965e`, including the power-line and deposit changes. Both PCs need the Homeward build.
+
 ## 2026-12-31 — Power lines you run yourself, and no flags on the deposits
 
 Emmitt: "I want them like in Satisfactory where you have to connect power poles across large distances to get power connected. I wouldn't mind connecting power to each device that needs it either", and "I think we can remove the flags from the resource deposits" (a scanner that finds them is being made separately).

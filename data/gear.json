@@ -31,6 +31,7 @@
 		"headlamp": {"name": "Headlamp", "slot": "light", "weight": 0.2, "base": {"search_speed": 0.05}},
 		"pistol": {"name": "Pistol", "slot": "sidearm", "gun": "pistol", "weight": 1.0},
 		"hunting_rifle": {"name": "Hunting rifle", "slot": "primary", "gun": "hunting_rifle", "weight": 3.5},
+		"sks": {"name": "SKS", "slot": "primary", "gun": "sks", "weight": 3.8},
 		"shotgun": {"name": "Pump shotgun", "slot": "primary", "gun": "shotgun", "weight": 3.7},
 		"crossbow": {"name": "Crossbow", "slot": "primary", "gun": "crossbow", "weight": 3.2},
 		"oil_filter_suppressor": {"name": "Oil-filter suppressor", "slot": "part", "part": "oil_filter_suppressor", "weight": 0.3},

@@ -14,7 +14,7 @@ from rifle_stock import sculpt
 
 ROOT = Path(__file__).resolve().parents[2] / "assets" / "models"
 BODIES = ("zombie", "zombie_heavy", "zombie_short", "zombie_slim", "zombie_woman")
-GUNS = ("hunting_rifle", "shotgun", "crossbow")
+GUNS = ("hunting_rifle", "sks", "shotgun", "crossbow")
 STREAM = "First Light II wear"
 WHITE = np.ones(3)
 
@@ -78,13 +78,15 @@ def equipment(name, material, pos, normals):
     if material == "Gun Metal":
         # Lighter worn bevels against blued steel, with a little tarnish.
         shade = {"shotgun": [.50, .58, .59],
-                 "hunting_rifle": [.46, .46, .49], "crossbow": [.33, .43, .36]}
+                 "hunting_rifle": [.42, .48, .55], "sks": [.46, .46, .49], "crossbow": [.33, .43, .36]}
         colour = mix(colour, .98 - edge * 4, shade[name])
         colour = mix(colour, patina * .43, [.89, .53, .35])
-    elif material == "Gun Wood" and name == "hunting_rifle":
+    elif material == "Gun Wood" and name in ("hunting_rifle", "sks"):
         # Broad patches of oil and age under the fine texture. Keep the grip
         # darker than the comb, and the thumb-worn lip a lighter honey colour.
         colour = mix(colour, .72 - .15 * patina, [.97, .79, .61])
+        if name == "hunting_rifle":
+            colour *= [.52, .50, .55]  # smoked walnut on the bolt action
         colour = mix(colour, .84 * stain(z, y, .201, .002, .066, .047), [.54, .48, .43])
         colour = mix(colour, .38 * stain(z, y, .347, -.018, .043, .013), [.59, .45, .35])
         colour = mix(colour, .56 * stain(z, y, -.207, .004, .070, .007), [.37, .29, .22])
@@ -109,10 +111,11 @@ def paint(path):
     doc["asset"].setdefault("extras", {})["noise_floor_paint"] = "First Light II"
     buf = bytearray(raw[28+n:])
     views, accessors = doc["bufferViews"], doc["accessors"]
-    if len(doc["buffers"]) != 1 or len(doc["meshes"]) != 1:
+    split = path.stem == "hunting_rifle" and [m["name"] for m in doc["meshes"]] == ["hunting_rifle", "Bolt"]
+    if len(doc["buffers"]) != 1 or (len(doc["meshes"]) != 1 and not split):
         raise ValueError(path)
-    if path.stem == "hunting_rifle":
-        sculpt(doc, buf)
+    if path.stem in ("hunting_rifle", "sks"):
+        sculpt(doc, buf, path.stem == "sks")
 
     def read(index):
         a = accessors[index]
@@ -127,7 +130,10 @@ def paint(path):
     body = path.stem in BODIES
     if body:
         eyes = read(parts["Eyes"]["POSITION"]).mean(axis=0)
-    for material, attr in parts.items():
+    surfaces = list(parts.items())
+    if path.stem == "hunting_rifle":
+        surfaces.append(("Gun Metal", doc["meshes"][1]["primitives"][0]["attributes"]))
+    for material, attr in surfaces:
         pos = read(attr["POSITION"])
         if path.stem == "shotgun" and material == "Gun Metal":
             # Match the satin finish used in play. The unpainted machined

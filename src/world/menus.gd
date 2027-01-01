@@ -62,6 +62,9 @@ func _init() -> void:
 	heading.add_theme_constant_override("outline_size", 10)
 	heading.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02, 0.85))
 	_title.get_child(0).add_child(heading)
+	var date := _label("///   HOMEWARD     /     COUNTY RELAY     /     REV. OCT 1989", 16)
+	date.add_theme_color_override("font_color", Color("9ceccc"))
+	_title.get_child(0).add_child(date)
 	_title.get_child(0).add_child(_label("Machines make noise. Noise draws the dead.", 22))
 	_title.get_child(0).add_child(_spacer())
 	_continue_button = _button(_title, "Continue", func() -> void: open_slots(false))
@@ -147,8 +150,8 @@ func _init() -> void:
 	_pause.get_child(0).add_child(_status)
 
 	_build_join()  # Co-op B: the join screen, built with the others
-	_settings = _screen()
-	_build_settings(_settings.get_child(0))
+	_settings = _screen(true)
+	_build_settings(_settings.get_child(0).get_child(0))
 	hide_all()
 
 
@@ -364,6 +367,7 @@ func _slot_button_text(info: Dictionary) -> String:
 
 
 func _build_settings(box: VBoxContainer) -> void:
+	box.add_theme_constant_override("separation", 6)
 	box.add_child(_label("Settings", 48))
 	box.add_child(_spacer())
 	var sens_label := _label("", 22)
@@ -416,6 +420,16 @@ func _build_settings(box: VBoxContainer) -> void:
 	_objectives_check.add_theme_font_size_override("font_size", 22)
 	_objectives_check.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	box.add_child(_objectives_check)
+	var gauges := CheckBox.new()
+	gauges.name = "HudNumbers"
+	gauges.text = "Always show HUD numbers (hold Alt to check)"
+	gauges.button_pressed = Settings.hud_numbers
+	gauges.add_theme_font_size_override("font_size", 22)
+	gauges.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	gauges.toggled.connect(func(on: bool) -> void:
+		Settings.hud_numbers = on
+		settings_changed.emit())
+	box.add_child(gauges)
 	var brains := CheckBox.new()  # horde brains (an experiment, OFF by default; docs/HORDE_BRAINS.md)
 	brains.text = "Zombies that learn (experiment)"
 	brains.name = "HordeBrainsCheck"
@@ -475,7 +489,7 @@ func _build_settings(box: VBoxContainer) -> void:
 
 
 ## A full-screen dark panel with a centred column.
-func _screen() -> Control:
+func _screen(scrollable := false) -> Control:
 	var root := ColorRect.new()
 	root.color = Color(0.02, 0.02, 0.03, 0.82)
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -483,7 +497,16 @@ func _screen() -> Control:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.add_theme_constant_override("separation", 12)
-	root.add_child(box)
+	if scrollable:
+		var scroll := ScrollContainer.new()
+		scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+		scroll.follow_focus = true
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		root.add_child(scroll)
+		scroll.add_child(box)
+	else:
+		root.add_child(box)
 	add_child(root)
 	return root
 

@@ -27,7 +27,7 @@ extends Node3D
 ##   --blood=off|on        V32: blood sprays and stains off (or on) for this run only (not saved)
 ##   --hitboxes            V33: draw the zombies' bone hit zones (head red, body yellow, arms blue, legs green)
 ##   --weapon=BASE         V11: hold a mint melee weapon (pipe, bat, axe, machete, knife)
-##   --gun=BASE            V30: hold pistol, rifle, shotgun or crossbow (pete is the unique rifle)
+##   --gun=BASE            V30: hold pistol, rifle, sks, shotgun or crossbow (pete is the unique rifle)
 ##   --throw=ITEM          V30: ready pipe_bomb or bottle with its predicted arc visible
 ##   --drop=A,B,...        V34: lay these items or gear bases (rifle, jacket, axe...) in a row in front of you
 ##   --place=ITEM          V34: start placing ITEM (an item or a gear base) with its see-through ghost showing
@@ -47,6 +47,7 @@ extends Node3D
 ##   --vault-at=T          V17: face the nearest broken window and freeze its climb at fraction T (0-1)
 ##   --fists               V12: start bare-handed (your weapon goes to your pockets)
 ##   --build=PIECE         start in build mode holding PIECE (foundation or wall)
+##   --demo-homeward       start on foot facing the scrap heap and Gate 04 with a Wayline 88
 ##   --demo-base           pre-build a small base in front of the spawn point
 ##   --demo-factory        pre-build a smelter -> belts -> press line in front of spawn, loaded with scrap
 ##   --demo-farm           pre-build rain collector -> purifier and planter -> canner north of spawn
@@ -64,7 +65,7 @@ extends Node3D
 ##   --skills                        open the skills and perks screen (K in game)
 ##   --gear[=RARITY]                 a rolled gear piece (white, blue, yellow (default), gold, set) in your pockets,
 ##                                   shown in the inventory screen (M13)
-##   --mod-screen[=pistol|rifle]     that gun plus every part in pockets, with its modding panel open (V23)
+##   --mod-screen[=pistol|rifle|sks]     that gun plus every part in pockets, with its modding panel open (V23)
 ##   --zombie-type=TYPE              what --zombie spawns (shambler, runner, crawler, screamer, brute)
 ##   --zombie-body=A,B,...           the bodies --zombie's zombies wear, in order (default, heavy, slim, short, woman; V36)
 ##   --drive[=car_N]                 start in a car (car_0, a sedan, by default; wrecks can't be driven)
@@ -180,6 +181,7 @@ var _sun: DirectionalLight3D
 var _moon: DirectionalLight3D
 var _env: Environment
 var _first_light: FirstLight
+var locator: Wayline
 var _main_road: MeshInstance3D
 var _sky_mat: ProceduralSkyMaterial  # V1: its colours follow the sun (Atmosphere.sky_colors)
 var _ground_mesh: MeshInstance3D
@@ -204,14 +206,15 @@ var crosshair: Crosshair  # P2: shown with a gun in hand; the gap is the spread
 var scope_overlay: ScopeOverlay  # V39: the eyepiece and reticle while looking through a scope
 var _dot: ColorRect      # the centre dot, shown otherwise
 var _hold_ring: BuildController.HoldRing  # P12: fills round the dot while right-click is held on a piece
-var _keys_label: Label   # P3: the one-line key hint at the bottom, for what you're doing now
+const FieldHUD := preload("res://src/world/field_hud.gd")
+const FieldPrompts := preload("res://src/world/field_prompts.gd")
+var _prompts: FieldPrompts
+var _vitals: FieldHUD
 ## P3: the key hint line never gets longer than this (it drops its least useful keys first).
 const KEY_HINT_MAX := 110
-## S3: the hotbar's bottom edge sits this far above the window's bottom (the health and key-hint lines are
-## bottom-left under it, the first-game hints above it).
-const HOTBAR_BOTTOM := 92.0
+## Two four-pixel gutters between the slots, the gauges and the action keys.
+const HOTBAR_BOTTOM := FieldPrompts.HEIGHT + FieldHUD.HEIGHT + 8.0
 var _interact_label: Label
-var _health_label: Label
 var _hurt_flash: ColorRect
 var _death_label: Label
 var _last_health := 100.0
@@ -237,6 +240,9 @@ func _ready() -> void:
 	InputSetup.register()
 	Settings.load_settings()
 	var args := _parse_user_args()
+	if args.has("demo-homeward"):
+		args["cam"] = "11,0,14,-89,-2"
+		args["zombies"] = "0"
 	if _from_flags(args):
 		GameSession.keep_off_slots()
 	if not GameSession.skip_menu:
@@ -295,8 +301,16 @@ func _ready() -> void:
 	_build_player(args)
 	_build_building(args)
 	_dress_world()
+	sim.homeward.site(sim.build, save)
+	if sim.homeward.installed:
+		var gate := HomewardGate.new()
+		gate.setup(sim.homeward)
+		add_child(gate)
 	_build_zombies(args)
 	_build_hud()
+	locator = Wayline.new()
+	_hud.get_parent().add_child(locator)
+	locator.setup(sim, args.has("demo-homeward"))
 	inventory_screen = InventoryScreen.new()
 	add_child(inventory_screen)
 	inventory_screen.setup(sim)
@@ -344,12 +358,16 @@ func _ready() -> void:
 	if _wants_hints(args):
 		hints = Hints.new()
 		hints.setup(sim, inventory_screen, noise_overlay)
+		hints.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hints.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
 		hints.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		hints.position.y -= HOTBAR_BOTTOM + 84  # S3: above the hotbar
 		_hud.get_parent().add_child(hints)  # the HUD layer, so the title screen hides it too
 	if _loaded:
 		_apply_save(save)
+	var stash := build_view.body_for(sim.build.key_for("storage", STASH_CELL))
+	if stash != null:
+		HomewardGate.starter_kit(stash)
 	if args.has("objectives") and not args.has("no-hints"):
 		sim.guidance.debug_midway()
 		objectives_panel.force_visible = true
@@ -470,7 +488,7 @@ func _ready() -> void:
 	if args.has("mod-screen"):
 		_give_mod_screen(str(args["mod-screen"]))
 	elif args.has("gun") or args.has("workbench") or args.has("shoot") or args.has("aim"):
-		_give_gun(args.get("gun", ""), args.has("workbench"))  # M14: --gun[=pistol|rifle|pete], --workbench
+		_give_gun(args.get("gun", ""), args.has("workbench"))
 	if args.has("hub") or args.has("mast"):  # F2: for screenshots
 		var ahead := player.global_position - player.global_basis.z * 5.0
 		var cell := Vector2i(floori(ahead.x / BuildGrid.GRID), floori(ahead.z / BuildGrid.GRID))
@@ -595,7 +613,7 @@ func _give_rolled_gear(rarity: String) -> void:
 	inventory_screen.select_gear(piece["uid"])
 
 
-## --gun[=pistol|rifle|shotgun|crossbow|pete]: a loaded gun in its slot, raised and in your hands.
+## --gun[=pistol|rifle|sks|shotgun|crossbow|pete]: a loaded gun in its slot, raised and in your hands.
 ## It also supplies that gun's ammo. --workbench gives every part and the crafting ingredients
 ## the bench uses, fits a crude suppressor and opens the workbench screen (for screenshots and trying it).
 func _give_gun(which: String, bench: bool) -> void:
@@ -603,7 +621,7 @@ func _give_gun(which: String, bench: bool) -> void:
 	if which == "pete":
 		piece = sim.gear.roll_unique(RandomNumberGenerator.new(), "petes_deer_rifle")
 	else:
-		var gun_base: String = {"rifle": "hunting_rifle", "shotgun": "shotgun", "crossbow": "crossbow"}.get(which, "pistol")
+		var gun_base: String = {"rifle": "hunting_rifle", "sks": "sks", "shotgun": "shotgun", "crossbow": "crossbow"}.get(which, "pistol")
 		piece = sim.gear.make(gun_base, "civilian", "white")
 	sim.gear.pieces.append(piece)
 	sim.gear.equip(int(piece["uid"]))  # V14: a pistol lands in the sidearm slot, a rifle in primary
@@ -625,10 +643,10 @@ func _give_gun(which: String, bench: bool) -> void:
 		_open_workbench("")
 
 
-## --mod-screen[=pistol|rifle]: a bare gun and all five parts in pockets, selected in Tab so the
+## --mod-screen[=pistol|rifle|sks]: a bare gun and all parts in pockets, selected in Tab so the
 ## data-driven slot panel and stat deltas are ready for screenshots.
 func _give_mod_screen(which: String) -> void:
-	var gun_base := "hunting_rifle" if which == "rifle" else "pistol"
+	var gun_base: String = {"rifle": "hunting_rifle", "sks": "sks"}.get(which, "pistol")
 	var gun := sim.gear.make(gun_base, "civilian", "white")
 	sim.gear.pieces.append(gun)
 	for part_base: String in sim.data.guns["parts"]:
@@ -865,7 +883,7 @@ func _apply_time() -> void:
 	if _first_light != null:
 		_first_light.light(_env, _sun, _moon, arc, elev)
 	_apply_fog()
-	_hud.text = "Day %d · %s %s" % [clock.day, clock.season_name(), clock.clock_text()]
+	_hud.text = "DAY %02d    /    %s    %s" % [clock.day, clock.season_name().to_upper(), clock.clock_text()]
 
 
 ## M16: the season's look: ground, tree leaves, roofs (the fog colour follows in _apply_time).
@@ -1047,6 +1065,13 @@ func _footsteps(delta: float) -> void:
 		sim.make_noise(player.global_position, "footstep_sprint" if sprinting else "footstep_walk")
 
 
+func _can_use_locator() -> bool:
+	return InputSetup.captured() and not sim.player.dead and not sim.player.asleep and driving == null \
+			and sim.player_vault.is_empty() and not builder.active and not placer.active() and not shooter.aiming() \
+			and not menus.is_open() and not inventory_screen.is_open() and not skills_screen.is_open() \
+			and not workbench_screen.is_open() and not _m15_screen_open() and not build_menu.is_open()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("free_mouse"):
 		if not menus.is_open():
@@ -1133,6 +1158,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if not InputSetup.captured():
+		return
+	if (event.is_action_pressed("locator") or locator.drawn) and _can_use_locator() and locator.handle(event):
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("jump") and not sim.player.dead and driving == null:
 		interactor.update_target()
@@ -1365,12 +1393,17 @@ func _on_respawned() -> void:
 
 
 func _update_hud(delta: float) -> void:
-	_keys_label.text = key_hint_text()
 	_hold_ring.set_progress(builder.remove_progress())  # P12
 	if build_menu.is_open():
 		sim.stats.build_menu_seconds += delta  # P12: for the session log
-	_build_label.text = builder.status_text()
-	_materials_hud.text = builder.materials_text() + "\n" + sim.guns.hands_text()  # M13, M14: what's in your hands
+	_build_label.text = builder.status_text() if builder.active else ""
+	var pockets := _pocket_summary()
+	if pockets != _materials_hud.text:
+		_materials_hud.text = pockets
+		var line_width := _materials_hud.get_theme_font("font").get_multiline_string_size(
+				pockets, HORIZONTAL_ALIGNMENT_LEFT, -1, _materials_hud.get_theme_font_size("font_size")).x
+		_materials_hud.offset_left = -16 - minf(MATERIALS_WIDTH, line_width + 30)
+		_materials_hud.offset_bottom = _materials_hud.offset_top
 	var use := _car_hud() if driving != null else interactor.status_text()
 	if use != "" and melee.last_message != "" and not use.contains(melee.last_message):
 		use += "
@@ -1378,6 +1411,10 @@ func _update_hud(delta: float) -> void:
 	_interact_label.text = use if use != "" else (shooter.last_message if shooter.last_message != "" else melee.last_message)
 	var gun_up := driving == null and sim.guns.in_hand() and sim.ready_throw == "" and not builder.active and not sim.player.dead
 	scope_overlay.show_scope(shooter.scope_weight() if gun_up else 0.0)  # V39: the scope's own reticle
+	# The warning and its key stay readable below the eyepiece, even when the slots retract.
+	hotbar_view.visible = not scope_overlay.visible and not sim.player.dead
+	_vitals.refresh(sim, delta, driving != null, Input.is_action_pressed("read_gauges"), scope_overlay.visible)
+	_prompts.refresh(_vitals, key_hint_text())
 	crosshair.visible = gun_up and not shooter.aiming()  # V15: irons hide it; V39: a scope shows its own reticle
 	_dot.visible = not gun_up
 	if gun_up:
@@ -1387,6 +1424,7 @@ func _update_hud(delta: float) -> void:
 		notes.append(m["text"])
 	_message_label.text = "\n".join(notes)
 	_perk_badge.visible = sim.skills.perk_points > 0
+	_perk_badge.position.x = _hud.get_global_rect().end.x + 8
 	_perk_badge_label.text = "K: %d perk point%s to spend" % [sim.skills.perk_points, "" if sim.skills.perk_points == 1 else "s"]
 	_update_gear_toast()
 	objectives_panel.refresh()
@@ -1401,16 +1439,14 @@ func _update_hud(delta: float) -> void:
 	var level := sim.director.level_name()
 	_heat_label.text = overlay if overlay != "" else ({"calm": "", "noticed": "The noise is being noticed",
 			"group": "The dead are gathering", "horde": "Something big is coming"}[level])
+	_heat_label.visible = not _heat_label.text.is_empty()
 	# Q2: its own line under the materials block (it used to sit 30 px down, on the carry-weight line).
 	_heat_label.position.y = _materials_hud.position.y + maxf(_materials_hud.size.y, _materials_hud.get_combined_minimum_size().y) + 6.0
+	locator.refresh(delta, locator.drawn and _can_use_locator(), _heat_label.get_global_rect().end.y + 8.0,
+			hotbar_view.get_global_rect().position.y - 12.0)
+	_fit_interaction_prompt()
 	_place_messages()
 	var hp := sim.player.health
-	var p := sim.player
-	_health_label.text = "Health %d%s   Food %d   Water %d   Energy %d   Stamina %d%s%s%s" % [ceili(hp), " (healing)" if p.is_healing() else "", ceili(p.food),
-			ceili(p.water), ceili(p.energy), ceili(p.stamina), warmth_text(), "   BLEEDING (H)" if p.bleeding else "",
-			"   Sleeping... (any key wakes you)" if p.asleep else ""]
-	var low := hp <= 30.0 or p.bleeding or p.food < 15.0 or p.water < 15.0 or p.is_freezing()
-	_health_label.modulate = Color(1, 0.35, 0.3) if low else Color.WHITE
 	if hp < _last_health:
 		_hurt_flash.color.a = 0.45
 	_last_health = hp
@@ -1421,12 +1457,41 @@ func _update_hud(delta: float) -> void:
 		_death_label.text = "You died\nYour things are in a bag where you fell\nRespawning in %d" % ceili(sim.player.respawn_timer)
 
 
-## M16: "   Warmth 64" once you've lost any (so a summer HUD is unchanged), with COLD / FREEZING below the lines.
-func warmth_text() -> String:
-	var p := sim.player
-	if p.warmth >= 99.5:
-		return ""
-	return "   Warmth %d%s" % [ceili(p.warmth), " FREEZING" if p.is_freezing() else (" COLD" if p.is_cold() else "")]
+## Leave the charging dock legible when the player looks directly at the
+## supplies. Long inventories also need to wrap before the handheld.
+func _fit_interaction_prompt() -> void:
+	var view := get_viewport().get_visible_rect().size
+	var stash := interactor.target_key != "" and interactor.target_key == sim.build.key_for("storage", STASH_CELL)
+	var edge := locator.position.x - 12.0 if locator.visible else view.x - 12.0
+	var width := minf(edge - 12.0, 1120.0)
+	var left := roundf(minf((view.x - width) * .5, edge - width))
+	if hints != null and hints.visible:
+		hints.size = Vector2(width, 0)
+		hints.position = Vector2(left, hotbar_view.position.y - 10.0 - hints.size.y)
+		hints.modulate.a = 0.0 if scope_overlay.visible else 1.0
+	_interact_label.size.x = width
+	var height := _interact_label.get_combined_minimum_size().y
+	_interact_label.size.y = height
+	var y := view.y * .5 + (minf(view.y * .15, 130.0) if stash else 40.0)
+	var bottom := hotbar_view.get_global_rect().position.y - 8.0
+	if hints != null and hints.visible:
+		bottom = minf(bottom, hints.get_global_rect().position.y - 6)
+	if bottom > view.y * .5:
+		y = minf(y, bottom - height)
+	_interact_label.position = Vector2(left, roundf(y))
+
+
+## Keep weapon, ammunition and weight in view. The full bill of materials belongs
+## to the build tool. A long pocket list would otherwise displace the scanner.
+func _pocket_summary() -> String:
+	if builder.active:
+		return builder.materials_text() + "\n" + sim.guns.hands_text()
+	var kg := "%.1f / %d kg" % [sim.carried_kg(), roundi(sim.carry_limit())]
+	if driving != null:
+		return kg + "    /    E  Exit car"
+	if get_viewport().get_visible_rect().size.y < 640:
+		return sim.guns.hands_text() + "    /    " + kg + "    /    Tab"
+	return sim.guns.hands_text() + "\n" + kg + "    /    Tab  Pockets"
 
 
 ## The messages and the better-gear line under them: between the two corner blocks while there's room to read there
@@ -2257,6 +2322,13 @@ func _build_zombies(args: Dictionary) -> void:
 		nav.request_rebake(sim.build.center_for(p["id"], p["cell"], p.get("side", BuildGrid.Side.NORTH))))
 	sim.build.piece_changed.connect(func(k: String) -> void: nav.request_rebake(sim.build.piece_center(k)))  # doors
 	if not _loaded:
+		if args.has("demo-homeward"):
+			# Waiting off the pad. After the first sound, ordinary hearing, sight,
+			# obstacles, aggro and walking decide everything, including the count.
+			for at: Vector3 in [Vector3(25, 0, 13), Vector3(23, 0, 15.2), Vector3(27.5, 0, 15.8)]:
+				var walker := sim.horde.spawn("shambler", at)
+				walker.facing = Vector3.RIGHT
+				walker._timer = 45.0
 		var street_count := int(args["zombies"]) if args.has("zombies") \
 				else sim.difficulty.count("zombie_count", DEFAULT_ZOMBIES)
 		sim.horde.spawn_town(street_count)
@@ -2394,15 +2466,30 @@ func _place_demo_defense() -> void:
 		sim.build.place("tripwire", Vector2i(x, -4), S.NORTH, stock)
 
 
+func _instrument_label(px: int, accent: Color, right := false) -> Label:
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", px)
+	label.add_theme_color_override("font_color", FieldHUD.TEXT)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("101f20de")
+	style.set_corner_radius_all(4)
+	style.border_color = accent
+	style.set_border_width(SIDE_RIGHT if right else SIDE_LEFT, 4)
+	style.content_margin_left = 13
+	style.content_margin_right = 13
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
+	label.add_theme_stylebox_override("normal", style)
+	return label
+
+
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	var toast_layer := CanvasLayer.new()
 	toast_layer.layer = 6  # above the live loot/inventory screen, where the upgrade is usually taken
-	_hud = Label.new()
+	_hud = _instrument_label(19, Wayline.AMBER)
 	_hud.position = Vector2(16, 12)
-	_hud.add_theme_font_size_override("font_size", 26)
-	_hud.add_theme_color_override("font_outline_color", Color.BLACK)
-	_hud.add_theme_constant_override("outline_size", 6)
 	layer.add_child(_hud)
 	_perk_badge = PanelContainer.new()
 	_perk_badge.position = Vector2(300, 12)
@@ -2433,27 +2520,32 @@ func _build_hud() -> void:
 	heard_map = HeardMap.new()  # F5: the shape of how far the piece you're placing is heard
 	layer.add_child(heard_map)
 	heard_map.setup(builder)
-	_materials_hud = _outlined_label(18)
+	_materials_hud = _instrument_label(17, FieldHUD.MINT, true)
 	_materials_hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
 	_materials_hud.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	# Q2: a fixed-width column that wraps, so a long pocket list can't reach the messages in the middle.
+	# Q2: a capped column that wraps, so a long pocket list can't reach the messages in the middle.
 	_materials_hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_materials_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_materials_hud.custom_minimum_size.x = MATERIALS_WIDTH
-	_materials_hud.offset_left = -16.0 - MATERIALS_WIDTH
+	_materials_hud.offset_top = 12
+	_materials_hud.offset_right = -16
+	_materials_hud.offset_left = -16 - MATERIALS_WIDTH
 	layer.add_child(_materials_hud)
 
 	_interact_label = _outlined_label(20)
+	_interact_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_interact_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_interact_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_interact_label.position += Vector2(0, 40)
 	_interact_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	layer.add_child(_interact_label)
 
-	_health_label = _outlined_label(24)
-	_health_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-	_health_label.position.y -= 30
-	layer.add_child(_health_label)
+	_vitals = FieldHUD.new()
+	layer.add_child(_vitals)
+	_vitals.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_vitals.offset_left = -FieldHUD.WIDTH * .5
+	_vitals.offset_right = FieldHUD.WIDTH * .5
+	_vitals.offset_top = -HOTBAR_BOTTOM + 4
+	_vitals.offset_bottom = -FieldPrompts.HEIGHT - 4
 
 	_hurt_flash = ColorRect.new()
 	_hurt_flash.color = Color(0.6, 0.0, 0.0, 0.0)
@@ -2478,7 +2570,7 @@ func _build_hud() -> void:
 	_gear_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_layer.add_child(_gear_toast_label)
 
-	_heat_label = _outlined_label(18)
+	_heat_label = _instrument_label(17, Wayline.AMBER, true)
 	_heat_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
 	_heat_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_heat_label.add_theme_color_override("font_color", Color(1.0, 0.6, 0.4))
@@ -2491,14 +2583,10 @@ func _build_hud() -> void:
 	_death_label.visible = false
 	layer.add_child(_death_label)
 
-	_keys_label = Label.new()  # P3: filled in by key_hint_text() every frame
-	_keys_label.add_theme_font_size_override("font_size", 16)
-	_keys_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
-	_keys_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_keys_label.add_theme_constant_override("outline_size", 4)
-	_keys_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 16)
-	_keys_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	layer.add_child(_keys_label)
+	_prompts = FieldPrompts.new()
+	layer.add_child(_prompts)
+	_prompts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_prompts.offset_top = -FieldPrompts.HEIGHT
 
 	hotbar_view = HotbarView.new()  # S3: bottom centre, above the health and key-hint lines
 	hotbar_view.setup(sim, builder)
@@ -2557,6 +2645,8 @@ func _from_flags(args: Dictionary) -> bool:
 
 func _demo_run(args: Dictionary) -> bool:
 	for key: String in args:
+		if key == "demo-homeward":
+			continue  # keep the first day's normal learning and Hub progression
 		if key.begins_with("demo") or key in ["workbench", "sensor-screen", "mast"]:
 			return true
 	return false
@@ -2627,7 +2717,7 @@ func key_hint_text() -> String:
 			parts.append_array(["LMB swing", "RMB block", "V inspect"])
 			if not sim.gear.gun().is_empty():
 				parts.append("Q gun")
-		parts.append_array(["WASD move", "E use", "B build", "1-0 hotbar", "Tab gear", "M map", "K skills", "L log", "F light"])
+		parts.append_array(["WASD move", "E use", "B build", "J locator", "1-0 hotbar", "Tab gear", "M map", "K skills", "L log", "F light"])
 	return fit_key_hint(parts)
 
 

@@ -6,7 +6,7 @@ extends "res://test/base_test.gd"
 const MAIN := "res://scenes/main.tscn"
 
 
-func _rect(l: Label) -> Rect2:
+func _rect(l: Control) -> Rect2:
 	return l.get_global_rect()
 
 
@@ -49,8 +49,11 @@ func test_heat_warning_materials_and_messages_do_not_overlap() -> void:
 			check(n.position.x >= 0.0 and n.end.x <= main.get_viewport().get_visible_rect().size.x, "Q5: messages on screen (%s)" % where)
 			# S3: the hotbar along the bottom keeps clear of the health line, the key hints and the look-at text.
 			var bar: Rect2 = main.hotbar_view.get_global_rect()
-			var health := _rect(main._health_label)
-			var keys := _rect(main._keys_label)
+			var health := _rect(main._vitals)
+			var keys := _rect(main._prompts)
+			check(health.size.x >= 800 and health.size.y >= 50, "all five instruments are visible")
+			check(health.end.y <= keys.position.y, "gauges clear the controls")
+			check(keys.end.y <= main.get_viewport().get_visible_rect().size.y, "controls fit on screen")
 			var look := _rect(main._interact_label)
 			check(bar.size.x > 600.0 and bar.size.y > 50.0, "the hotbar is drawn (%s)" % bar)
 			check(not bar.intersects(health), "hotbar clear of the health line (%s vs %s at %s)" % [bar, health, size])
@@ -148,6 +151,27 @@ func test_first_game_hints_sit_above_the_hotbar() -> void:
 	var bar: Rect2 = main.hotbar_view.get_global_rect()
 	check(not hints.intersects(bar), "hints clear of the hotbar (%s vs %s)" % [hints, bar])
 	check(hints.end.y <= bar.position.y, "hints above the hotbar (%s vs %s)" % [hints, bar])
+	var old_size := main.get_window().size
+	var captured := InputSetup.assume_captured
+	InputSetup.assume_captured = true
+	main.locator.drawn = true
+	main.hints.step = 3
+	main._give_gun("pistol", false)
+	main.sim.director.heat = float(main.sim.director.cfg["group_at"]) + 5
+	for size: Vector2i in [Vector2i(1280, 720), Vector2i(1024, 640), Vector2i(960, 540)]:
+		main.get_window().size = size
+		for frame in 4:
+			await tree.process_frame
+		var tip := _rect(main.hints)
+		var panel := _rect(main.locator)
+		check(panel.size.y > 200 and panel.end.y < _rect(main.hotbar_view).position.y, "scanner fits beside gun details at %s" % size)
+		check(main._heat_label.visible and _rect(main._heat_label).end.y < panel.position.y, "noise warning clear at %s" % size)
+		check(main.locator.visible and main.hints.visible, "both devices visible at %s" % size)
+		check(tip.position.x >= 0 and tip.end.x < panel.position.x, "tip clear of scanner at %s (%s and %s)" % [size, tip, panel])
+		check(tip.end.y <= _rect(main.hotbar_view).position.y, "wrapped tip above slots at %s" % size)
+		check(not _rect(main._vitals).intersects(panel), "scanner clear of gauges at %s" % size)
+	main.get_window().size = old_size
+	InputSetup.assume_captured = captured
 	main.queue_free()
 	GameSession.skip_menu = false
 	GameSession.skip_hints = false

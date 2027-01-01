@@ -270,6 +270,7 @@ func repair_cost(key: String, discount: float = 0.0) -> Dictionary:
 ## F1: resource nodes on the map, by cell (SimWorld fills it): Vector2i -> node kind. An extractor (buildables
 ## "needs_node") goes only on its kind's cell, and stands on the ground there (no foundation).
 var nodes: Dictionary = {}
+var reserved_pad := Rect2i()  # 1989 yard equipment, installed only when the site is clear
 
 
 ## "" if the piece can go here with what's in `inv`, otherwise a short reason for the HUD. An upper floor in `holds`
@@ -281,6 +282,8 @@ func can_place(id: String, cell: Vector2i, side: int, inv: Inventory, holds: Dic
 		return "Click two things to join them"  # SimWorld.connect_power
 	if not player_placeable(id):
 		return "Only found in town"
+	if level_of(cell) <= 1 and reserved_pad.has_point(ground_cell(cell)):
+		return "Keep the evacuation gate clear"
 	if milestones != null and not milestones.unlocked(id):
 		return "Unlock it at the Hub: %s" % milestones.cfg(milestones.unlocked_by(id)).get("name", "a milestone")
 	if learning != null and not learning.knows(id):

@@ -107,6 +107,7 @@ var _combat_at: float:  # P12: clock_hours of your last swing, shot or hit taken
 var build: BuildGrid
 var factory: Factory
 var horde: Horde
+var homeward := Homeward.new()
 ## Horde brains (an experiment, OFF by default; docs/HORDE_BRAINS.md): the horde's tiny brains and what it learned.
 ## Always made (a save's brains are kept while the experiment is off), used only once enable_horde_brains(true).
 var horde_mind: HordeMind
@@ -422,6 +423,7 @@ func step() -> void:
 	_to_all = was_to_all
 	_tick_ballistics(TICK)
 	flight.advance(self, TICK)
+	homeward.tick(self, TICK)
 	var night := clock.is_night()
 	var roster := []  # co-op A: every player; each zombie minds the nearest living one (Horde.nearest_player)
 	for i in players.size():
@@ -3597,6 +3599,10 @@ func make_cart_home(key: String) -> String:
 ## E on a rail station: the one that loaded the cart unloads it from now on, and its partner the other way round.
 func swap_rail(key: String) -> String:
 	return rails.swap(key)
+
+
+func locator_pulse(relay: bool) -> String:
+	return homeward.pulse(self, relay)
 
 
 ## Where everyone alive stands (a railway cart waits for them).

@@ -283,7 +283,7 @@ func test_a_free_hand_turns_its_forearm_to_the_shoulder() -> void:
 ## hand cradles it palm-up with the forearm running back and down to the left; it keeps that sliding along the
 ## barrel (the shotgun's pump) and lets go of it when it leaves the barrel's line (a reload).
 func test_long_guns_rest_in_a_palm_up_cradle() -> void:
-	for gun: String in ["hunting_rifle", "shotgun", "crossbow"]:
+	for gun: String in ["hunting_rifle", "sks", "shotgun", "crossbow"]:
 		var holder := Node3D.new()
 		holder.position = Vector3(0.2, -0.25, -0.5)
 		Hands.attach(holder, gun, Hands.GUNS)
@@ -321,7 +321,7 @@ func test_long_guns_rest_in_a_palm_up_cradle() -> void:
 func test_both_hands_hold_a_long_gun_from_outside() -> void:
 	if not ResourceLoader.exists(ARM):
 		return
-	for gun: String in ["hunting_rifle", "shotgun", "crossbow"]:
+	for gun: String in ["hunting_rifle", "sks", "shotgun", "crossbow"]:
 		var holder := (load(Shooter.MODELS[gun]) as PackedScene).instantiate() as Node3D
 		var solids := _solids(holder)
 		check(_into(solids, Hands.GUNS[gun]["right"][0] + Vector3(0, 0, 0.12)) > 0.0, "%s: the probe finds the middle of the stock inside" % gun)
@@ -348,6 +348,49 @@ func test_both_hands_hold_a_long_gun_from_outside() -> void:
 				check(float(nearest.get(bone, INF)) < 6.0, "%s: its %s rests on the gun (%.1f mm off)"
 						% [who, "palm" if bone == "Hand" else bone, float(nearest.get(bone, INF))])
 		holder.queue_free()
+
+
+func test_pistol_and_bolt_finger_contacts() -> void:
+	if not ResourceLoader.exists(ARM):
+		return
+	var pistol := Node3D.new()
+	Hands.attach(pistol, "pistol", Hands.GUNS)
+	tree.root.add_child(pistol)
+	Hands.reaim(pistol, Basis())
+	var right := pistol.get_node("Hand_R") as Node3D
+	var left := pistol.get_node("Hand_L") as Node3D
+	var held := [right.transform, left.transform]
+	Hands.reaim(pistol, Basis.from_euler(Vector3(-0.28, 0.8, 0.43)))
+	check(right.transform.is_equal_approx(held[0]) and left.transform.is_equal_approx(held[1]),
+			"turning the pistol keeps both palms anchored")
+	for hand: Node3D in [right, left]:
+		var sk := hand.get_node(Hands.SKELETON_PATH) as Skeleton3D
+		var player := hand.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		var hold := "Sidearm" if hand == right else "Support"
+		eq(hand.get_meta("cradle_pose"), hold, "different firing and support fingers")
+		player.stop()
+		await _bends_after(sk, player.get_animation(hold))
+		var near_trigger := INF
+		var buried := 0
+		for row: Array in _skinned(hand, sk):
+			var point := hand.transform * (row[0] as Vector3)
+			if row[1] == "Index3":
+				near_trigger = minf(near_trigger, point.distance_to(Vector3(0, -0.004, 0.016)))
+			# Interior of the raked grip, leaving its rounded outside edge free.
+			var grip := Basis(Vector3.RIGHT, deg_to_rad(14)) * (point - Vector3(0, -0.0235, 0.0715))
+			if absf(grip.x) < 0.010 and absf(grip.y) < 0.047 and absf(grip.z) < 0.017:
+				buried += 1
+		eq(buried, 0, hold + " stays outside the pistol grip")
+		check(near_trigger < 0.009 if hand == right else near_trigger > 0.01, hold + " trigger clearance")
+		if hand == right:
+			await _bends_after(sk, player.get_animation("BoltGrip"))
+			var distance := {"Index3": INF, "Thumb3": INF}
+			for row: Array in _skinned(hand, sk):
+				if distance.has(row[1]):
+					distance[row[1]] = minf(distance[row[1]], (row[0] as Vector3).distance_to(Shooter.RifleBolt.CONTACT))
+			for digit: String in distance:
+				check(absf(distance[digit] - 0.007) < 0.002, digit + " closes on the knob")
+	pistol.queue_free()
 
 
 ## A gun model's surfaces (wood, metal, rubber), each as [the mesh to cast rays at, its faces], in `gun`'s own space.

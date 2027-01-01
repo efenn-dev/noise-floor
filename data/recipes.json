@@ -131,6 +131,14 @@
 		"in": { "metal_plate": 10, "plank": 4, "scrap_metal": 4 },
 		"gear": "hunting_rifle"
 	},
+	"bench_sks": {
+		"name": "SKS",
+		"station": "workbench",
+		"perk": "gunsmith",
+		"time": 1.0,
+		"in": { "metal_plate": 12, "plank": 4, "scrap_metal": 5 },
+		"gear": "sks"
+	},
 	"bench_shotgun": {
 		"name": "Pump shotgun",
 		"station": "workbench",
