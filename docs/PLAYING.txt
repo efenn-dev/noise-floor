@@ -22,9 +22,17 @@ Press F1 in the game for the full list. The basics:
   E            use, search, open doors, sleep, get in cars
   Tab          inventory      B            build menu
   F            flashlight     Esc          pause and save
+  J            Wayline 88     F3           change resource
+  P            range ping     F2           East Yard loudspeaker when linked
+  Alt          HUD readings   V            inspect weapon
+  R            reload         H            bandage on foot or horn when driving
 
 TIPS
 ----
+- Use the Wayline on foot. A ping can attract nearby zombies.
+- The ten-round SKS fires once per click. The five-round hunting rifle works
+  the bolt between shots. Hold aim to return to the sights.
+- Update both games before joining a co-op session.
 - Eat and drink to stay alive; health slowly comes back when you're fed and watered,
   and fast when you sleep in a bed.
 - Everything loud (machines, guns, cars, running) is heard by zombies. Night is worse.

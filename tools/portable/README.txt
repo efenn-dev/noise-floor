@@ -28,4 +28,11 @@ The saves stay where they are either way.
 
 If the game runs slowly: Esc > Settings > Graphics > Low.
 
+Homeward
+  - Update both PCs before joining a game. Keep your old saves if you plan to go back.
+  - Press J on foot for the Wayline 88. F3 changes resource, P pings and F2 sounds
+    the East Yard loudspeaker when linked. Hold Alt to check the survival gauges.
+  - The SKS fires once per click. Hold aim on the hunting rifle to return
+    to the sights after your character works the bolt.
+
 The version is on the title screen (bottom corner).

@@ -4,7 +4,7 @@
 
 ## Next playtests after [Homeward R1 and R2](HOMEWARD.md)
 
-Emmitt requested all four changes. The first [HUD playtest](HOMEWARD.md#reading-your-instruments) is in the private Homeward copy. The remaining examples and order are proposals for testing. Keep the current rescue ending and the option to play past it.
+The [survival HUD](HOMEWARD.md#reading-your-instruments) shipped with Homeward. The remaining examples and order are proposals for testing. Keep the current rescue ending and the option to play past it.
 
 ### 1. Make survival readable at a glance
 

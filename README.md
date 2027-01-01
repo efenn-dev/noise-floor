@@ -12,6 +12,12 @@ First-person survival automation. Scavenge to survive, build machines and belts 
 
 Developing on the PC instead: double-click `play.bat` in a clone of this repo (needs Godot 4.7).
 
+## Homeward
+
+Press **J** on foot to take out the Wayline 88. **F3** changes the resource you’re tracking. A quiet bearing costs nothing. **P** gives you a distance reading and makes noise. When the link light comes on, **F2** calls the East Yard loudspeaker. [Read the field guide](docs/HOMEWARD.md#first-shift).
+
+The SKS fires once per click and holds ten rounds. The five-round hunting rifle hits harder and your character works the bolt between shots. Both players should update before starting co-op.
+
 ## Develop
 
 ```bash

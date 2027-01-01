@@ -1,8 +1,8 @@
 # First Light II
 
-## Two rifles in the private preview
+## Two rifles
 
-Double-click [Try Both Rifles.bat](../Try%20Both%20Rifles.bat) and choose **1** to practice without loading a save. On the range choose **1** for the pistol, **2** for the scoped hunting rifle or **5** for the SKS. Left-click once per shot. Hold the right button to aim. Press **R** to reload, **V** to inspect and **T** to reset the range. The other launcher choices put you on a quiet Main Street with one weapon.
+Left-click once per shot. Hold the right button to aim. Press **R** to reload and **V** to inspect. To practice without loading a save, run `res://scenes/flight_range.tscn` from the source project. On the development PC, [Try Both Rifles.bat](../Try%20Both%20Rifles.bat) option **1** opens the same range. Choose **1** for the pistol, **2** for the scoped hunting rifle or **5** for the SKS. **T** resets the range.
 
 | Primary | Rounds | In play |
 | --- | ---: | --- |
@@ -17,7 +17,7 @@ On the range, press **2** and fire once. Your right hand leaves the trigger, lif
 
 The [local replay](../.shots/first-light-ii/bolt/index.html) follows the same motion from three angles. Space pauses. The arrow keys step one frame. The stills below the replay include all five ranged weapons and the pistol’s new two-handed grip. For a live view without a scope, start the private launcher and choose **3** for Main Street.
 
-Old hunting rifles and Old Pete’s Deer Rifle keep their saved identities, ammo and parts. Co-op requires two copies of this trial. The previous family preview cannot read a character carrying an SKS, so this trial has its own network compatibility tag. Keep saves made here in the trial profile.
+Old hunting rifles and Old Pete’s Deer Rifle keep their saved identities, ammo and parts. Update both copies before playing co-op. Older builds cannot read a character carrying an SKS. Keep a backup if you plan to return to an earlier build.
 
 ## Take a walk
 

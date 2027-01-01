@@ -15,6 +15,9 @@ rm -rf "$out" build/NoiseFloor.zip
 mkdir -p "$out/game" "$out/godot" "$out/saves"
 git archive "$ref" | tar -x -C "$out/game"
 printf '%s (portable copy)\n' "$(git log -1 --format='%h %s' "$ref")" > "$out/game/version.txt"
+# Keep the title line unchanged for older launchers. Order releases by
+# commit time so repacking an old checkout cannot make it a new update.
+git log -1 --format='revision %ct' "$ref" > "$out/game/portable-revision.txt"
 cp "$godot_dir/Godot_v4.7-stable_win64.exe" "$out/godot/"
 echo "make_portable: importing (a minute or so)..."
 "$godot_dir/Godot_v4.7-stable_win64_console.exe" --headless --path "$out/game" --import >/dev/null 2>&1 || true

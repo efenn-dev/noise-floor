@@ -12,7 +12,7 @@ The world ended a few weeks ago. You're alone on the edge of a dead factory town
 
 In this county, decades of industrial safety investment put cheap controllers, field locators and service robots in ordinary workplaces. Homeward promised to guide every shift home. Its equipment still functions. Follow a quiet bearing to find scrap, risk an audible range fix or call the dead away over a distant speaker. The evacuation counter is the first reason to doubt what the machines report.
 
-The mast rescue still wins the game. Investigating the cause is optional. [Everyone Walks Home](HOMEWARD.md) covers the private R1 and R2 trial, the later roadmap and the story reveal for the team.
+The mast rescue still wins the game. Investigating the cause is optional. [Everyone Walks Home](HOMEWARD.md) covers the first two milestones, the later roadmap and the story reveal for the team.
 
 **There's no ending.** The town runs dry, the dead get worse the louder you get, and the goal is to last, gearing up with Diablo 2-style loot and Tarkov-style guns, and leaving automated defenses to hold the base while you're out.
 
@@ -176,7 +176,7 @@ One real minute = one in-game hour, so a full day is 24 real minutes. The sun is
 
 Each milestone is one cloud session or branch, sized to finish. Check the box when it's merged.
 
-- [ ] **Homeward survival instruments.** [Private playtest](HOMEWARD.md#reading-your-instruments) available. Read health, sprint effort, supplies and energy beside the Wayline 88. Get one action for the most immediate problem, even through a scope. Confirm legibility in a live shift before integration.
+- [x] **Homeward survival instruments.** [Read the gauges](HOMEWARD.md#reading-your-instruments) for health, sprint effort, supplies and energy beside the Wayline 88. The most urgent action stays visible through a scope. Check legibility over a full shift during playtesting.
 
 - [ ] **First Light and factory controls.** Follow the foundry stacks home, recognize streets by their rooflines and see the weather reflected in the road. Press E to check a machine, turret or supply bin before deciding what to move. Unused ammunition can come back out in the field.
 

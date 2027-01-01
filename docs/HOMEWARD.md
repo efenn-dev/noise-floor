@@ -1,12 +1,12 @@
 # Everyone Walks Home
 
-**Private playtest · October 1989 · Noise Floor**
+**October 1989 · Noise Floor**
 
 The town trusted machines to do the dullest jobs. They still punch a clock, count a shift and wave the next train through. Most of what a player owns should look familiar. Reserve the more advanced technology for industrial robots, sensors and emergency care. Make each device understandable at the workbench, and make it useful even to players who skip the story.
 
 ## First shift
 
-Start with `play.bat --demo-homeward --time=8.3 --no-hints` for the short yard trial. Use `play.bat` for a normal day in this checkout. On the shared PC use the two private launchers beside the checkout so these sessions stay separate from the family game.
+In a normal game, start on foot near the supply crate. If you run the game from source, `play.bat --demo-homeward --time=8.3 --no-hints` starts a short demonstration facing Gate 04.
 
 - **J** opens or stows the Wayline 88. Its dock is on the supply crate. You already have the handset.
 - **F3** cycles scrap, timber, water, fuel, coal and oil. Turn until the gold chevron points up. The meter fills and the earpiece ticks faster. It works muted. Look for the actual resource and the painted square. **E** starts hand gathering.

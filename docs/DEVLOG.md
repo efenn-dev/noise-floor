@@ -2,6 +2,12 @@
 
 Newest first. One entry per milestone: what was built, how to try it, known gaps, next.
 
+## 2026-12-31 — Homeward and the two rifles
+
+The October 1989 yard, Wayline 88 and survival gauges now share a build with the semi-auto SKS and the bolt-action hunting rifle. The firing hand cycles the hunting rifle and both hands have new pistol poses. [Field guide](HOMEWARD.md) · [Weapon notes](FIRST_LIGHT_II.md)
+
+Update both PCs before co-op. The portable launcher now compares release dates before installing a different build, so an older fallback cannot replace the updated game. Older saves start with an empty Homeward record. Existing hunting rifles retain their identity. A full shift on two PCs remains a playtest item.
+
 ## 2026-12-31 — Homeward survival HUD, private trial
 
 The [Gate 04 walkthrough](HOMEWARD.md) now uses two bars for health and stamina, three dials for food, water and energy, and a strip for actions. The first warning accounts for bleeding, supplies, cold, energy, load and being in a vehicle. Hold Alt for exact readings if you turn the numbers off. The preference belongs to the local video settings. Try a sprint with J open, then a normal first day with tips on.

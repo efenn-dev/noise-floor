@@ -15,7 +15,7 @@ mkdir -p "$dest"
 cp build/NoiseFloor.zip "$dest/NoiseFloor.zip.part"
 mv -f "$dest/NoiseFloor.zip.part" "$dest/NoiseFloor.zip"
 sed 's/\r$//; s/$/\r/' tools/portable/README.txt > "$dest/README.txt"
-{ head -n 1 build/version.txt; echo "sha256 $(sha256sum build/NoiseFloor.zip | cut -d' ' -f1)"; } > build/version_published.txt
+{ head -n 1 build/version.txt; echo "sha256 $(sha256sum build/NoiseFloor.zip | cut -d' ' -f1)"; cat build/NoiseFloor/game/portable-revision.txt; } > build/version_published.txt
 cp build/version_published.txt "$dest/version.txt"
 echo "publish_family: $dest now has $(head -n 1 "$dest/version.txt")"
 if [ "${NO_CDN:-}" != "1" ]; then
