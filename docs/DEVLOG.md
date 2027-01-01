@@ -12,6 +12,7 @@ Emmitt: "I want all the recent updates in the game, including the one's Codex ha
 - Shots know what the far land's landmarks, coal and oil are made of.
 - The link's version tag changed (`noise-floor-far-land-1`): both PCs need this build, and an older copy isn't offered in the join list.
 - The preview packer has a coal plant shortcut.
+- Messages at the top keep a readable width. In a small window the space between the two corner blocks was one word wide, so a long message ran down the screen and off the bottom (Emmitt saw it in a picture). Now it goes under the blocks, as wide as the window (`main.gd` `_place_messages`; six window sizes in `test_hud_layout.gd`).
 
 **Not in it:** the semi-automatic rifle Codex is still working on.
 

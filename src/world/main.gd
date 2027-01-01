@@ -185,6 +185,7 @@ var season_shown := ""  # M16: the season whose look is applied (ground, trees, 
 ## grey at 7 m in the factory hall). _apply_time sets the outdoor densities; _apply_fog scales them.
 const INDOOR_FOG := 0.2
 const MATERIALS_WIDTH := 380.0  # Q2: the top-right pockets block wraps at this width
+const MESSAGE_ROOM := 640.0  # the messages need this much between the two corner blocks, or they go under them
 const FOG_EASE := 0.5
 var indoor_fog := 0.0  # 0 = outside's fog, 1 = fully thinned
 var _fog_density := 0.008
@@ -1393,6 +1394,7 @@ func _update_hud(delta: float) -> void:
 			"group": "The dead are gathering", "horde": "Something big is coming"}[level])
 	# Q2: its own line under the materials block (it used to sit 30 px down, on the carry-weight line).
 	_heat_label.position.y = _materials_hud.position.y + maxf(_materials_hud.size.y, _materials_hud.get_combined_minimum_size().y) + 6.0
+	_place_messages()
 	var hp := sim.player.health
 	var p := sim.player
 	_health_label.text = "Health %d%s   Food %d   Water %d   Energy %d   Stamina %d%s%s%s" % [ceili(hp), " (healing)" if p.is_healing() else "", ceili(p.food),
@@ -1416,6 +1418,30 @@ func warmth_text() -> String:
 	if p.warmth >= 99.5:
 		return ""
 	return "   Warmth %d%s" % [ceili(p.warmth), " FREEZING" if p.is_freezing() else (" COLD" if p.is_cold() else "")]
+
+
+## The messages and the better-gear line under them: between the two corner blocks while there's room to read there,
+## otherwise under both blocks, as wide as the window (a small one used to squeeze them into a column a word wide).
+func _place_messages() -> void:
+	var view := _message_label.get_viewport_rect().size
+	var side := MATERIALS_WIDTH + 32.0
+	var top := 60.0
+	if view.x - 2.0 * side < MESSAGE_ROOM:
+		side = 24.0
+		for corner: Control in [_hud, _build_label, objectives_panel, _materials_hud, _heat_label]:
+			if corner.visible and (not corner is Label or (corner as Label).text != ""):
+				top = maxf(top, corner.get_global_rect().end.y + 6.0)
+		top = minf(top, view.y * 0.45)  # never down on the hotbar, however much the corners hold
+	_lay_line(_message_label, side, top)
+	var under := top + _message_label.get_combined_minimum_size().y + 6.0 if _message_label.text != "" else top
+	_lay_line(_gear_toast_label, side, maxf(128.0, under))
+
+
+func _lay_line(label: Label, side: float, top: float) -> void:
+	label.offset_left = side
+	label.offset_right = -side
+	label.offset_top = top
+	label.offset_bottom = top  # as tall as its text
 
 
 func _update_gear_toast() -> void:
@@ -2383,11 +2409,8 @@ func _build_hud() -> void:
 	_message_label = _outlined_label(26)
 	_message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Q5: a centred column between the top-left and top-right blocks that wraps, so a long message
-	# ("Smelter placed. It needs power: ...") can't run under the clock or the pockets.
+	# ("Smelter placed. It needs power: ...") can't run under the clock or the pockets (_place_messages).
 	_message_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_message_label.offset_left = MATERIALS_WIDTH + 32.0
-	_message_label.offset_right = -(MATERIALS_WIDTH + 32.0)
-	_message_label.offset_top = 60.0
 	_message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_message_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.6))
 	layer.add_child(_message_label)
@@ -2395,9 +2418,6 @@ func _build_hud() -> void:
 	_gear_toast_label = _outlined_label(23)
 	_gear_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_gear_toast_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_gear_toast_label.offset_left = MATERIALS_WIDTH + 32.0
-	_gear_toast_label.offset_right = -(MATERIALS_WIDTH + 32.0)
-	_gear_toast_label.offset_top = 128.0
 	_gear_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_gear_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_layer.add_child(_gear_toast_label)

@@ -4093,7 +4093,7 @@ func _on_piece_built(key: String) -> void:
 	if build.pieces.has(key) and build.kind_of(build.pieces[key]["id"]) == "machine" and not power.free:
 		var b: Dictionary = data.buildables[build.pieces[key]["id"]]
 		if float(b.get("watts", 0.0)) > 0.0 and power.network_of(key).is_empty():
-			add_message("%s placed. It needs power: a generator (E loads gas cans) or a solar panel, and a power pole within %d m"
+			add_message("%s placed. It needs power: a generator (gas or coal) or a solar panel, and a power pole within %d m"
 					% [b["name"], int(data.buildables["power_pole"]["reach"])], 8.0)
 
 
