@@ -62,7 +62,7 @@ func _init() -> void:
 	heading.add_theme_constant_override("outline_size", 10)
 	heading.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02, 0.85))
 	_title.get_child(0).add_child(heading)
-	var date := _label("///   HOMEWARD     /     COUNTY RELAY     /     OCT 1989", 16)
+	var date := _label("///   HOMEWARD     /     COUNTY RELAY     /     REV. OCT 1989", 16)
 	date.add_theme_color_override("font_color", Color("9ceccc"))
 	_title.get_child(0).add_child(date)
 	_title.get_child(0).add_child(_label("Machines make noise. Noise draws the dead.", 22))

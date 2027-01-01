@@ -6,7 +6,7 @@ Newest first. One entry per milestone: what was built, how to try it, known gaps
 
 Try `play.bat --demo-homeward --time=8.3 --no-hints` in this checkout or use the private Gate 04 launcher. The Wayline starts open in the trial. On a normal day press J on foot. F3 tunes six permanent resource types, P pings at your position, F2 calls the yard speaker. Gate 04 prints what it thinks it has accomplished. Its standby battery is independent of player power. See [the trial and milestones](HOMEWARD.md).
 
-The trial alone starts with three waiting shamblers. The gate counts real arrivals regardless of their reason for moving. The host owns the call, sound, recharge, count and save. Two players need the same build. This copy includes the power-line and deposit changes through `aba079b`. Both PCs need the Homeward build.
+The trial alone starts with three waiting shamblers. The gate counts real arrivals regardless of their reason for moving. The host owns the call, sound, recharge, count and save. This private copy builds on `325965e`, including the power-line and deposit changes. Both PCs need the Homeward build.
 
 ## 2026-12-31 — Power lines you run yourself, and no flags on the deposits
 

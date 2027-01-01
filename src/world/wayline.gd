@@ -70,17 +70,17 @@ func handle(event: InputEvent) -> bool:
 	return true
 
 
-func refresh(delta: float, can_use: bool, top: float) -> void:
+func refresh(delta: float, can_use: bool, top: float, bottom: float) -> void:
 	var radio := _sim.homeward
 	visible = drawn and can_use
 	if not visible:
 		_read_in = 0.0
 		return
 	var view := get_viewport_rect().size
-	var fit := minf(1.12, minf(view.x * .325 / W, (view.y - 114.0 - maxf(top, 116)) / H))
+	var fit := minf(1.12, minf(view.x * .325 / W, (bottom - maxf(top, 96)) / H))
 	fit = maxf(.48, fit)
 	scale = Vector2.ONE * fit
-	position = (view - size * fit - Vector2(18, 114)).round()
+	position = (Vector2(view.x - 18.0, bottom) - size * fit).round()
 	var face := _sim.player_facing
 	_forward = Vector2(face.x, face.z).normalized()
 	_right = Vector2(-_forward.y, _forward.x)

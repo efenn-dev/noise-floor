@@ -820,7 +820,6 @@ func _process(delta: float) -> void:
 	if _shot_path == "":
 		_footsteps(delta)
 	_update_hud(delta)
-	locator.refresh(delta, locator.drawn and _can_use_locator(), _heat_label.get_global_rect().end.y + 8.0)
 	if sim.rescue_state == "rescued" and _rescue_was == "broadcasting" and _victory == null:
 		_show_victory()  # F2
 	_rescue_was = sim.rescue_state
@@ -1430,6 +1429,9 @@ func _update_hud(delta: float) -> void:
 			"group": "The dead are gathering", "horde": "Something big is coming"}[level])
 	# Q2: its own line under the materials block (it used to sit 30 px down, on the carry-weight line).
 	_heat_label.position.y = _materials_hud.position.y + maxf(_materials_hud.size.y, _materials_hud.get_combined_minimum_size().y) + 6.0
+	locator.refresh(delta, locator.drawn and _can_use_locator(), _heat_label.get_global_rect().end.y + 8.0,
+			hotbar_view.get_global_rect().position.y - 12.0)
+	_fit_interaction_prompt()
 	_place_messages()
 	var hp := sim.player.health
 	var p := sim.player
@@ -1446,6 +1448,23 @@ func _update_hud(delta: float) -> void:
 	if sim.player.dead:
 		_hurt_flash.color.a = 0.6
 		_death_label.text = "You died\nYour things are in a bag where you fell\nRespawning in %d" % ceili(sim.player.respawn_timer)
+
+
+## Leave the charging dock legible when the player looks directly at the
+## supplies. Long inventories also need to wrap before the handheld.
+func _fit_interaction_prompt() -> void:
+	var view := get_viewport().get_visible_rect().size
+	var stash := interactor.target_key != "" and interactor.target_key == sim.build.key_for("storage", STASH_CELL)
+	var edge := locator.position.x - 12.0 if locator.visible else view.x - 12.0
+	var width := minf(edge - 12.0, 1120.0)
+	_interact_label.size.x = width
+	var height := _interact_label.get_combined_minimum_size().y
+	_interact_label.size.y = height
+	var y := view.y * .5 + (minf(view.y * .15, 130.0) if stash else 40.0)
+	var bottom := hotbar_view.get_global_rect().position.y - 8.0
+	if bottom > view.y * .5:
+		y = minf(y, bottom - height)
+	_interact_label.position = Vector2(minf((view.x - width) * .5, edge - width), y).round()
 
 
 ## M16: "   Warmth 64" once you've lost any (so a summer HUD is unchanged), with COLD / FREEZING below the lines.
@@ -2478,6 +2497,7 @@ func _build_hud() -> void:
 	layer.add_child(_materials_hud)
 
 	_interact_label = _outlined_label(20)
+	_interact_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_interact_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_interact_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_interact_label.position += Vector2(0, 40)

@@ -181,7 +181,7 @@ func _process(delta: float) -> void:
 		_last = _radio.total
 		_counter.text = "%02d" % _last
 		_paper.visible = _last > 0
-		ticket.text = "OCT 89    /    04\n- - - - - - - - - -\n%02d RECEIVED\nRESCUE OK" % _last
+		ticket.text = "REV 10/89   #04\n- - - - - - - - - -\n%02d RECEIVED\nRESCUE OK" % _last
 	_feed = move_toward(_feed, 1.0, delta * 2.5)
 	_paper.scale.y = _feed
 	_lamp.emission_energy_multiplier = 4.5 if _radio.pa_left > 8 and fmod(_radio.pa_left, .6) > .27 else .55

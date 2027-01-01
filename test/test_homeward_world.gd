@@ -35,8 +35,18 @@ func test_equipment_in_normal_play() -> void:
 				await tree.process_frame
 			var panel := unit.get_global_rect()
 			check(panel.position.y > main._heat_label.get_global_rect().end.y, "clear of the heat display at %s" % resolution)
-			check(panel.end.y < unit.get_viewport_rect().size.y - 100, "clear of the hotbar at %s" % resolution)
+			var bar: Rect2 = main.hotbar_view.get_global_rect()
+			check(panel.end.y <= bar.position.y - 8, "clear of all ten hotbar slots at %s" % resolution)
 			check(panel.position.x > unit.get_viewport_rect().size.x * .55, "clear of the sights at %s" % resolution)
+			var key: String = main.sim.build.key_for("storage", main.STASH_CELL)
+			main.interactor.target_key = key
+			main.interactor.target_cell = main.STASH_CELL
+			main._update_hud(0.0)
+			var prompt: Rect2 = main._interact_label.get_global_rect()
+			check(prompt.position.x >= 0 and prompt.end.x < panel.position.x, "full crate prompt clears locator at %s" % resolution)
+			check(prompt.end.y < main.hotbar_view.get_global_rect().position.y, "crate prompt above hotbar at %s" % resolution)
+			check(prompt.position.y >= unit.get_viewport_rect().size.y * .5 + 60, "leave space for the label at %s" % resolution)
+			main.interactor.target_key = ""
 		main.get_window().size = old_size
 		_key(KEY_P)
 		check(main.sim.homeward.remaining(0) > 0, "P sends a pulse")
